@@ -93,6 +93,27 @@ export const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps
   const panelRef = React.useRef<HTMLDivElement | null>(null)
   const restoreFocusTo = React.useRef<HTMLElement | null>(null)
 
+  // The latest onOpenChange, reachable without naming it as a dependency
+  // of the effect below.
+  //
+  // Every call site passes an inline arrow — `onOpenChange={(next) => { if
+  // (!next) onClose() }}` — so its identity changes on every parent
+  // render. With it in the dependency array, a keystroke in a field inside
+  // the dialog set state, re-rendered the parent, and tore down and re-ran
+  // the whole trap: the cleanup restored focus, and the fresh run
+  // scheduled a frame that focused the panel's FIRST focusable element.
+  // In the campaign-creation modal that is the header's back button,
+  // sitting before the form in DOM order, so focus left the field on every
+  // keypress and the title box kept one character. On iOS the keyboard
+  // closed with it.
+  //
+  // Updated in its own effect, declared before the trap so it is current
+  // by the time any handler reads it.
+  const onOpenChangeRef = React.useRef(onOpenChange)
+  React.useEffect(() => {
+    onOpenChangeRef.current = onOpenChange
+  })
+
   // Escape to close + tab trapping, and remember what to focus on the way
   // out so closing a dialog doesn't dump focus back to the top of the page.
   React.useEffect(() => {
@@ -103,7 +124,7 @@ export const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation()
-        onOpenChange?.(false)
+        onOpenChangeRef.current?.(false)
         return
       }
       if (e.key !== 'Tab' || !panelRef.current) return
@@ -145,7 +166,11 @@ export const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps
       cancelAnimationFrame(raf)
       restoreFocusTo.current?.focus?.()
     }
-  }, [open, onOpenChange])
+    // `open` ONLY. Adding the handler back would restore the bug above:
+    // this effect moves focus, so it must run when the dialog opens and
+    // not once per render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
 
   if (!open) return null
 

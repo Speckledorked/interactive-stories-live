@@ -75,6 +75,15 @@ Capacitor's Gradle applies the Google Services plugin only when that file
 is present, and logs "Push Notifications won't work" when it is not, so a
 build without it succeeds and then silently cannot receive anything.
 
+### Getting an APK without the Android SDK
+
+Run the **Android APK** workflow (`.github/workflows/android-apk.yml`) from
+the repository's Actions tab and download `mythos-debug-apk` from the
+finished run. It refuses to run without `google-services.json`, for the
+reason above. Each run signs with a fresh debug key, so a tester must
+uninstall the previous build before installing a new one. This is for
+testing only: a Play release needs a signed AAB, which it does not produce.
+
 ## What is NOT built
 
 **No iOS project has been generated, and no binary exists for either

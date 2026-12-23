@@ -1,0 +1,113 @@
+# Build an installable Android APK in the cloud.
+#
+# Exists because nobody on this project has an Android SDK — it is several
+# gigabytes of tooling, and without this workflow the committed Android
+# project could not actually be turned into anything you can hold. GitHub's
+# ubuntu runners ship the SDK already, so the build costs nothing but time
+# and no Mac is involved at any point.
+#
+# This produces a DEBUG build, deliberately. A release build needs a signing
+# keystore and a Play Console account; a debug build installs on any handset
+# with "install from unknown sources" enabled, which is all that is needed to
+# answer the only question that matters right now — does a notification
+# actually arrive on a real phone. Release signing is a later problem, and a
+# different workflow.
+#
+# Run it from the Actions tab: "Build Android APK" → "Run workflow". The APK
+# lands as a downloadable artifact on the run's summary page.
+
+name: Build Android APK
+
+on:
+  # Manual only. A full Gradle build on every push would be minutes of CI for
+  # a binary nobody asked for; this is a thing you want on purpose.
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    env:
+      # The site the shell loads, baked into the binary at build time.
+      # capacitor.config.ts refuses to run without it rather than ship a
+      # build pointing at localhost, so it must be set here. Set a
+      # repository variable of the same name to override — which is what
+      # you would do after moving to a custom domain.
+      NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL || 'https://interactive-stories-live.vercel.app' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Checked before anything slow runs. Capacitor's Gradle applies the
+      # Google Services plugin only when this file is present and merely
+      # LOGS when it is missing, so without this gate the build would
+      # succeed and hand over an APK that silently cannot receive a single
+      # notification — indistinguishable, on the phone, from a server that
+      # never sent one. Failing here costs thirty seconds; the alternative
+      # costs an evening.
+      - name: Require google-services.json
+        run: |
+          if [ ! -f android/app/google-services.json ]; then
+            echo "::error::android/app/google-services.json is missing, so the built app could not receive push."
+            echo ""
+            echo "Download it from the Firebase console:"
+            echo "  Project settings -> Your apps -> MythOS (com.mythos.play) -> google-services.json"
+            echo ""
+            echo "Then upload it to the repository at android/app/ :"
+            echo "  https://github.com/${{ github.repository }}/upload/main/android/app"
+            exit 1
+          fi
+          echo "Found google-services.json."
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Android Gradle Plugin 8.x requires JDK 17. The runner's default has
+      # moved before and will again, so pin it rather than inherit it.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      # Regenerates the baked capacitor.config.json from the current
+      # NEXT_PUBLIC_APP_URL and re-copies the offline fallback page, so the
+      # binary matches the repository rather than whatever was true when
+      # `cap add android` was first run.
+      - name: Sync Capacitor
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+      # Surfaced so a failure says which host or signing step broke, rather
+      # than only that Gradle exited non-zero.
+      - name: Report what was built
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          ls -lh "$APK"
+          echo "### Android debug APK built" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "Download it from the Artifacts section below, copy it to an Android phone, and open it." >> $GITHUB_STEP_SUMMARY
+          echo "The phone will ask you to allow installing from unknown sources — that is expected for a debug build." >> $GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mythos-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

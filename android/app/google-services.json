@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "174205030901",
+    "project_id": "mythos-78b0e",
+    "storage_bucket": "mythos-78b0e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:174205030901:android:5fa4d37ad453f5aa3b50bc",
+        "android_client_info": {
+          "package_name": "com.mythos.play"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDHoK7KnV9sGI51ptoe77bYBmnODJudQn8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

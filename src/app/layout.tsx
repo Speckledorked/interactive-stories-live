@@ -6,6 +6,7 @@ import { cookies } from 'next/headers'
 import './globals.css'
 import { CommandPaletteProvider } from '@/contexts/CommandPaletteContext'
 import { ErrorHandlerInit } from './ErrorHandlerInit'
+import { NativePushBridge } from './NativePushBridge'
 import { OrientationGate } from '@/components/tutorial/OrientationGate'
 import { getAppUrl } from '@/lib/appUrl'
 import { fontDisplay, fontSans, fontMono } from '@/lib/fonts'
@@ -95,6 +96,10 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen bg-myth-canvas text-myth-ink">
         <ErrorHandlerInit />
+        {/* Registers the device for push when running inside the native
+            shell, and renders nothing anywhere else. See
+            NativePushBridge.tsx and capacitor.config.ts. */}
+        <NativePushBridge />
         {/* Shows the "what is this" intro once per user, on whatever
             authenticated page they load first. Renders nothing when
             signed out, so /login and /signup are unaffected without a

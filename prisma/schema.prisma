@@ -293,6 +293,7 @@ model User {
   notifications        Notification[]            @relation("UserNotifications")
   notificationSettings UserNotificationSettings? @relation("UserNotificationSettings")
   pushSubscriptions    PushSubscription[]        @relation("UserPushSubscriptions")
+  deviceTokens         DeviceToken[]             @relation("UserDeviceTokens")
 
   // HttpOnly session cookies (see src/lib/auth.ts): the refresh half of
   // the session lives here as a hash, so a database read is the only way
@@ -2584,6 +2585,37 @@ model Notification {
 // uninstalled, permission revoked); a send that comes back 404/410 means
 // exactly that, and push-service.ts deletes the row rather than retrying
 // forever.
+enum DevicePlatform {
+  IOS
+  ANDROID
+}
+
+/// Native push registration for the app wrapper.
+///
+/// Deliberately separate from PushSubscription. Web Push is a URL endpoint
+/// plus two encryption keys, all three required; native push is one opaque
+/// device token and has none of them. One table carrying both would mean
+/// nullable columns that every reader has to re-derive the meaning of.
+model DeviceToken {
+  id       String         @id @default(cuid())
+  userId   String
+  /// The device's registration token. Unique, so re-registering the same
+  /// device updates its row instead of adding a second recipient.
+  token    String         @unique
+  platform DevicePlatform
+  /// Which build registered it — for a delivery failure that turns out to
+  /// affect only one release. Null from a shell too old to report it.
+  appVersion String?
+
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  user User @relation("UserDeviceTokens", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("device_tokens")
+}
+
 model PushSubscription {
   id     String @id @default(cuid())
   userId String

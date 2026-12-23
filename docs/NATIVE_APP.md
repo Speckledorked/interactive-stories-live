@@ -109,6 +109,28 @@ Web Push are unaffected, exactly as Web Push behaves without VAPID keys.
 it is the site the shell loads, and the config refuses to build without it
 rather than ship a build pointing at localhost.
 
+## Getting an APK you can install
+
+`.github/workflows/android-apk.yml`, run from the Actions tab
+("Build Android APK" → "Run workflow"). GitHub's ubuntu runners ship the
+Android SDK, so this needs nothing installed anywhere and no Mac. The APK
+appears as a downloadable artifact on the run's summary page; copy it to a
+handset and open it, allowing "install from unknown sources".
+
+It is a **debug** build on purpose. A release build needs a signing
+keystore and a Play Console account; a debug build answers the only
+question worth answering first — whether a notification actually arrives
+on a real phone.
+
+The workflow fails fast when `android/app/google-services.json` is absent,
+rather than handing over an APK that cannot receive anything. That check
+exists because Capacitor's Gradle only *logs* when the file is missing, so
+the build would otherwise go green and the failure would surface on a
+phone as silence.
+
+It is manual-only. A full Gradle build on every push would be minutes of
+CI for a binary nobody asked for.
+
 ## Building without a Mac
 
 Android needs no Mac at all. It builds on Linux or Windows with the Android
@@ -137,8 +159,8 @@ workflow details against official docs.
 ## Order of work
 
 1. Firebase project and the three environment variables.
-2. Drop `google-services.json` into `android/app/`, build, and confirm a
-   real push arrives on a real handset.
+2. Drop `google-services.json` into `android/app/`, run the Build Android
+   APK workflow, and confirm a real push arrives on a real handset.
 3. Apple Developer account, APNs key, then iOS via a cloud macOS runner.
 4. Store listings — last, and not before the world directory has something
    in it. A store debut is the one step here that cannot be retried.

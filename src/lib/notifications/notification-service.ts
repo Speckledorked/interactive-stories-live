@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { NotificationType, NotificationPriority, NotificationStatus } from '@prisma/client';
 import { sendEmail } from './email-service';
 import { sendPushToUser } from './push-service';
+import { sendNativePushToUser } from './device-push';
 
 interface CreateNotificationParams {
   type: NotificationType;
@@ -222,20 +223,45 @@ export class NotificationService {
   }
 
   /**
-   * Browser push. Real Web Push via VAPID (see push-service.ts) — a
-   * no-op when the deployment has no VAPID keys configured, which is a
-   * supported state rather than an error.
+   * Push, over both channels a user may have registered.
+   *
+   * Web Push via VAPID (push-service.ts) reaches browsers; native push via
+   * FCM (device-push.ts) reaches the app. Both, because one person can
+   * have a laptop browser and a phone, and each is independently a no-op
+   * when its own credentials are absent — a supported state, not an error.
+   *
+   * One preference gates both. Someone who turned push off meant off, and
+   * would not expect a second channel to keep notifying them.
    */
   private static async sendPushNotification(notification: any, preferences: NotificationPreferences) {
     if (!preferences.pushEnabled) return;
 
     try {
-      const delivered = await sendPushToUser(notification.userId, {
+      const payload = {
         title: notification.title,
         message: notification.message,
         actionUrl: notification.actionUrl,
         notificationId: notification.id,
-      });
+      };
+
+      // In parallel, and with allSettled rather than all: one channel
+      // throwing must not cost the other its delivery, nor lose the
+      // pushSent write below for a send that did succeed.
+      const results = await Promise.allSettled([
+        sendPushToUser(notification.userId, payload),
+        sendNativePushToUser(notification.userId, payload),
+      ]);
+
+      for (const result of results) {
+        if (result.status === 'rejected') {
+          console.error('Failed to send push notification:', result.reason);
+        }
+      }
+
+      const delivered = results.reduce(
+        (total, result) => total + (result.status === 'fulfilled' ? result.value : 0),
+        0
+      );
 
       // Only claim it was sent if a push service actually accepted it.
       if (delivered > 0) {

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<!--
+  The screen the native shell shows when it cannot reach MythOS.
+
+  The shell loads the live site (see capacitor.config.ts), so with no
+  network there is nothing to render. Without this file that state is a
+  white screen, which reads as a broken app rather than a missing signal.
+  It is deliberately a single self-contained file: no fonts, no scripts
+  from the network, nothing that itself needs the connection that is down.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>MythOS</title>
+    <style>
+      :root {
+        --canvas: rgb(247 243 236);
+        --surface: rgb(251 248 242);
+        --border: rgb(222 212 192);
+        --ink: rgb(36 31 24);
+        --ink-muted: rgb(92 83 68);
+        --accent: rgb(91 45 120);
+        --accent-ink: rgb(251 248 242);
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --canvas: rgb(20 17 13);
+          --surface: rgb(28 24 17);
+          --border: rgb(52 45 33);
+          --ink: rgb(242 236 224);
+          --ink-muted: rgb(184 173 152);
+          --accent: rgb(176 132 214);
+          --accent-ink: rgb(20 17 13);
+        }
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: max(1.5rem, env(safe-area-inset-top)) 1.5rem
+                 max(1.5rem, env(safe-area-inset-bottom));
+        background: var(--canvas);
+        color: var(--ink);
+        font-family: ui-serif, Georgia, "Times New Roman", serif;
+        text-align: center;
+      }
+
+      main {
+        max-width: 24rem;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 0.75rem;
+        padding: 2rem 1.5rem;
+      }
+
+      h1 {
+        margin: 0 0 0.75rem;
+        font-size: 1.5rem;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+      }
+
+      p {
+        margin: 0 0 1.5rem;
+        line-height: 1.6;
+        color: var(--ink-muted);
+        font-size: 0.95rem;
+      }
+
+      button {
+        font: inherit;
+        font-size: 0.95rem;
+        cursor: pointer;
+        padding: 0.65rem 1.5rem;
+        border: 0;
+        border-radius: 0.5rem;
+        background: var(--accent);
+        color: var(--accent-ink);
+      }
+
+      button:active { opacity: 0.85; }
+
+      /* Visible focus, because this screen can be reached by keyboard on a
+         tablet and the control is the only thing on it. */
+      button:focus-visible {
+        outline: 2px solid var(--ink);
+        outline-offset: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>No way through</h1>
+      <p>
+        MythOS cannot be reached from here. Your turns are safe, and the world has
+        gone on keeping its own time. Find a signal and come back.
+      </p>
+      <button type="button" onclick="location.reload()">Try again</button>
+    </main>
+  </body>
+</html>

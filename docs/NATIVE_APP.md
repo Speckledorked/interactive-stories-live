@@ -46,13 +46,44 @@ what `capacitor/fallback/index.html` exists for.
 Tests: `src/lib/notifications/__tests__/device-push.test.ts` and
 `src/app/api/notifications/device/__tests__/route.test.ts`.
 
+## The Android project
+
+Generated with `npx cap add android` and committed. `applicationId` is
+`com.mythos.play`, matching the app registered in Firebase.
+
+Two things about it are worth knowing before anyone builds it.
+
+**`POST_NOTIFICATIONS` is declared by hand** in
+`android/app/src/main/AndroidManifest.xml`. Android has required it since
+API 33 and this project targets 34, but neither Capacitor's generated
+manifest nor the push plugin's own manifest declares it — the plugin
+contributes only its `MessagingService`. Without that line the runtime
+permission prompt never appears and every notification is dropped in
+silence, which on a device looks exactly like a server that never sent
+anything. Do not remove it when regenerating the project.
+
+**The site URL is compiled in.** `cap add`/`cap sync` bake
+`NEXT_PUBLIC_APP_URL` into `android/app/src/main/assets/capacitor.config.json`,
+currently `https://interactive-stories-live.vercel.app`. A web deploy
+reaches the app without a rebuild, but moving to a custom domain does not:
+installed copies keep pointing at the old host until someone re-runs
+`cap sync` and ships a new build. Settle the domain before the first
+release, or keep the current one resolving.
+
+`google-services.json` from the Firebase console goes in `android/app/`.
+Capacitor's Gradle applies the Google Services plugin only when that file
+is present, and logs "Push Notifications won't work" when it is not, so a
+build without it succeeds and then silently cannot receive anything.
+
 ## What is NOT built
 
-**No iOS or Android project has been generated, and no binary exists.**
-`npx cap add ios` / `npx cap add android` have not been run. Nothing here
-has been tested against a real device or a real FCM project — the delivery
-path is verified against a mocked FCM, which proves the pruning and
-degradation rules, not that Apple accepts the payload.
+**No iOS project has been generated, and no binary exists for either
+platform.** `npx cap add ios` has not been run. The Android project has
+never been compiled: this container has no Android SDK, and the build
+needs `google-services.json` besides. Nothing here has been tested against
+a real device or a real FCM project — the delivery path is verified
+against a mocked FCM, which proves the pruning and degradation rules, not
+that Apple or Google accepts the payload.
 
 ## What only a human can do
 
@@ -106,7 +137,8 @@ workflow details against official docs.
 ## Order of work
 
 1. Firebase project and the three environment variables.
-2. `npx cap add android`, build, and confirm a real push arrives.
+2. Drop `google-services.json` into `android/app/`, build, and confirm a
+   real push arrives on a real handset.
 3. Apple Developer account, APNs key, then iOS via a cloud macOS runner.
 4. Store listings — last, and not before the world directory has something
    in it. A store debut is the one step here that cannot be retried.

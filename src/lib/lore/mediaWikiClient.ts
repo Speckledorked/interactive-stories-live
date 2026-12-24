@@ -24,14 +24,74 @@ export interface WikiCategorySummary {
 const CANDIDATE_API_PATHS = ['/api.php', '/w/api.php']
 
 /**
+ * How many layers of wrapper to peel. A share sheet around a search
+ * result is two; beyond that is vanishingly rare, and the cap is what
+ * stops a parameter pointing at its own URL from looping forever.
+ */
+const UNWRAP_DEPTH = 3
+
+/**
+ * The URL as given, followed by any http(s) URLs carried inside its query
+ * string — outermost first, de-duplicated.
+ *
+ * Search engines and share sheets hand out wrapped links. Copying a
+ * result on a phone yields `https://www.google.com/url?q=<real url>&usg=…`,
+ * whose origin is `https://www.google.com`. Nothing downstream can
+ * recover from that: API detection probes google.com for `api.php`, and
+ * title extraction sees the path `/url` rather than `/wiki/Something`.
+ *
+ * This is not hypothetical. A reader pasted exactly such a link for a
+ * fandom wiki that imports 150 pages without complaint when unwrapped,
+ * and was told their wiki "does not look like a MediaWiki-based wiki" —
+ * advice that sent them to the single-page importer, which read the same
+ * path and failed the same way.
+ *
+ * Callers try these IN ORDER and keep the first that works, so a real
+ * wiki is never second-guessed: a site whose own URL legitimately carries
+ * a link in a parameter (`?returnto=https://…` on a login redirect) still
+ * resolves from the URL as given, and the nested candidates are reached
+ * only once that has already failed.
+ */
+export function urlUnwrapCandidates(inputUrl: string): string[] {
+  const candidates = [inputUrl]
+  let frontier = [inputUrl]
+
+  for (let depth = 0; depth < UNWRAP_DEPTH && frontier.length > 0; depth++) {
+    const next: string[] = []
+    for (const current of frontier) {
+      let params: URLSearchParams
+      try {
+        params = new URL(current).searchParams
+      } catch {
+        continue
+      }
+      for (const value of params.values()) {
+        if (!/^https?:\/\//i.test(value)) continue
+        try {
+          new URL(value)
+        } catch {
+          continue
+        }
+        if (candidates.includes(value)) continue
+        candidates.push(value)
+        next.push(value)
+      }
+    }
+    frontier = next
+  }
+
+  return candidates
+}
+
+/**
  * Given any URL pointing somewhere on a wiki (its main page, an article, or
  * just its domain root), find that wiki's MediaWiki Action API endpoint.
  * Returns null if the site doesn't appear to run MediaWiki.
  */
-export async function detectApiBase(inputUrl: string): Promise<string | null> {
+async function probeOrigin(url: string): Promise<string | null> {
   let origin: string
   try {
-    origin = new URL(inputUrl).origin
+    origin = new URL(url).origin
   } catch {
     return null
   }
@@ -50,6 +110,14 @@ export async function detectApiBase(inputUrl: string): Promise<string | null> {
     } catch {
       continue
     }
+  }
+  return null
+}
+
+export async function detectApiBase(inputUrl: string): Promise<string | null> {
+  for (const candidate of urlUnwrapCandidates(inputUrl)) {
+    const found = await probeOrigin(candidate)
+    if (found) return found
   }
   return null
 }
@@ -228,15 +296,19 @@ export async function rankPagesByLength(
  * root, or a query-string-based URL some older installs use).
  */
 export function pageTitleFromUrl(url: string): string | null {
-  try {
-    const { pathname } = new URL(url)
-    const match = pathname.match(/\/wiki\/(.+)$/)
-    if (!match) return null
-    const decoded = decodeURIComponent(match[1]).replace(/_/g, ' ')
-    return decoded.trim() || null
-  } catch {
-    return null
+  for (const candidate of urlUnwrapCandidates(url)) {
+    try {
+      const { pathname } = new URL(candidate)
+      const match = pathname.match(/\/wiki\/(.+)$/)
+      if (!match) continue
+      const decoded = decodeURIComponent(match[1]).replace(/_/g, ' ')
+      const title = decoded.trim()
+      if (title) return title
+    } catch {
+      continue
+    }
   }
+  return null
 }
 
 /**

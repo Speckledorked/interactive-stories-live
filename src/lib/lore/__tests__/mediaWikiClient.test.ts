@@ -1,6 +1,6 @@
 // src/lib/lore/__tests__/mediaWikiClient.test.ts
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { detectApiBase, listAllPages, rankPagesByLength, listCategories, fetchCategoryMembers, fetchExtracts, fetchPageViaParse, pageTitleFromUrl } from '../mediaWikiClient'
+import { detectApiBase, listAllPages, rankPagesByLength, listCategories, fetchCategoryMembers, fetchExtracts, fetchPageViaParse, pageTitleFromUrl, urlUnwrapCandidates } from '../mediaWikiClient'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -41,6 +41,77 @@ describe('detectApiBase', () => {
   it('returns null for an invalid URL', async () => {
     vi.stubGlobal('fetch', vi.fn())
     expect(await detectApiBase('not a url')).toBeNull()
+  })
+})
+
+// The URL below is the one a reader actually pasted. Their import failed
+// three times and told them their wiki was not a wiki; the same wiki,
+// unwrapped, imports 150 pages. Kept verbatim so a regression reproduces
+// the real failure rather than a tidied-up version of it.
+const GOOGLE_WRAPPED =
+  'https://www.google.com/url?opi=89978449&q=https://he-who-fights-with-monsters.fandom.com/wiki/He_Who_Fights_with_Monsters_Wiki&sa=U&sqi=2&ved=2ahUKEwj8vvDJv92YAxVfFlkFHZIyAXUQFnoECC4QAQ&usg=AOvVaw3Gptzizv6_vpqzfnc1VAQl'
+
+describe('urlUnwrapCandidates', () => {
+  it('returns the URL as given first, so a real wiki is never second-guessed', () => {
+    const plain = 'https://harrypotter.fandom.com/wiki/Main_Page'
+    expect(urlUnwrapCandidates(plain)[0]).toBe(plain)
+  })
+
+  it('finds the destination inside a search-engine wrapper', () => {
+    expect(urlUnwrapCandidates(GOOGLE_WRAPPED)).toContain(
+      'https://he-who-fights-with-monsters.fandom.com/wiki/He_Who_Fights_with_Monsters_Wiki'
+    )
+  })
+
+  it('ignores query parameters that are not URLs', () => {
+    expect(urlUnwrapCandidates('https://wiki.example.com/index.php?title=Foo&oldid=12')).toEqual([
+      'https://wiki.example.com/index.php?title=Foo&oldid=12',
+    ])
+  })
+
+  it('terminates on a parameter that points at its own URL', () => {
+    const selfRef = 'https://example.com/a?next=https%3A%2F%2Fexample.com%2Fa'
+    expect(() => urlUnwrapCandidates(selfRef)).not.toThrow()
+    expect(urlUnwrapCandidates(selfRef).length).toBeLessThanOrEqual(4)
+  })
+})
+
+describe('detectApiBase with wrapped URLs', () => {
+  it('resolves a wiki whose URL arrived wrapped in a search-result link', async () => {
+    const fetchSpy = vi.fn(async (url: string) => {
+      if (url.startsWith('https://he-who-fights-with-monsters.fandom.com/api.php')) {
+        return { ok: true, json: async () => ({ query: { general: { sitename: 'HWFWM Wiki' } } }) }
+      }
+      return { ok: false, status: 404 }
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+
+    expect(await detectApiBase(GOOGLE_WRAPPED)).toBe(
+      'https://he-who-fights-with-monsters.fandom.com/api.php'
+    )
+  })
+
+  it('still prefers the URL as given when that one is itself a wiki', async () => {
+    // A login-style URL carrying a link in a parameter must resolve from
+    // its own origin, not from the parameter.
+    const fetchSpy = vi.fn(async (url: string) => {
+      if (url.startsWith('https://wiki.example.com/api.php')) {
+        return { ok: true, json: async () => ({ query: { general: { sitename: 'Example' } } }) }
+      }
+      return { ok: false, status: 404 }
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+
+    const withReturnTo = 'https://wiki.example.com/login?returnto=https://elsewhere.example.org/wiki/Page'
+    expect(await detectApiBase(withReturnTo)).toBe('https://wiki.example.com/api.php')
+  })
+})
+
+describe('pageTitleFromUrl with wrapped URLs', () => {
+  it('reads the title through a search-result wrapper', () => {
+    // The advice given when detection fails is "import it as a single
+    // page instead" — which used to fail on the very same URL.
+    expect(pageTitleFromUrl(GOOGLE_WRAPPED)).toBe('He Who Fights with Monsters Wiki')
   })
 })
 

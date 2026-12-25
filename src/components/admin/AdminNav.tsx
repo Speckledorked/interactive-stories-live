@@ -55,7 +55,16 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
       { key: 'map', label: 'Map' },
     ],
   },
-  { key: 'configuration', label: 'Configuration', items: [{ key: 'ai', label: 'Configuration' }] },
+  // "Configuration" named nothing: an admin arriving with a question in
+  // mind ("what is this costing me", "why does it narrate like that")
+  // could not tell whether this tab was the one. It governs how scenes are
+  // narrated, what players are allowed to attempt, and how fast the
+  // off-screen world moves — so it is named for that.
+  {
+    key: 'configuration',
+    label: 'Narration & Rules',
+    items: [{ key: 'ai', label: 'Narration & Rules' }],
+  },
   {
     key: 'players',
     label: 'Players',

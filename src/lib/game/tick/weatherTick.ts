@@ -101,6 +101,45 @@ export function decideNextWeather(
   return { nextCondition, nextSeverity }
 }
 
+/**
+ * Words that mark a place as enclosed. Matched whole, against the
+ * location's type and name together.
+ */
+const INTERIOR_WORDS = [
+  'building', 'room', 'rooms', 'hall', 'chamber', 'chambers', 'chapel',
+  'archive', 'library', 'clinic', 'dormitory', 'stair', 'landing',
+  'cellar', 'vault', 'crypt', 'office', 'basement', 'attic', 'corridor',
+  'tunnel', 'shop', 'tavern', 'inn', 'prison', 'cell', 'cells', 'holding',
+  'interior', 'indoors',
+]
+
+const INTERIOR_PATTERN = new RegExp(`\\b(${INTERIOR_WORDS.join('|')})\\b`, 'i')
+
+/**
+ * Whether this location has a sky, and so can have weather of its own.
+ *
+ * tickWeather used to run over every Location in the campaign. But
+ * `locationType` is free text written by the world generator, so the table
+ * holds rooms beside regions: "Astral Survey Office Annex Briefing Room"
+ * and "Tol Athian, east dormitory stair landing" sit next to "The Alai
+ * Mountains". Each got its own independent weather, which put lines like
+ * "Travellers are warning each other away from ... Astral Survey Office
+ * Annex Briefing Room" into the player-facing rumor feed, and gave a
+ * briefing room a storm the building around it did not have.
+ *
+ * This is a denylist of enclosed-space words rather than an allowlist of
+ * outdoor types, and the direction is deliberate. An allowlist fails
+ * silently: a type nobody thought of ("moor", "coastline") quietly loses
+ * weather and nobody ever notices. A denylist fails loudly: an
+ * unanticipated interior produces one visible nonsense rumor, which is the
+ * kind of failure someone actually reports and someone actually fixes.
+ * With types an LLM invents at world-generation time, the loud failure is
+ * the one worth having.
+ */
+export function hasSky(location: { name: string; locationType: string | null }): boolean {
+  return !INTERIOR_PATTERN.test(`${location.locationType ?? ''} ${location.name}`)
+}
+
 export async function tickWeather(ctx: TickContext): Promise<TickHandlerResult> {
   const locations = await ctx.db.location.findMany({
     where: { campaignId: ctx.campaignId },
@@ -109,6 +148,9 @@ export async function tickWeather(ctx: TickContext): Promise<TickHandlerResult> 
   const changes: WorldChange[] = []
 
   for (const location of locations) {
+    // A room does not have its own weather; see hasSky above.
+    if (!hasSky(location)) continue
+
     const decision = decideNextWeather(
       location.id,
       ctx.turnNumber,

@@ -30,6 +30,7 @@ import { simTurn, type SimTurn, type SceneTurn } from './turnClock'
 import { persistWorldEvents } from './tick/worldEventLog'
 import type { WorldChange } from './tick/types'
 import { parseAdvancementTrack, type AdvancementTrack } from './advancementTrack'
+import { clockEventTitle } from './clockEventTitle'
 
 // Re-exported so existing importers (sceneResolver.ts) don't need to
 // change — the implementation lives in stubEnrichment.ts now, see there
@@ -374,7 +375,7 @@ export async function checkAndResolveCompletedClocks(
         data: {
           campaignId,
           turnNumber: simulationTurn,
-          title: `${clock.name} - Complete!`,
+          title: clockEventTitle(clock.name, 'succeeded'),
           summaryPublic: clock.consequence,
           summaryGM: `Clock "${clock.name}" reached ${clock.maxTicks} ticks. ${clock.gmNotes}`,
           isOffscreen: true,

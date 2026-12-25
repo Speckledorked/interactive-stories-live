@@ -45,9 +45,48 @@ describe('decideJointScheme', () => {
     expect(decision.shouldSpawn).toBe(true)
     expect(decision.name).toContain('Lord Kessler')
     expect(decision.name).toContain('Captain Vane')
-    expect(decision.description).toContain('secure the harbor trade')
-    expect(decision.description).toContain('protect the docks')
     expect(decision.maxTicks).toBeGreaterThan(0)
+  })
+
+  it('keeps both NPCs\' goals out of everything a player can read', () => {
+    // Clocks default to isHidden: false, so description and consequence
+    // are player-visible, and consequence becomes the summaryPublic of the
+    // timeline event the Rumors feed renders. Goals are private intent —
+    // one in production ends "without exposing himself as the hand behind
+    // it" — so a rumor that quotes them publishes the very thing it is
+    // reporting the existence of.
+    const turn = findConvergentTurn(a.id, b.id)
+    const decision = decideJointScheme(a, b, turn, false)
+
+    for (const playerFacing of [decision.description, decision.consequence]) {
+      expect(playerFacing).not.toContain('secure the harbor trade')
+      expect(playerFacing).not.toContain('protect the docks')
+    }
+  })
+
+  it('keeps the goals for the GM', () => {
+    const turn = findConvergentTurn(a.id, b.id)
+    const decision = decideJointScheme(a, b, turn, false)
+    expect(decision.gmNotes).toContain('secure the harbor trade')
+    expect(decision.gmNotes).toContain('protect the docks')
+  })
+
+  it('never splices a goal into the middle of a sentence', () => {
+    // The production failure this guards: goals arrive as whole sentences,
+    // with their own full stops and leading capitals, and joining two of
+    // them inside one sentence rendered "...or his allies., and Use hidden
+    // routes..." in the feed.
+    const sentenceGoals = {
+      ...a,
+      goals: 'Protect the network he has built, before they can corner him or his allies.',
+    }
+    const turn = findConvergentTurn(sentenceGoals.id, b.id)
+    const decision = decideJointScheme(sentenceGoals, b, turn, false)
+
+    for (const text of [decision.description!, decision.consequence!]) {
+      expect(text).not.toMatch(/\.,/)          // a full stop before a comma
+      expect(text).not.toMatch(/, and [A-Z]/)  // a capital opening a mid-sentence clause
+    }
   })
 
   it('never spawns a second scheme while one is already active', () => {
@@ -62,9 +101,10 @@ describe('decideJointScheme', () => {
   })
 
   it('falls back to generic phrasing for goalless NPCs', () => {
+    // The fallback now lands in gmNotes, which is where the goals live.
     const turn = findConvergentTurn(a.id, b.id)
     const goalless = { ...a, goals: null }
     const decision = decideJointScheme(goalless, b, turn, false)
-    expect(decision.description).toContain('their own ends')
+    expect(decision.gmNotes).toContain('their own ends')
   })
 })

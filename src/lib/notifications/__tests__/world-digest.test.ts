@@ -28,6 +28,7 @@ import {
   formatDigestLine,
   formatDigestGroupLine,
   titleForDigestChange,
+  allTitleVariants,
   sendWorldDigest,
   MAX_DIGEST_LINES,
 } from '../world-digest'
@@ -181,9 +182,12 @@ describe('formatDigestGroupLine', () => {
 
 describe('titleForDigestChange', () => {
   it('gives factionRole the same specific title as leader/leadership', () => {
-    expect(titleForDigestChange(makeChange({ field: 'factionRole' }))).toBe('New Leadership')
-    expect(titleForDigestChange(makeChange({ field: 'leader' }))).toBe('New Leadership')
-    expect(titleForDigestChange(makeChange({ field: 'leadership' }))).toBe('New Leadership')
+    // Three names for one event, so they must title identically — whichever
+    // variant the seed lands on.
+    const title = titleForDigestChange(makeChange({ field: 'factionRole' }))
+    expect(titleForDigestChange(makeChange({ field: 'leader' }))).toBe(title)
+    expect(titleForDigestChange(makeChange({ field: 'leadership' }))).toBe(title)
+    expect(allTitleVariants()).toContain(title)
   })
 
   it('falls back to a generic title for an unrecognized field', () => {
@@ -636,7 +640,7 @@ describe('rumor copy defects found in the live feed', () => {
     // the title string, because the two never matched literally: "is
     // being" sat between them. Comparing whole strings would pass against
     // the very line this guards.
-    expect(titleForDigestChange({ field: 'ambitionCommitted' } as never)).toBe('Something Set in Motion')
+    expect(allTitleVariants()).toContain(titleForDigestChange({ field: 'ambitionCommitted' } as never))
 
     const seen = new Set<string>()
     for (let seed = 0; seed < 12; seed++) {
@@ -651,5 +655,75 @@ describe('rumor copy defects found in the live feed', () => {
     // And the variants are actually varying, so the check above is not
     // passing because one phrasing happens to be the only one reachable.
     expect(seen.size).toBeGreaterThan(1)
+  })
+})
+
+describe('the feed does not read as a loop', () => {
+  // Counts below are the live ones from a 162-turn campaign, so the test
+  // exercises the volume that actually exposed the problem rather than a
+  // token two or three.
+  const change = (field: string): never =>
+    ({
+      entityType: 'LOCATION_WEATHER',
+      entityId: 'loc-1',
+      entityName: 'The Alai Mountains',
+      campaignId: 'c1',
+      previousValue: 'CLEAR',
+      newValue: 'STORM',
+      reason: 'r',
+      significant: true,
+      importance: 'MAJOR',
+      field,
+    }) as never
+
+  it('does not reuse one title for every weather rumor', () => {
+    // 30 weather rumors in that campaign all read "Foul Weather", because
+    // the title was a fixed string per field. The bodies under them were
+    // already varied — 26 distinct ones — so the heading alone was doing
+    // the damage.
+    const titles = new Set<string>()
+    for (let turn = 0; turn < 30; turn++) titles.add(titleForDigestChange(change('weather'), turn))
+    expect(titles.size).toBeGreaterThan(1)
+  })
+
+  it('varies the same recurring event on one entity, title and body alike', () => {
+    for (const [field, turns] of [['weather', 30], ['ambitionCommitted', 15]] as const) {
+      const rendered = new Set<string>()
+      for (let turn = 0; turn < turns; turn++) {
+        rendered.add(`${titleForDigestChange(change(field), turn)}||${formatDigestGroupLine([change(field)], turn)}`)
+      }
+      // Not a demand for `turns` distinct entries — repetition across a
+      // long campaign is fine. The bar is that it is not one or two.
+      expect(rendered.size).toBeGreaterThanOrEqual(6)
+    }
+  })
+
+  it('is still deterministic: same turn, same entity, same words', () => {
+    for (let turn = 0; turn < 10; turn++) {
+      expect(titleForDigestChange(change('weather'), turn)).toBe(titleForDigestChange(change('weather'), turn))
+      expect(formatDigestGroupLine([change('weather')], turn)).toBe(formatDigestGroupLine([change('weather')], turn))
+    }
+  })
+
+  it('never titles an entry with a phrase its own body already uses', () => {
+    // Generalises the "Something Set in Motion" over "Something is being
+    // set in motion within X" defect to every field at once.
+    //
+    // Limit worth naming: this catches a title reused verbatim inside a
+    // body, not a near-miss across inflections ("The Weather Turns" over
+    // "the weather has turned" would slip through). Those are avoided by
+    // hand where the lists are written.
+    const normalise = (t: string) => t.toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim()
+    const offenders: string[] = []
+
+    for (const field of ['weather', 'ambitionCommitted', 'goalCompleted', 'territoryClaimed', 'importance']) {
+      for (let turn = 0; turn < 24; turn++) {
+        const title = normalise(titleForDigestChange(change(field), turn))
+        const body = normalise(formatDigestGroupLine([change(field)], turn))
+        if (title && body.includes(title)) offenders.push(`${field}: "${title}" inside "${body}"`)
+      }
+    }
+
+    expect(offenders).toEqual([])
   })
 })

@@ -299,9 +299,11 @@ export function decideJointScheme(
   a: { id: string; name: string; goals: string | null },
   b: { id: string; name: string; goals: string | null },
   turnNumber: number,
-  hasActiveScheme: boolean
+  /** Whether this pair has ever had a joint scheme — see the query in
+   *  tickNpcJointSchemes for why "ever" and not "right now". */
+  pairHasSchemed: boolean
 ): JointSchemeDecision {
-  if (hasActiveScheme) return { shouldSpawn: false }
+  if (pairHasSchemed) return { shouldSpawn: false }
   if (!isActingPhase(a.id, turnNumber) || !isActingPhase(b.id, turnNumber)) return { shouldSpawn: false }
 
   const goalA = a.goals?.trim() || 'their own ends'
@@ -374,17 +376,36 @@ export async function tickNpcJointSchemes(ctx: TickContext): Promise<TickHandler
     .sort((x, y) => rosterIndex.get(x[0])! - rosterIndex.get(y[0])! || rosterIndex.get(x[1])! - rosterIndex.get(y[1])!)
   if (allyPairs.length === 0) return { changes }
 
-  const activeSchemeClocks = await ctx.db.clock.findMany({
-    where: { campaignId: ctx.campaignId, resolvedAt: null, participantNpcIds: { isEmpty: false } },
+  // Every scheme this campaign has ever had, resolved or not — not just
+  // the live ones.
+  //
+  // `resolvedAt: null` used to be in this filter, which meant the guard
+  // only stopped a pair running two schemes at once. The moment one
+  // resolved, the same pair re-formed an identical scheme on their next
+  // convergent turn: same name, same description, same consequence. At
+  // maxTicks 6 that is roughly every seventh turn, forever.
+  //
+  // It is measurable. One live campaign of 162 turns carries fifteen
+  // separate "Jason Asano and Boris Ket Lundi Join Forces" events between
+  // turns 49 and 161 — the single largest source of repetition in its
+  // rumor feed, and the reason the world reads as looping even though the
+  // rest of the simulation is not.
+  //
+  // So a pair schemes once. Variety then comes from which allies pair off
+  // rather than from one pair pairing off over and over, which is both
+  // better reading and closer to what an alliance forming is supposed to
+  // mean: if it is news every seventh turn, it was never news.
+  const schemeClocks = await ctx.db.clock.findMany({
+    where: { campaignId: ctx.campaignId, participantNpcIds: { isEmpty: false } },
     select: { participantNpcIds: true },
   })
-  const hasActiveSchemeFor = (aId: string, bId: string) =>
-    activeSchemeClocks.some((c) => c.participantNpcIds.includes(aId) && c.participantNpcIds.includes(bId))
+  const pairHasSchemed = (aId: string, bId: string) =>
+    schemeClocks.some((c) => c.participantNpcIds.includes(aId) && c.participantNpcIds.includes(bId))
 
   for (const [aId, bId] of allyPairs) {
     const a = npcById.get(aId)!
     const b = npcById.get(bId)!
-    const decision = decideJointScheme(a, b, ctx.turnNumber, hasActiveSchemeFor(aId, bId))
+    const decision = decideJointScheme(a, b, ctx.turnNumber, pairHasSchemed(aId, bId))
     if (!decision.shouldSpawn) continue
 
     if (!ctx.dryRun) {

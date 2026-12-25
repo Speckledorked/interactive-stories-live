@@ -89,9 +89,20 @@ describe('decideJointScheme', () => {
     }
   })
 
-  it('never spawns a second scheme while one is already active', () => {
+  it('never spawns a second scheme for a pair that has already had one', () => {
+    // The flag means "ever", not "right now". It used to mean the latter,
+    // which let a pair re-form an identical scheme the moment the previous
+    // one resolved — every seventh turn at maxTicks 6. One live campaign
+    // holds fifteen copies of the same "Join Forces" event between turns 49
+    // and 161, which was the largest single source of repetition in its
+    // rumor feed.
     const turn = findConvergentTurn(a.id, b.id)
     expect(decideJointScheme(a, b, turn, true).shouldSpawn).toBe(false)
+
+    // And it stays false on every later convergent turn, not just this one.
+    for (let t = turn; t < turn + 60; t++) {
+      expect(decideJointScheme(a, b, t, true).shouldSpawn).toBe(false)
+    }
   })
 
   it('does not spawn outside a convergent acting-phase turn', () => {

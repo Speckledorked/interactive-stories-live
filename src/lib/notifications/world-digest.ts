@@ -289,6 +289,9 @@ function ambitionCommittedLines(names: string[]): string[] {
     `${who} ${verb} putting real weight behind something new.`,
     `There is movement inside ${who} — a scheme taking shape.`,
     `Quiet meetings, and more of them than usual, around ${who}.`,
+    `${who} ${verb} drawing people in for something unannounced.`,
+    `Something is being readied inside ${who}, and nobody is saying what.`,
+    `Errands run late and often around ${who} lately.`,
   ]
 }
 
@@ -365,6 +368,12 @@ function importanceLines(names: string[]): string[] {
   ]
 }
 
+// Weather is by far the most frequent rumor — 30 of them in one live
+// campaign, against 15 for the next field — so it needs the deepest bench.
+// Most phrasings here are deliberately written to read the same whether
+// one place or several are named, which keeps subject-verb agreement out
+// of the way and lets the list grow without each entry needing its own
+// plural branch.
 function weatherLines(names: string[]): string[] {
   const who = joinNames(names)
   const isVerb = names.length === 1 ? 'is' : 'are'
@@ -372,6 +381,10 @@ function weatherLines(names: string[]): string[] {
     `The weather has turned hard against ${who}.`,
     `Travellers are warning each other away from ${who}.`,
     `${who} ${isVerb} taking the worst of the weather.`,
+    `Nothing moves easily around ${who} just now.`,
+    `Word is the going is bad around ${who}.`,
+    `${who} ${isVerb} under skies nobody wants to travel beneath.`,
+    `Carts are turning back short of ${who}.`,
   ]
 }
 
@@ -454,45 +467,74 @@ export function formatDigestLine(change: WorldChange, turnNumber = 0): string {
  * a separate function rather than returning a tuple so callers that only
  * want a title aren't forced to also compute a line.
  */
-export function titleForDigestChange(change: WorldChange): string {
-  switch (change.field) {
-    case 'warDeclared':
-      return 'War Declared'
-    case 'warJoined':
-      return 'New Ally in the War'
-    case 'warResolved':
-    case 'warEnded':
-      return 'War Ended'
-    case 'collapsed':
-      return 'A Power Has Fallen'
-    case 'founded':
-      return 'A New Power Rises'
-    case 'leader':
-    case 'leadership':
-    case 'factionRole':
-      return 'New Leadership'
-    case 'goalCompleted':
-      return 'A Purpose Fulfilled'
-    case 'ambitionCommitted':
-      return 'Something Set in Motion'
-    case 'ambitionResolved':
-      return 'A Scheme Runs Its Course'
-    case 'territoryClaimed':
-      return 'The Map Redrawn'
-    case 'territoryContested':
-      return 'A Hold Slipping'
-    case 'importance':
-      return 'A Name People Repeat'
-    case 'weather':
-      return 'Foul Weather'
-    default:
-      // #432: no longer reachable from the digest — selectDigestChanges
-      // drops any field without an authored phrasing, and every field with
-      // one has a title above. Kept as a real title rather than a throw
-      // because this function is exported and a caller outside the digest
-      // should get something renderable, not an exception.
-      return 'Word on the Street'
-  }
+/**
+ * Titles, by field. Several each, for the same reason the line generators
+ * have several: a title is repeated far more often than any one body.
+ *
+ * Measured on a live campaign of 162 world turns: "Foul Weather" titled 30
+ * separate rumors and "Something Set in Motion" titled 15, because this
+ * used to return one fixed string per field. The bodies underneath them
+ * varied — 26 distinct ones under those 30 weather entries — so the feed
+ * read as repetitive even where it was not, purely on the strength of the
+ * headings.
+ *
+ * Each list is written so no entry restates its own field's body
+ * phrasings. "The Weather Turns" is absent on purpose, because a body
+ * reads "The weather has turned hard against X"; "A Scheme Taking Shape"
+ * is absent because a body reads "a scheme taking shape". Saying it twice
+ * in one entry is the defect this is meant to avoid, not a smaller version
+ * of it.
+ */
+const TITLE_VARIANTS: Record<string, string[]> = {
+  warDeclared: ['War Declared', 'The Drums Start', 'Swords Drawn'],
+  warJoined: ['New Ally in the War', 'Another Banner Joins', 'The War Widens'],
+  warResolved: ['War Ended', 'The Fighting Stops', 'Terms Reached'],
+  warEnded: ['War Ended', 'The Fighting Stops', 'Terms Reached'],
+  collapsed: ['A Power Has Fallen', 'A Banner Comes Down', 'The End of a Power'],
+  founded: ['A New Power Rises', 'A Banner Goes Up', 'Something New Takes Hold'],
+  leader: ['New Leadership', 'A New Hand at the Top', 'The Seat Changes'],
+  leadership: ['New Leadership', 'A New Hand at the Top', 'The Seat Changes'],
+  factionRole: ['New Leadership', 'A New Hand at the Top', 'The Seat Changes'],
+  goalCompleted: ['A Purpose Fulfilled', 'The Work Is Done', 'A Thing Seen Through'],
+  ambitionCommitted: ['Something Set in Motion', 'Something Is Brewing', 'An Undertaking Begins'],
+  ambitionResolved: ['A Scheme Runs Its Course', 'The Plan Plays Out', 'An Ending, of a Kind'],
+  territoryClaimed: ['The Map Redrawn', 'New Ground Held', 'A Border Moves'],
+  territoryContested: ['A Hold Slipping', 'Ground Under Pressure', 'A Grip Loosening'],
+  // Not "A Name People Repeat": a body reads "X is becoming a name people
+  // repeat", and the guard test caught the pair.
+  importance: ['A Rising Name', 'A Name Travelling', 'Known Further Afield'],
+  weather: ['Foul Weather', 'Hard Skies', 'Ill Winds', 'Rough Going'],
+}
+
+/** Every title this module can produce. Exported for the guard tests. */
+export function allTitleVariants(): string[] {
+  return [...new Set([...Object.values(TITLE_VARIANTS).flat(), FALLBACK_TITLE])]
+}
+
+const FALLBACK_TITLE = 'Word on the Street'
+
+/**
+ * Pure: a short title for the journal entry (the Rumors tab renders title
+ * and summary as separate fields — see wiki/page.tsx's RUMORS view).
+ *
+ * `turnNumber` is part of the seed exactly as it is for the body, so the
+ * same event on the same turn always renders the same way — reproducible
+ * and testable — while the same event recurring across turns does not come
+ * out byte-identical.
+ */
+export function titleForDigestChange(change: WorldChange, turnNumber = 0): string {
+  const variants = TITLE_VARIANTS[change.field]
+  // #432: a field with no entry here is not a rumor — selectDigestChanges
+  // drops it long before this. Kept as a real title rather than a throw
+  // because this function is exported and a caller outside the digest
+  // should get something renderable.
+  if (!variants || variants.length === 0) return FALLBACK_TITLE
+  // The field is deliberately NOT in the seed. `leader`, `leadership` and
+  // `factionRole` are three names for one event and share a variant list,
+  // so seeding on the field would hand the same change three different
+  // titles depending on which alias happened to carry it.
+  const seed = `${turnNumber}|${change.entityId}`
+  return variants[stableHash(seed) % variants.length]
 }
 
 /**
@@ -561,7 +603,7 @@ export async function sendWorldDigest(
       data: groups.map(group => ({
         campaignId,
         turnNumber: currentTurn,
-        title: titleForDigestChange(group[0]),
+        title: titleForDigestChange(group[0], currentTurn),
         summaryPublic: formatDigestGroupLine(group, currentTurn),
         isOffscreen: true,
         visibility: 'PUBLIC' as EventVisibility,

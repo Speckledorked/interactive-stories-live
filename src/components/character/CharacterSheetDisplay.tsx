@@ -13,7 +13,7 @@ import ConsequenceBadge from './ConsequenceBadge'
 import { DynamicDowntimeManager } from '@/components/downtime/DynamicDowntimeManager'
 import { SectionHeader } from '@/components/ui/section-header'
 import { parseCorruptionTheme, corruptionStage, MAX_CORRUPTION } from '@/lib/game/corruption'
-import { clampHarm, getHarmStatus } from '@/lib/game/harm'
+import { clampHarm, getHarmStatus, harmThemeFor, harmStatusLabel } from '@/lib/game/harm'
 import { Tabs } from '@/components/ui/tabs'
 import { Backpack, BarChart3, Circle, ClipboardList, Coins, CreditCard, DollarSign, HeartHandshake, JapaneseYen, Moon, Sparkles, Sprout, Star, Target, TrendingUp } from 'lucide-react'
 import { type IconComponent } from '@/lib/ui/icons'
@@ -193,6 +193,11 @@ export default function CharacterSheetDisplay({
   // power-at-a-cost concept (Campaign.corruptionTheme); rendered
   // diegetically (staged prose, subtle marks), never as "3/5".
   const corruptionTheme = parseCorruptionTheme(campaign?.corruptionTheme)
+  // The harm track's name in THIS fiction. Unlike corruptionTheme, this
+  // always resolves — a campaign without one gets the built-in wording
+  // rather than losing the track, because harm applies to every world
+  // whereas a devil's bargain does not.
+  const harmTheme = harmThemeFor(campaign?.harmTheme)
   const corruptionValue = Math.max(0, Number(character?.corruption) || 0)
   const corruptionStageText = corruptionTheme ? corruptionStage(corruptionTheme, corruptionValue) : null
 
@@ -232,7 +237,7 @@ export default function CharacterSheetDisplay({
                   of the word above it. Bands come from getHarmStatus rather
                   than a fourth hand-written copy of the >= 4 / >= 2 cutoffs. */}
               <div className="rounded-lg border border-myth-border bg-myth-surface-sunken p-3">
-                <div className="mb-1 text-xs uppercase tracking-wide text-myth-ink-faint">Health</div>
+                <div className="mb-1 text-xs uppercase tracking-wide text-myth-ink-faint">{harmTheme.name}</div>
                 <div className={`text-lg font-bold ${HARM_STATUS_COLORS[getHarmStatus(clampHarm(character.harm)).status] ?? 'text-myth-ink-muted'}`}>
                   {healthRemaining(character.harm).remaining}/{healthRemaining(character.harm).max}
                 </div>
@@ -328,7 +333,7 @@ export default function CharacterSheetDisplay({
           <div className="grid gap-6 md:grid-cols-2">
             {/* Harm Tracker */}
             <Card>
-              <CardLabel>Health</CardLabel>
+              <CardLabel>{harmTheme.name}</CardLabel>
               <HarmTracker current={character.harm} max={6} />
             </Card>
 

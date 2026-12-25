@@ -9,6 +9,7 @@ import { requireAuth } from '@/lib/auth'
 import { ErrorResponse } from '@/types/api'
 import { UserRole } from '@prisma/client'
 import { redactGmNotes, redactGmNotesList } from '@/lib/game/visibility'
+import { liveInGameDate } from '@/lib/game/calendar'
 import { isWorldSeeding } from '@/lib/lore/seedingGate'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
 import { handleRouteError } from '@/lib/api/errors'
@@ -114,7 +115,19 @@ export async function GET(
     const redactedCampaign = {
       ...campaign,
       pendingWorldSeed,
-      worldMeta: campaign.worldMeta ? redactGmNotes(campaign.worldMeta, isAdmin) : campaign.worldMeta,
+      // The date is derived here, not served from the stored column — see
+      // liveInGameDate. This is the single boundary every player-facing
+      // surface reads the campaign through, so overriding it once covers
+      // the story view, the lobby and the sidebar together.
+      worldMeta: campaign.worldMeta
+        ? {
+            ...redactGmNotes(campaign.worldMeta, isAdmin),
+            currentInGameDate: liveInGameDate(
+              campaign.calendarConfig,
+              campaign.worldMeta.totalElapsedGameHours
+            ),
+          }
+        : campaign.worldMeta,
       characters: redactGmNotesList(campaign.characters, isAdmin),
       npcs: redactGmNotesList(campaign.npcs, isAdmin),
       factions: redactGmNotesList(campaign.factions, isAdmin),

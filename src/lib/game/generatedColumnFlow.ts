@@ -168,6 +168,21 @@ export const GENERATED_COLUMN_FLOWS: DataFlow[] = [
     },
   },
   {
+    fact: 'Campaign.harmTheme',
+    symbol: 'harmTheme',
+    why:
+      'Null means the campaign never named its harm track and the built-in wording stands in — ' +
+      'indistinguishable from a broken link, and the wrong one is the reassuring one.',
+    roles: {
+      'src/lib/ai/worldExtras.ts': 'generate',
+      'src/lib/game/campaignCreation.ts': { role: 'persist', evidence: { kind: 'prisma-write' } },
+      'src/app/api/campaigns/[id]/world-extras/route.ts': 'backfill',
+      'src/app/api/campaigns/[id]/route.ts': 'deliver',
+      'src/components/character/CharacterSheetDisplay.tsx': 'consume',
+      'src/components/character/CharacterSnapshotModal.tsx': 'consume',
+    },
+  },
+  {
     fact: 'Campaign.corruptionTheme',
     symbol: 'corruptionTheme',
     why: 'Null disables the corruption track entirely — indistinguishable from a broken link.',

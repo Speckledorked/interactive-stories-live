@@ -7,6 +7,10 @@
 
 import { describe, it, expect } from 'vitest'
 import {
+  parseHarmTheme,
+  harmThemeFor,
+  harmStatusLabel,
+  DEFAULT_HARM_THEME,
   applyHarm, healHarm, canAct, Condition, appendConditionHistory, MAX_CONDITION_HISTORY,
   makeDeathSave, performRecoveryRoll, PERMANENT_INJURIES,
 } from '../harm'
@@ -279,5 +283,37 @@ describe('performRecoveryRoll', () => {
     expect(performRecoveryRoll(9, 'x', 1, rngAlways(0)).outcome).toBe('permanent_injury')
     expect(performRecoveryRoll(6, 'x', 1).outcome).toBe('captured')
     expect(performRecoveryRoll(3, 'x', 1).outcome).toBe('dead')
+  })
+})
+
+describe('harm track naming', () => {
+  const FULL = {
+    name: 'Condition',
+    description: 'What the work has cost you so far.',
+    states: { fine: 'Whole', impaired: 'Failing', takenOut: 'Spent' },
+  }
+
+  it('uses the campaign name when one is set', () => {
+    expect(harmThemeFor(FULL).name).toBe('Condition')
+    expect(harmStatusLabel('Taken Out', harmThemeFor(FULL))).toBe('Spent')
+  })
+
+  it('falls back to the built-in wording rather than losing the track', () => {
+    // Unlike corruptionTheme, a null here is NOT "this world has no such
+    // concept" — every world has harm. It means "this world never named
+    // it", so the built-in wording stands in.
+    for (const missing of [null, undefined, {}, 'nonsense']) {
+      expect(harmThemeFor(missing)).toEqual(DEFAULT_HARM_THEME)
+    }
+  })
+
+  it('treats a half-filled theme as no theme', () => {
+    // The #404 lesson, applied before it can happen again: a theme that
+    // answers "is this set?" with yes but renders nothing produces a track
+    // named one thing in one place and another elsewhere.
+    expect(parseHarmTheme({ name: 'Condition' })).toBeNull()
+    expect(parseHarmTheme({ ...FULL, states: { fine: 'Whole' } })).toBeNull()
+    expect(parseHarmTheme({ ...FULL, description: '' })).toBeNull()
+    expect(parseHarmTheme(FULL)).not.toBeNull()
   })
 })

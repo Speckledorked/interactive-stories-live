@@ -121,6 +121,17 @@ export async function POST(
       advancementTrackSet = true
     }
 
+    // Campaigns predating harmTheme get one here. No capability side
+    // effects to mirror: naming the harm track changes wording, not rules,
+    // which is the whole reason this backfill is safe to run on a world
+    // already in play.
+    if (!campaign.harmTheme && extras.harmTheme) {
+      await prisma.campaign.update({
+        where: { id: campaignId },
+        data: { harmTheme: extras.harmTheme as object },
+      })
+    }
+
     let corruptionThemeSet = false
     if (!campaign.corruptionTheme && extras.corruptionTheme) {
       await prisma.campaign.update({

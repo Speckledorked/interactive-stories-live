@@ -3,11 +3,11 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider  = "postgresql"
   // #500: the POOLED connection. Every concurrent serverless invocation
   // opens its own, so without a pooler in front a traffic burst exhausts
   // max_connections while most of those connections sit idle.
-  url      = env("DATABASE_URL")
+  url       = env("DATABASE_URL")
   // The same database, unpooled. Migrations and introspection use
   // session-level features (advisory locks, prepared statements) that a
   // transaction pooler does not preserve, so they need a direct route.
@@ -277,10 +277,10 @@ model User {
   campaignMemberships CampaignMembership[]
   characters          Character[]
   playerActions       PlayerAction[]
-  createInvites       CampaignInvite[]     @relation("InviteCreator")
-  receivedInvites     CampaignInvite[]     @relation("InviteRecipient")
+  createInvites       CampaignInvite[]      @relation("InviteCreator")
+  receivedInvites     CampaignInvite[]      @relation("InviteRecipient")
   creationJobs        CampaignCreationJob[] @relation("CampaignCreationJobs")
-  publishedWorlds     PublishedWorld[]     @relation("PublishedWorlds")
+  publishedWorlds     PublishedWorld[]      @relation("PublishedWorlds")
   diceRolls           DiceRoll[]
   gmClarifications    GmClarification[]
 
@@ -316,12 +316,12 @@ model User {
 // for that user is revoked (see revokeRefreshToken reuse handling in
 // src/lib/refreshToken.ts).
 model RefreshToken {
-  id        String   @id @default(cuid())
-  tokenHash String   @unique
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
   // Set when this token was consumed by a rotation. Rows stay briefly so
   // a replayed (stolen) token is distinguishable from an unknown one.
   revokedAt DateTime?
@@ -403,6 +403,41 @@ model Campaign {
   // this universe has no such concept and the track is disabled entirely.
   // Shape: { name, description, stages: string[5], bargainGuidance }
   corruptionTheme Json?
+
+  // Harm track theme — what physical and mental toll is CALLED in this
+  // universe, generated at creation beside corruptionTheme.
+  //
+  // Corruption has had per-campaign naming since it shipped; harm never
+  // did, so every world rendered the same hardcoded English word
+  // ("Health", in CharacterSheetDisplay) over a track whose fiction
+  // differs completely between a body-horror game, a courtly intrigue and
+  // a mech campaign. That is not an engine-vocabulary leak — the raw word
+  // "harm" was already kept off every player-facing surface — but it is
+  // the same failure one layer further in: a track the fiction should name
+  // and doesn't.
+  //
+  // Null is a real answer and means the campaign falls back to the
+  // built-in wording, exactly as a null corruptionTheme disables that
+  // track rather than inventing one. Nothing generates this retroactively.
+  // Shape: { name, description, states: { fine, impaired, takenOut } }
+  harmTheme Json?
+
+  // How fast fiction time runs against real time, in in-game hours per
+  // real hour. Null means the global default (REAL_HOURS_TO_IN_GAME_HOURS
+  // in lib/game/cronHeartbeat.ts).
+  //
+  // The world advances on a schedule whether or not anyone is playing, so
+  // this ratio decides how much world a player comes back to. At 1 a year
+  // of fiction costs a year of real time, which no campaign will ever
+  // reach; at 24 it costs about a fortnight. Per-campaign rather than
+  // global because the right answer is a pacing decision that belongs to
+  // the table, not to the engine: a political campaign wants seasons to
+  // turn, a single tense night wants the clock nearly still.
+  //
+  // Only the RATE is configurable. Everything downstream still derives
+  // from totalElapsedGameHours, so changing this changes how fast the
+  // clock fills, never how a date is computed from it.
+  timeScaleHoursPerRealHour Float?
 
   // In-fiction calendar structure (month names/lengths, weekday names,
   // starting year) — generated once at creation (see
@@ -519,9 +554,9 @@ model Campaign {
   memories CampaignMemory[]
 
   // World Sim: persisted event stream
-  worldEvents WorldEvent[]
+  worldEvents            WorldEvent[]
   populationFlightEvents PopulationFlightEvent[]
-  eventWitnesses EventWitness[]
+  eventWitnesses         EventWitness[]
 
   // World Sim Phase 5: sustained multi-turn conflicts between factions.
   wars War[]
@@ -672,6 +707,10 @@ model Quest {
   updatedAt  DateTime  @updatedAt
   resolvedAt DateTime?
 
+  // Real name uniqueness enforced by a case-insensitive functional index
+  // (same migration) — see NPC's identical comment for why this can't be a
+  // plain Prisma @@unique.
+
   // Was indexed-only, not unique: this project's build command used to be
   // `prisma db push`, and Prisma classifies adding a unique constraint as a
   // potentially-destructive change it refuses without --accept-data-loss.
@@ -690,10 +729,6 @@ model Quest {
   @@index([campaignId, status])
   @@index([givenByNpcId])
   @@index([givenByFactionId])
-
-  // Real name uniqueness enforced by a case-insensitive functional index
-  // (same migration) — see NPC's identical comment for why this can't be a
-  // plain Prisma @@unique.
 }
 
 //
@@ -775,7 +810,7 @@ model CampaignCapability {
   isNarrated  Boolean  @default(false)
   createdAt   DateTime @default(now())
 
-  campaign        Campaign              @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  campaign        Campaign                 @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   characterStates CharacterCapability[]
   // Edges where this node is the one being gated…
   prerequisites   CapabilityPrerequisite[] @relation("CapabilityNeeds")
@@ -1324,9 +1359,9 @@ model FactionTie {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  campaign  Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  factionA  Faction  @relation("FactionTieA", fields: [factionAId], references: [id], onDelete: Cascade)
-  factionB  Faction  @relation("FactionTieB", fields: [factionBId], references: [id], onDelete: Cascade)
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  factionA Faction  @relation("FactionTieA", fields: [factionAId], references: [id], onDelete: Cascade)
+  factionB Faction  @relation("FactionTieB", fields: [factionBId], references: [id], onDelete: Cascade)
 
   @@unique([factionAId, factionBId])
   @@index([campaignId])
@@ -1335,15 +1370,15 @@ model FactionTie {
 }
 
 model Faction {
-  id            String   @id @default(cuid())
-  campaignId    String
-  name          String
-  description   String?
-  goals         String?
-  resources     Int      @default(50)
-  influence     Int      @default(50)
-  currentPlan   String?
-  threatLevel   Int      @default(1)
+  id          String       @id @default(cuid())
+  campaignId  String
+  name        String
+  description String?
+  goals       String?
+  resources   Int          @default(50)
+  influence   Int          @default(50)
+  currentPlan String?
+  threatLevel Int          @default(1)
   // World Sim Phase 3: written and read by relationshipTick.ts. Absence of
   // an edge between two factions means NEUTRAL. Recomputed each tick from
   // both factions' goals/stability, so it evolves on its own as
@@ -1351,11 +1386,11 @@ model Faction {
   //
   // #373: this was a `relationships Json?` column — an id-keyed map stored
   // on each faction. See NpcTie/FactionTie below for why it moved.
-  tiesAsA FactionTie[] @relation("FactionTieA")
-  tiesAsB FactionTie[] @relation("FactionTieB")
-  gmNotes       String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  tiesAsA     FactionTie[] @relation("FactionTieA")
+  tiesAsB     FactionTie[] @relation("FactionTieB")
+  gmNotes     String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
 
   // World Sim Phase 1: the 4 tracked simulation fields tick logic reads/writes.
   // Added alongside the legacy fields above rather than renaming them (decided
@@ -1575,10 +1610,6 @@ model FactionDebt {
   campaign        Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   creditorFaction Faction  @relation("FactionDebtCreditor", fields: [creditorFactionId], references: [id], onDelete: Cascade)
   debtorFaction   Faction  @relation("FactionDebtDebtor", fields: [debtorFactionId], references: [id], onDelete: Cascade)
-
-  @@index([campaignId])
-  @@index([creditorFactionId])
-  @@index([debtorFactionId, status])
   // #238 (adversarial audit): a real partial unique index enforcing at
   // most one OUTSTANDING debt per debtor faction — created by hand-written
   // migration SQL (Prisma's @@unique has no WHERE clause), same
@@ -1588,6 +1619,10 @@ model FactionDebt {
   // backstop. Scoped to debtorFactionId alone, matching that check's own
   // scope — "at most one outstanding debt" is per-debtor here, not
   // per-(creditor, debtor) pair.
+
+  @@index([campaignId])
+  @@index([creditorFactionId])
+  @@index([debtorFactionId, status])
 }
 
 enum FactionDebtStatus {
@@ -1713,19 +1748,19 @@ model Location {
   campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
 
   // Reverse side of Character.locationId / NPC.locationId.
-  characters Character[]
-  npcs       NPC[]
+  characters       Character[]
+  npcs             NPC[]
   // Reverse side of War.contestedLocationId.
-  contestedInWars War[] @relation("WarContestedLocation")
+  contestedInWars  War[]               @relation("WarContestedLocation")
   // #106: reverse side of SupplyRoute.fromLocationId/toLocationId.
-  supplyRoutesFrom SupplyRoute[] @relation("SupplyRouteFrom")
-  supplyRoutesTo   SupplyRoute[] @relation("SupplyRouteTo")
+  supplyRoutesFrom SupplyRoute[]       @relation("SupplyRouteFrom")
+  supplyRoutesTo   SupplyRoute[]       @relation("SupplyRouteTo")
   // #108: reverse side of LocationAdjacency.locationAId/locationBId.
-  adjacentAsA LocationAdjacency[] @relation("LocationAdjacencyA")
-  adjacentAsB LocationAdjacency[] @relation("LocationAdjacencyB")
+  adjacentAsA      LocationAdjacency[] @relation("LocationAdjacencyA")
+  adjacentAsB      LocationAdjacency[] @relation("LocationAdjacencyB")
   // #119: this location's territory-loyalty Arc, if it's ever been
   // contested — see Arc below.
-  loyaltyArc Arc? @relation("LocationLoyaltyArc")
+  loyaltyArc       Arc?                @relation("LocationLoyaltyArc")
 
   @@unique([campaignId, name])
   @@index([campaignId])
@@ -1790,15 +1825,15 @@ model War {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  campaign         Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  attacker         Faction   @relation("WarsAsAttacker", fields: [attackerFactionId], references: [id], onDelete: Cascade)
-  defender         Faction   @relation("WarsAsDefender", fields: [defenderFactionId], references: [id], onDelete: Cascade)
-  contestedLocation Location? @relation("WarContestedLocation", fields: [contestedLocationId], references: [id], onDelete: SetNull)
+  campaign          Campaign         @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  attacker          Faction          @relation("WarsAsAttacker", fields: [attackerFactionId], references: [id], onDelete: Cascade)
+  defender          Faction          @relation("WarsAsDefender", fields: [defenderFactionId], references: [id], onDelete: Cascade)
+  contestedLocation Location?        @relation("WarContestedLocation", fields: [contestedLocationId], references: [id], onDelete: SetNull)
   // Every faction actually fighting in this war, both sides — including the
   // original attacker/defender (given their own rows at declaration time),
   // so all war-math can read participants uniformly instead of special-
   // casing "the primary pair plus any extras."
-  participants WarParticipant[]
+  participants      WarParticipant[]
 
   @@index([campaignId])
   @@index([attackerFactionId])
@@ -2185,8 +2220,8 @@ model WorldMeta {
   // chronicleNarrationTurn tracks which turn it reflects so the lobby
   // never regenerates on every view; a stale/failed generation just
   // leaves the previous turn's text in place rather than blocking.
-  chronicleNarration      String? @db.Text
-  chronicleNarrationTurn  Int?
+  chronicleNarration     String? @db.Text
+  chronicleNarrationTurn Int?
 
   // Plain-data snapshot of the same signals as chronicleNarration above
   // (weather/top faction/conflicts/recent events), for the lobby's
@@ -2259,8 +2294,8 @@ model WorldMeta {
   //
   // Both are cleared when a turn completes. turnInFlight null means "no
   // partial turn"; see TURN_PHASE in lib/game/worldTurn.ts for the ladder.
-  turnInFlight        Int?
-  turnPhaseCompleted  Int  @default(0)
+  turnInFlight       Int?
+  turnPhaseCompleted Int  @default(0)
 
   // #410: what the last world tick could NOT simulate.
   //
@@ -2597,12 +2632,12 @@ enum DevicePlatform {
 /// device token and has none of them. One table carrying both would mean
 /// nullable columns that every reader has to re-derive the meaning of.
 model DeviceToken {
-  id       String         @id @default(cuid())
-  userId   String
+  id         String         @id @default(cuid())
+  userId     String
   /// The device's registration token. Unique, so re-registering the same
   /// device updates its row instead of adding a second recipient.
-  token    String         @unique
-  platform DevicePlatform
+  token      String         @unique
+  platform   DevicePlatform
   /// Which build registered it — for a delivery failure that turns out to
   /// affect only one release. Null from a shell too old to report it.
   appVersion String?
@@ -2711,8 +2746,8 @@ model TurnTracker {
   turnTimeoutMinutes Int       @default(60)
 
   // Notifications sent
-  remindersSent    Json      @default("[]") // Array of timestamps
-  lastReminderSent DateTime?
+  remindersSent     Json      @default("[]") // Array of timestamps
+  lastReminderSent  DateTime?
   // Set once a host overdue-turn notification has fired for the *current*
   // deadline, so the daily cron sweep doesn't re-notify every run while a
   // scene sits stuck. Cleared alongside remindersSent whenever a new
@@ -2837,9 +2872,9 @@ model DowntimeActivity {
   outcomes     Json? // Potential outcomes
   finalOutcome String? @db.Text
 
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  completedAt DateTime?
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+  completedAt               DateTime?
   // #305: set when generateDynamicOutcomes's AI completion call (or the
   // parse/shape check on its response) fails AFTER the activity has
   // already been marked COMPLETED — the days genuinely passed, but the
@@ -3605,9 +3640,9 @@ model EventWitness {
   // givenByFactionId — neither is a DB CHECK either). Kept as two nullable
   // FKs rather than a generic entityType+entityId pointer specifically to
   // preserve real cascade-delete and per-kind DB-level uniqueness.
-  characterId String?
-  npcId       String?
-  grade       EventWitnessGrade
+  characterId  String?
+  npcId        String?
+  grade        EventWitnessGrade
 
   // Misinformation: only ever set on TOLD rows (WITNESSED = ground truth,
   // never distorted — enforced by the caller, decideDistortion is never
@@ -3779,7 +3814,7 @@ model PublishedWorld {
   publishedBy      String
 
   title       String
-  description String  @db.Text
+  description String @db.Text
   universe    String
 
   /// The world definition. Shape: WorldSnapshot (lib/worlds/worldSnapshot.ts).
@@ -3953,19 +3988,19 @@ model SceneImage {
 // Map/Zone/Token, written directly by AIVisualService.generateMapFromScene)
 // — this row only tracks the job's own lifecycle.
 model MapGenerationJob {
-  id         String              @id @default(cuid())
-  campaignId String
-  sceneId    String              @unique
-  status     ResolutionJobStatus @default(PENDING)
+  id               String              @id @default(cuid())
+  campaignId       String
+  sceneId          String              @unique
+  status           ResolutionJobStatus @default(PENDING)
   // The scene text AIVisualService.generateMapFromScene analyzes — stored
   // so a failed/retried generation can see exactly what was asked for,
   // same reasoning as SceneImage.prompt.
-  sceneDescription String        @db.Text
+  sceneDescription String              @db.Text
   // The campaign's active map at enqueue time, if any — generateMapFromScene
   // reuses/replaces it rather than always creating a fresh one.
-  previousMapId String?
-  attempts   Int                 @default(0)
-  lastError  String?
+  previousMapId    String?
+  attempts         Int                 @default(0)
+  lastError        String?
 
   // Same stuck-job-alert dedupe as SceneImage.alertedStuckAt.
   alertedStuckAt DateTime?
@@ -4048,14 +4083,14 @@ enum StateMutationProposer {
 }
 
 model StateMutation {
-  id         String   @id @default(cuid())
+  id         String  @id @default(cuid())
   campaignId String
   sceneId    String?
 
   proposedBy StateMutationProposer @default(AI_GM)
   // Dot-path into the entity the change targets, e.g.
   // "character.relationships.npc_abc123.trust".
-  field String
+  field      String
 
   previousValue Json?
   proposedValue Json?

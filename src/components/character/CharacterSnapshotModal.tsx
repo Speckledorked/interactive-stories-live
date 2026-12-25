@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react'
 import { useEscapeKey } from '@/hooks/useEscapeKey'
 import HarmTracker, { HARM_STATUS_COLORS, healthRemaining } from './HarmTracker'
+import { harmThemeFor } from '@/lib/game/harm'
 import { clampHarm, getHarmStatus } from '@/lib/game/harm'
 import StatBar from './StatBar'
 import CharacterAvatar from './CharacterAvatar'
@@ -47,7 +48,7 @@ interface CharacterData {
   advancementTier?: string | null
   capabilitySummary?: { known?: Array<{ domain: string }> } | null
   /** The campaign's ladder — see the character route's comment on why. */
-  campaign?: { advancementTrack?: unknown } | null
+  campaign?: { advancementTrack?: unknown; harmTheme?: unknown } | null
 }
 
 export default function CharacterSnapshotModal({
@@ -107,6 +108,10 @@ export default function CharacterSnapshotModal({
   // same helpers, same null-is-an-answer rule. A universe with no ladder
   // renders nothing here rather than an empty heading.
   const advancementTrack = parseAdvancementTrack(character?.campaign?.advancementTrack)
+  // This heading used to read the literal word "HARM" — the engine's own
+  // name for the track, shown to players in every campaign regardless of
+  // what that campaign calls it.
+  const harmTheme = harmThemeFor(character?.campaign?.harmTheme)
   const tier = tierProgress(advancementTrack, character?.advancementTier)
   const slots = slotProgress(advancementTrack, (character?.capabilitySummary?.known || []).map(k => k.domain))
 
@@ -213,7 +218,7 @@ export default function CharacterSnapshotModal({
                   <div className="space-y-4">
                     {/* Harm Tracker */}
                     <div>
-                      <h3 className="text-sm font-medium uppercase tracking-wide text-myth-ink-faint mb-2">HARM</h3>
+                      <h3 className="text-sm font-medium uppercase tracking-wide text-myth-ink-faint mb-2">{harmTheme.name}</h3>
                       <HarmTracker current={character.harm} max={6} />
                     </div>
 

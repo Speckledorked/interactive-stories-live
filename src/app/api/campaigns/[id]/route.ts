@@ -7,7 +7,7 @@ import { prisma } from '@/lib/prisma'
 import { visibleTo } from '@/lib/api/visibility'
 import { requireAuth } from '@/lib/auth'
 import { ErrorResponse } from '@/types/api'
-import { UserRole } from '@prisma/client'
+import { Prisma, UserRole } from '@prisma/client'
 import { redactGmNotes, redactGmNotesList } from '@/lib/game/visibility'
 import { liveInGameDate } from '@/lib/game/calendar'
 import { isWorldSeeding } from '@/lib/lore/seedingGate'
@@ -174,7 +174,7 @@ export async function PATCH(
     }
 
     const body = await request.json()
-    const { title, description, universe } = body
+    const { title, description, universe, timeScaleHoursPerRealHour } = body
 
     // #370: "is this field present" and "is this field allowed to be empty"
     // are two different questions, and this gate used to answer both with
@@ -195,7 +195,7 @@ export async function PATCH(
     //
     // Presence and emptiness are now separate checks, so each field states
     // its own rule.
-    const provided = { title, description, universe }
+    const provided = { title, description, universe, timeScaleHoursPerRealHour }
     if (Object.values(provided).every((v) => v === undefined)) {
       return NextResponse.json<ErrorResponse>(
         { error: 'At least one field must be provided' },
@@ -213,13 +213,37 @@ export async function PATCH(
       )
     }
 
+    // How fast fiction time runs for this campaign, in in-game hours per
+    // real hour. Admin-only, like every other field here.
+    //
+    // null is an explicit, meaningful value — "use the global default" —
+    // so it is accepted and distinguished from the field being absent.
+    // Zero and negatives are refused rather than stored: a zero freezes
+    // this world's clock for good and a negative runs it backwards, and
+    // neither is recoverable by the person who set it. The ceiling is a
+    // guard against a typo costing a campaign a decade of fiction in an
+    // afternoon.
+    if (timeScaleHoursPerRealHour !== undefined && timeScaleHoursPerRealHour !== null) {
+      const rate = Number(timeScaleHoursPerRealHour)
+      if (!Number.isFinite(rate) || rate <= 0 || rate > 24 * 30) {
+        return NextResponse.json<ErrorResponse>(
+          { error: 'Time scale must be a positive number of in-game hours per real hour, at most 720' },
+          { status: 400 }
+        )
+      }
+    }
+
     // Build update object with only provided fields. description and
     // universe may be cleared; both are optional prose about the campaign,
     // and "I deleted this and it silently didn't save" is the worse failure.
-    const updateData: any = {}
+    const updateData: Prisma.CampaignUpdateInput = {}
     if (title !== undefined) updateData.title = title
     if (description !== undefined) updateData.description = description
     if (universe !== undefined) updateData.universe = universe
+    if (timeScaleHoursPerRealHour !== undefined) {
+      updateData.timeScaleHoursPerRealHour =
+        timeScaleHoursPerRealHour === null ? null : Number(timeScaleHoursPerRealHour)
+    }
 
     // Update the campaign
     const updatedCampaign = await prisma.campaign.update({

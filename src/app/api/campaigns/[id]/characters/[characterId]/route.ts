@@ -62,7 +62,7 @@ export async function GET(
     const [campaignRow, character] = await Promise.all([
       prisma.campaign.findUnique({
         where: { id: campaignId },
-        select: { advancementTrack: true },
+        select: { advancementTrack: true, harmTheme: true },
       }),
       prisma.character.findUnique({
         where: { id: characterId },
@@ -102,7 +102,14 @@ export async function GET(
       // Nested rather than flattened: `advancementTrack` is the campaign's and
       // `advancementTier` is the character's, and merging them into one flat
       // object invites reading the ladder as something the character owns.
-      campaign: { advancementTrack: campaignRow?.advancementTrack ?? null },
+      // harmTheme rides along for the same reason: the snapshot modal
+      // renders the campaign's name for the harm track, and without it
+      // here every campaign silently fell back to the built-in wording
+      // while looking perfectly healthy.
+      campaign: {
+        advancementTrack: campaignRow?.advancementTrack ?? null,
+        harmTheme: campaignRow?.harmTheme ?? null,
+      },
     })
   } catch (error) {
     console.error('Get character error:', error)

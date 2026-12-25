@@ -593,3 +593,63 @@ describe('the discovery gate and its id source cannot drift (#432 regression)', 
     expect(prisma.timelineEvent.createMany).not.toHaveBeenCalled()
   })
 })
+
+describe('rumor copy defects found in the live feed', () => {
+  const weatherChange = (entityName: string) => ({
+    entityType: 'LOCATION_WEATHER' as const,
+    entityId: `loc-${entityName}`,
+    entityName,
+    campaignId: 'c1',
+    field: 'weather',
+    previousValue: 'CLEAR',
+    newValue: 'STORM',
+    reason: 'test',
+    significant: true,
+    importance: 'MAJOR' as const,
+  })
+
+  it('does not leave a full stop in the middle of a joined sentence', () => {
+    // A real location is named "Outside of greenstone." — the full stop is
+    // part of the name — and joining it rendered "Outside of greenstone.
+    // and Astral Space are taking the worst of the weather."
+    const line = formatDigestGroupLine(
+      [weatherChange('Outside of greenstone.'), weatherChange('Astral Space')],
+      7
+    )
+    expect(line).not.toContain('greenstone. and')
+    expect(line).toContain('Outside of greenstone and Astral Space')
+  })
+
+  it('keeps punctuation that belongs inside a name', () => {
+    const line = formatDigestGroupLine([weatherChange('Tol Athian, east wall')], 7)
+    expect(line).toContain('Tol Athian, east wall')
+  })
+
+  it('never repeats its own title back as the body', () => {
+    // The title for this field is "Something Set in Motion". One of the
+    // three body variants used to read "Something is being set in motion
+    // within X", so the entry said the same thing twice and read as the
+    // world having nothing to say — rather than as the deliberate
+    // vagueness it actually is (a committed ambition is not yet public).
+    //
+    // The assertion is on the title's distinctive phrase rather than on
+    // the title string, because the two never matched literally: "is
+    // being" sat between them. Comparing whole strings would pass against
+    // the very line this guards.
+    expect(titleForDigestChange({ field: 'ambitionCommitted' } as never)).toBe('Something Set in Motion')
+
+    const seen = new Set<string>()
+    for (let seed = 0; seed < 12; seed++) {
+      const line = formatDigestGroupLine(
+        [{ ...weatherChange(`Faction ${seed}`), field: 'ambitionCommitted', entityType: 'FACTION' as const }],
+        seed
+      )
+      expect(line).not.toMatch(/set in motion/i)
+      seen.add(line)
+    }
+
+    // And the variants are actually varying, so the check above is not
+    // passing because one phrasing happens to be the only one reachable.
+    expect(seen.size).toBeGreaterThan(1)
+  })
+})

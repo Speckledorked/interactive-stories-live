@@ -283,6 +283,8 @@ export interface JointSchemeDecision {
   category?: string
   maxTicks?: number
   consequence?: string
+  /** GM-only. Carries the two NPCs' goals, which must not reach a player. */
+  gmNotes?: string
 }
 
 const JOINT_SCHEME_MAX_TICKS = 6
@@ -304,13 +306,36 @@ export function decideJointScheme(
 
   const goalA = a.goals?.trim() || 'their own ends'
   const goalB = b.goals?.trim() || 'their own ends'
+
+  // `goals` is an NPC's private strategic intent, written for the GM. One
+  // in production reads "...without exposing himself as the hand behind
+  // it" — a sentence whose whole point is that nobody knows it.
+  //
+  // Clocks default to isHidden: false, so a clock's description and
+  // consequence are read by players (consequence becomes summaryPublic on
+  // the timeline event, which is what the Rumors feed shows). Interpolating
+  // goals into either published the scheme in the same breath as the rumor
+  // that a scheme exists.
+  //
+  // The punctuation could not be made to work either. Goals arrive as whole
+  // sentences, with their own full stops and leading capitals, so splicing
+  // two of them into one sentence produced "...or his allies., and Use
+  // hidden routes..." — a stray full stop and a capital mid-clause, in the
+  // copy players actually read. No amount of trimming fixes that in
+  // general: lowercasing the first letter would mangle a goal that opens on
+  // a proper noun.
+  //
+  // One fix for both: the goals go to gmNotes, and the player-facing text
+  // says the two are working together without saying what toward. That is
+  // also the honest rumor — an onlooker sees the alliance, not the plan.
   return {
     shouldSpawn: true,
     name: `${a.name} and ${b.name} Join Forces`,
-    description: `${a.name} and ${b.name}, allies, begin working together: ${goalA} alongside ${goalB}.`,
+    description: `${a.name} and ${b.name}, allies, have begun working together.`,
     category: 'social',
     maxTicks: JOINT_SCHEME_MAX_TICKS,
-    consequence: `${a.name} and ${b.name}'s joint scheme comes together — ${goalA}, and ${goalB}, both take a real step forward.`,
+    consequence: `Whatever ${a.name} and ${b.name} are doing together, it has taken a real step forward.`,
+    gmNotes: `${a.name}'s goal: ${goalA}\n${b.name}'s goal: ${goalB}`,
   }
 }
 
@@ -371,6 +396,7 @@ export async function tickNpcJointSchemes(ctx: TickContext): Promise<TickHandler
           category: decision.category!,
           maxTicks: decision.maxTicks!,
           consequence: decision.consequence!,
+          gmNotes: decision.gmNotes!,
           participantNpcIds: [aId, bId],
         },
       })

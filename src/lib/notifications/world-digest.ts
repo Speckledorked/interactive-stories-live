@@ -158,10 +158,28 @@ export function groupDigestChangesByField(changes: WorldChange[]): WorldChange[]
   return order.slice(0, MAX_DIGEST_LINES).map(field => groups.get(field)!)
 }
 
+/**
+ * Entity names are authored content, and some of them arrive already
+ * punctuated as if they ended a sentence. One location in production is
+ * literally named "Outside of greenstone." — full stop included — and
+ * joining it produced "Outside of greenstone. and Astral Space are taking
+ * the worst of the weather."
+ *
+ * Trailing sentence punctuation is dropped here rather than at the source
+ * because every line below drops a name into the middle of a sentence, so
+ * every one of them has the same problem. Punctuation inside a name is
+ * kept: "Tol Athian, east dormitory stair landing" is a real place, and
+ * its comma belongs to it.
+ */
+function cleanName(name: string): string {
+  return name.trim().replace(/[.,;:]+$/, '')
+}
+
 function joinNames(names: string[]): string {
-  if (names.length === 1) return names[0]
-  if (names.length === 2) return `${names[0]} and ${names[1]}`
-  return `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`
+  const cleaned = names.map(cleanName)
+  if (cleaned.length === 1) return cleaned[0]
+  if (cleaned.length === 2) return `${cleaned[0]} and ${cleaned[1]}`
+  return `${cleaned.slice(0, -1).join(', ')}, and ${cleaned[cleaned.length - 1]}`
 }
 
 // Several phrasing variants per field, instead of one fixed sentence —
@@ -251,13 +269,26 @@ function goalCompletedLines(names: string[]): string[] {
   ]
 }
 
+/**
+ * Deliberately vague: a committed ambition is not yet public, so an
+ * onlooker sees a faction stirring, not what it intends. That fog is the
+ * point and is not a gap to fill in.
+ *
+ * What was a gap: the third variant used to read "Something is being set
+ * in motion within X", under this field's title, which is "Something Set in
+ * Motion". Title and body said the same words twice, and the pair read as
+ * the world having run out of things to say rather than as a deliberate
+ * silence. The two variants left say something concrete about what an
+ * onlooker can see — weight moving, shapes forming — without naming the
+ * scheme.
+ */
 function ambitionCommittedLines(names: string[]): string[] {
   const who = joinNames(names)
   const verb = names.length === 1 ? 'is' : 'are'
   return [
     `${who} ${verb} putting real weight behind something new.`,
     `There is movement inside ${who} — a scheme taking shape.`,
-    `Something is being set in motion within ${who}.`,
+    `Quiet meetings, and more of them than usual, around ${who}.`,
   ]
 }
 

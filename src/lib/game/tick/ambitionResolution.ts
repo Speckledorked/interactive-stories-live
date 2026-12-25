@@ -17,6 +17,7 @@ import { AdjacencyEdge } from '../worldGraph'
 import { persistWorldEvents } from './worldEventLog'
 import { logSignificantChanges } from './historyLog'
 import type { SimTurn } from '@/lib/game/turnClock'
+import { clockEventTitle } from '../clockEventTitle'
 
 export async function resolveCompletedAmbitions(
   campaignId: string,
@@ -262,7 +263,7 @@ export async function resolveCompletedAmbitions(
       data: {
         campaignId,
         turnNumber: currentTurn,
-        title: `${clock.name} - ${outcome.success ? 'Complete!' : 'Failed'}`,
+        title: clockEventTitle(clock.name, outcome.success ? 'succeeded' : 'failed'),
         summaryPublic: outcome.consequenceText,
         summaryGM: `${outcome.consequenceText} (Δresources ${outcome.resourceDelta >= 0 ? '+' : ''}${outcome.resourceDelta}, Δstability ${outcome.stabilityDelta >= 0 ? '+' : ''}${outcome.stabilityDelta}, Δmilitary ${outcome.militaryDelta >= 0 ? '+' : ''}${outcome.militaryDelta})`,
         isOffscreen: true,

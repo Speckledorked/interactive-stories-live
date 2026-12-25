@@ -36,6 +36,20 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import { Home, BookOpen, Users, Target, Menu } from 'lucide-react'
 import { openMobileMenu } from './mobileMenuStore'
 
+/**
+ * The bar's destinations. Depends only on campaignId — deliberately NOT on
+ * the router — so the fallback below can render a working bar while
+ * useSearchParams is still suspended.
+ */
+function navItems(campaignHome: string | null) {
+  return [
+    { key: 'overview', label: 'Overview', icon: Home, href: campaignHome },
+    { key: 'story', label: 'Story', icon: BookOpen, href: campaignHome ? `${campaignHome}/story` : null },
+    { key: 'characters', label: 'Characters', icon: Users, href: campaignHome ? `${campaignHome}/characters` : null },
+    { key: 'quests', label: 'Quests', icon: Target, href: campaignHome ? `${campaignHome}/quests` : null },
+  ]
+}
+
 function TavernNavInner({
   campaignId,
 }: {
@@ -51,37 +65,33 @@ function TavernNavInner({
   const isLobbyOverview =
     campaignHome !== null && pathname === campaignHome && (tab === null || tab === 'overview')
 
-  const items = [
-    {
-      key: 'overview',
-      label: 'Overview',
-      icon: Home,
-      href: campaignHome,
-      isActive: isLobbyOverview,
-    },
-    {
-      key: 'story',
-      label: 'Story',
-      icon: BookOpen,
-      href: campaignHome ? `${campaignHome}/story` : null,
-      isActive: campaignHome !== null && pathname.startsWith(`${campaignHome}/story`),
-    },
-    {
-      key: 'characters',
-      label: 'Characters',
-      icon: Users,
-      href: campaignHome ? `${campaignHome}/characters` : null,
-      isActive: campaignHome !== null && pathname.startsWith(`${campaignHome}/characters`),
-    },
-    {
-      key: 'quests',
-      label: 'Quests',
-      icon: Target,
-      href: campaignHome ? `${campaignHome}/quests` : null,
-      isActive: campaignHome !== null && pathname.startsWith(`${campaignHome}/quests`),
-    },
-  ] as const
+  const activeByKey: Record<string, boolean> = {
+    overview: isLobbyOverview,
+    story: campaignHome !== null && pathname.startsWith(`${campaignHome}/story`),
+    characters: campaignHome !== null && pathname.startsWith(`${campaignHome}/characters`),
+    quests: campaignHome !== null && pathname.startsWith(`${campaignHome}/quests`),
+  }
+  const items = navItems(campaignHome).map((item) => ({
+    ...item,
+    isActive: activeByKey[item.key] ?? false,
+  }))
 
+  return <NavBar items={items} />
+}
+
+type NavItem = {
+  key: string
+  label: string
+  icon: typeof Home
+  href: string | null
+  isActive: boolean
+}
+
+/**
+ * The bar itself. Presentational, and router-free on purpose: it is
+ * rendered both by TavernNavInner and by the Suspense fallback below.
+ */
+function NavBar({ items }: { items: NavItem[] }) {
   const activeClass = 'text-myth-accent'
   const inactiveClass = 'text-myth-ink-faint'
   const hoverClass = 'hover:text-myth-ink-muted'
@@ -139,9 +149,28 @@ function TavernNavInner({
 export function TavernNav(props: { campaignId?: string }) {
   return (
     <Suspense
+      // The fallback is a WORKING bar, not a placeholder.
+      //
+      // It used to be an empty <nav> of the same height, background and
+      // border — pixel-identical to the real thing and containing no
+      // buttons at all. useSearchParams suspends on the client, so for
+      // that window a player saw a perfectly normal-looking tab bar whose
+      // taps did nothing. Intermittent, worse on a slow phone, and
+      // impossible to reproduce on demand: exactly the shape of the
+      // report that led here ("the quick nav buttons didn't always work,
+      // and it crashed once — could've been my phone").
+      //
+      // Only the ACTIVE HIGHLIGHT needs the router. The destinations
+      // depend solely on campaignId, which is a prop, so the bar can be
+      // fully usable immediately and merely unhighlighted for a moment.
+      // A nav that works and looks slightly wrong beats one that looks
+      // right and does nothing.
       fallback={
-        <nav
-          className="fixed bottom-0 inset-x-0 z-30 h-[68px] bg-myth-surface/90 backdrop-blur-md border-t border-myth-border pb-[env(safe-area-inset-bottom)] lg:hidden"
+        <NavBar
+          items={navItems(props.campaignId ? `/campaigns/${props.campaignId}` : null).map((item) => ({
+            ...item,
+            isActive: false,
+          }))}
         />
       }
     >

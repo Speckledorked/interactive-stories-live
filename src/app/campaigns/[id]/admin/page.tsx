@@ -20,6 +20,14 @@ import { IntegrityPanel } from '@/components/admin/IntegrityPanel'
 import type { SetupChecklistItem } from '@/components/admin/SetupChecklist'
 import { FieldHelp } from '@/components/ui/field-help'
 import { SectionHeader } from '@/components/ui/section-header'
+import { SettingDisclosure } from '@/components/admin/SettingDisclosure'
+import {
+  gmInstructionsSummary,
+  worldSeedSummary,
+  moderationSummary,
+  simulationSummary,
+  hasPaidGenerators,
+} from '@/lib/admin/settingSummaries'
 import { parseCorruptionTheme } from '@/lib/game/corruption'
 import { Textarea } from '@/components/ui/textarea'
 import { Select } from '@/components/ui/select'
@@ -1183,10 +1191,13 @@ export default function AdminPage() {
             {activeTab === 'ai' && campaign && (
               <div className="space-y-4">
                 <SectionHeader
-                  title="Configuration"
-                  description="Campaign-wide settings that shape every scene MythOS narrates — the founding lore it generates from, the voice it holds to, and how strictly player actions are moderated before reaching it."
+                  title="Narration & Rules"
+                  description="Campaign-wide settings that shape every scene MythOS narrates — the founding lore it generates from, the voice it holds to, how strictly player actions are moderated, and how fast the off-screen world moves. Each shows its current value; open one to change it."
                 />
-                <div>
+                <SettingDisclosure
+                  title="Game Master Instructions"
+                  summary={gmInstructionsSummary(campaign.aiSystemPrompt)}
+                >
                   <div className="flex items-center gap-1.5">
                     <label className="block text-sm font-medium text-myth-ink-muted">
                       Game Master Instructions
@@ -1203,9 +1214,12 @@ export default function AdminPage() {
                     onChange={(e) => setCampaign({ ...campaign, aiSystemPrompt: e.target.value })}
                     rows={10}
                   />
-                </div>
+                </SettingDisclosure>
 
-                <div>
+                <SettingDisclosure
+                  title="Initial World Seed"
+                  summary={worldSeedSummary(campaign.initialWorldSeed)}
+                >
                   <div className="flex items-center gap-1.5">
                     <label className="block text-sm font-medium text-myth-ink-muted">
                       Initial World Seed
@@ -1222,12 +1236,12 @@ export default function AdminPage() {
                     onChange={(e) => setCampaign({ ...campaign, initialWorldSeed: e.target.value })}
                     rows={6}
                   />
-                </div>
+                </SettingDisclosure>
 
-                <div>
-                  <label className="block text-sm font-medium text-myth-ink-muted">
-                    Content Moderation
-                  </label>
+                <SettingDisclosure
+                  title="Content Moderation"
+                  summary={moderationSummary(campaign.contentModerationLevel)}
+                >
                   <p className="text-xs text-myth-ink-faint mb-1">
                     Player actions are checked before reaching MythOS. Standard allows ordinary
                     combat and violence — expected content in this kind of game — while still
@@ -1243,7 +1257,7 @@ export default function AdminPage() {
                     <option value="standard">Standard (default — allows genre-typical violence)</option>
                     <option value="strict">Strict (blocks all flagged content, including violence)</option>
                   </Select>
-                </div>
+                </SettingDisclosure>
 
                 <Button
                   variant="primary"
@@ -1340,8 +1354,14 @@ export default function AdminPage() {
                 )}
 
                 {simulationSettings && (
-                  <div className="mt-8 pt-6 border-t border-myth-border">
-                    <h3 className="font-semibold text-myth-ink mb-1">Simulation Caps</h3>
+                  <SettingDisclosure
+                    title="World simulation"
+                    summary={simulationSummary(simulationSettings)}
+                    // Highlighted when a per-scene generator is on, which
+                    // is the one thing on this page that silently costs
+                    // money on every scene the table plays.
+                    tone={hasPaidGenerators(simulationSettings) ? 'notable' : 'normal'}
+                  >
                     <p className="text-xs text-myth-ink-faint mb-3">
                       How many factions/NPCs the world tick simulates each turn. Leave blank to use the default —
                       only campaigns whose roster has grown past it need to raise this.
@@ -1458,7 +1478,7 @@ export default function AdminPage() {
                     >
                       {saving ? 'Saving...' : 'Save Simulation Settings'}
                     </Button>
-                  </div>
+                  </SettingDisclosure>
                 )}
               </div>
             )}

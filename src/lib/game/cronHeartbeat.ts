@@ -11,7 +11,18 @@
 // with (or outrun) the real clock. Pure; the DB read/write lives in
 // worldTurnSweep.ts.
 
-const REAL_HOURS_TO_IN_GAME_HOURS = 1 // 1 in-game hour of "idle passage" per real hour elapsed
+/**
+ * Default in-game hours banked per real hour, for a campaign that has not
+ * set its own rate (Campaign.timeScaleHoursPerRealHour).
+ *
+ * Left at 1 deliberately. It is the rate every existing campaign has
+ * always run at, and raising the default would silently accelerate worlds
+ * whose owners never asked for it — seasons, clocks and faction schemes
+ * all derive from the hours this banks. A campaign that wants a year of
+ * fiction to pass in a fortnight opts in; nothing is re-paced behind its
+ * back.
+ */
+export const DEFAULT_HOURS_PER_REAL_HOUR = 1
 
 /**
  * How many in-game hours to bank for a campaign given when it was last
@@ -23,12 +34,24 @@ const REAL_HOURS_TO_IN_GAME_HOURS = 1 // 1 in-game hour of "idle passage" per re
 export function computeHeartbeatBankedHours(
   lastRealTimeTickAt: Date | null,
   now: Date,
-  hoursBankedSincePreviousTick: number = 0
+  hoursBankedSincePreviousTick: number = 0,
+  /**
+   * In-game hours per real hour for THIS campaign. Null/undefined uses the
+   * default. A non-finite or non-positive value is treated as unset rather
+   * than obeyed: zero would freeze a world's clock permanently and a
+   * negative one would run it backwards, and neither is a thing a caller
+   * means on purpose.
+   */
+  hoursPerRealHour?: number | null
 ): number {
   if (!lastRealTimeTickAt) return 0
   const elapsedMs = now.getTime() - lastRealTimeTickAt.getTime()
   if (elapsedMs <= 0) return 0
+  const rate =
+    typeof hoursPerRealHour === 'number' && Number.isFinite(hoursPerRealHour) && hoursPerRealHour > 0
+      ? hoursPerRealHour
+      : DEFAULT_HOURS_PER_REAL_HOUR
   const elapsedHours = elapsedMs / (1000 * 60 * 60)
-  const idleTarget = elapsedHours * REAL_HOURS_TO_IN_GAME_HOURS
+  const idleTarget = elapsedHours * rate
   return Math.max(0, idleTarget - hoursBankedSincePreviousTick)
 }

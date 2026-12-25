@@ -44,3 +44,43 @@ describe('computeHeartbeatBankedHours', () => {
     expect(computeHeartbeatBankedHours(lastTick, now, 0)).toBe(24)
   })
 })
+
+describe('per-campaign time scale', () => {
+  const twoHoursAgo = (now: Date) => new Date(now.getTime() - 2 * 60 * 60 * 1000)
+
+  it('banks at the default rate when a campaign sets none', () => {
+    const now = new Date('2026-01-01T12:00:00Z')
+    for (const unset of [null, undefined]) {
+      expect(computeHeartbeatBankedHours(twoHoursAgo(now), now, 0, unset)).toBeCloseTo(2)
+    }
+  })
+
+  it('banks a year of fiction in a fortnight at 24x', () => {
+    // The point of making this configurable: at the default of 1, a year of
+    // in-world time costs a year of real time and no campaign ever reaches
+    // a changing season.
+    const now = new Date('2026-01-01T12:00:00Z')
+    expect(computeHeartbeatBankedHours(twoHoursAgo(now), now, 0, 24)).toBeCloseTo(48)
+
+    const realHoursForAYear = (365 * 24) / 24
+    expect(realHoursForAYear / 24).toBeCloseTo(15.2, 1)
+  })
+
+  it('still subtracts what play already banked, whatever the rate', () => {
+    // The rate scales the idle TARGET, not the top-up. An actively played
+    // campaign that has already outrun the clock gets nothing extra, which
+    // is what keeps this a backstop rather than a multiplier on play.
+    const now = new Date('2026-01-01T12:00:00Z')
+    expect(computeHeartbeatBankedHours(twoHoursAgo(now), now, 10, 24)).toBeCloseTo(38)
+    expect(computeHeartbeatBankedHours(twoHoursAgo(now), now, 100, 24)).toBe(0)
+  })
+
+  it('treats a nonsense rate as unset rather than obeying it', () => {
+    // Zero would freeze a world's clock for good and a negative one would
+    // run it backwards. Neither is something a caller means.
+    const now = new Date('2026-01-01T12:00:00Z')
+    for (const bad of [0, -5, NaN, Infinity]) {
+      expect(computeHeartbeatBankedHours(twoHoursAgo(now), now, 0, bad)).toBeCloseTo(2)
+    }
+  })
+})

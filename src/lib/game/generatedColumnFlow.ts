@@ -168,6 +168,21 @@ export const GENERATED_COLUMN_FLOWS: DataFlow[] = [
     },
   },
   {
+    fact: 'Campaign.harmTheme',
+    symbol: 'harmTheme',
+    why:
+      'Null means the campaign never named its harm track and the built-in wording stands in — ' +
+      'indistinguishable from a broken link, and the wrong one is the reassuring one.',
+    roles: {
+      'src/lib/ai/worldExtras.ts': 'generate',
+      'src/lib/game/campaignCreation.ts': { role: 'persist', evidence: { kind: 'prisma-write' } },
+      'src/app/api/campaigns/[id]/world-extras/route.ts': 'backfill',
+      'src/app/api/campaigns/[id]/characters/[characterId]/route.ts': 'deliver',
+      'src/components/character/CharacterSheetDisplay.tsx': 'consume',
+      'src/components/character/CharacterSnapshotModal.tsx': 'consume',
+    },
+  },
+  {
     fact: 'Campaign.corruptionTheme',
     symbol: 'corruptionTheme',
     why: 'Null disables the corruption track entirely — indistinguishable from a broken link.',
@@ -264,6 +279,12 @@ export const GENERATED_COLUMN_FLOWS: DataFlow[] = [
       'src/lib/ai/worldSummary.ts': 'deliver',
       'src/app/api/campaigns/[id]/logs/calendar/route.ts': 'deliver',
       'src/app/api/campaigns/[id]/clocks/[clockId]/reasoning/route.ts': 'deliver',
+      // The campaign route derives the in-game date from the hours rather
+      // than serving the stored string, so it reads the calendar on every
+      // fetch — the one boundary the story view, the lobby and the sidebar
+      // all come through.
+      'src/app/api/campaigns/[id]/route.ts': 'deliver',
+      'src/lib/game/calendar.ts': 'consume',
       'src/lib/game/sceneResolver.ts': 'consume',
       'src/lib/game/worldTick.ts': 'consume',
       'src/lib/game/tick/clockTick.ts': 'consume',

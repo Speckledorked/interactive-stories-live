@@ -1,6 +1,7 @@
 // src/lib/game/__tests__/calendar.test.ts
 import { describe, it, expect } from 'vitest'
 import {
+  liveInGameDate,
   DEFAULT_CALENDAR,
   formatInGameDate,
   dayNumberRangeForMonth,
@@ -201,5 +202,29 @@ describe('deriveSeason (#118)', () => {
       startingDay: 1,
     }
     expect(deriveSeason(24 * 20 * 15, sixteenMonth)).toBe('winter')
+  })
+})
+
+describe('liveInGameDate', () => {
+  it('derives the same date formatInGameDate would, from the hours alone', () => {
+    for (const hours of [0, 23, 24, 80, 8766]) {
+      expect(liveInGameDate(null, hours)).toBe(formatInGameDate(hours, DEFAULT_CALENDAR).display)
+    }
+  })
+
+  it('moves when the hours move', () => {
+    // The defect this exists for: WorldMeta.currentInGameDate was written
+    // only by scene resolution, so a world whose simulation ran while
+    // nobody played kept serving the date of the last player action. Five
+    // of nine live campaigns read "Day 1" while their factions had run
+    // about a hundred world turns each.
+    expect(liveInGameDate(null, 0)).not.toBe(liveInGameDate(null, 24 * 40))
+  })
+
+  it('treats a missing hour count as hour zero rather than throwing', () => {
+    for (const missing of [null, undefined]) {
+      expect(typeof liveInGameDate(null, missing)).toBe('string')
+      expect(liveInGameDate(null, missing)).toBe(liveInGameDate(null, 0))
+    }
   })
 })

@@ -1217,3 +1217,66 @@ export function characterMaySacrifice(
   if (isDying(harm, conditions)) return true
   return harm >= SACRIFICE_MIN_HARM
 }
+
+/**
+ * Per-campaign naming for the harm track.
+ *
+ * The raw word "harm" was already kept off every player-facing surface —
+ * the sheet renders a value under a "Health" label and states read
+ * Fine/Impaired/Taken Out. The gap this closes is one layer in: those
+ * words were hardcoded, so a body-horror campaign, a courtly intrigue and
+ * a mech game all called the track the same thing, while corruption has
+ * had canon-derived naming since it shipped.
+ *
+ * Null is a real answer and means the built-in wording, exactly as a null
+ * corruptionTheme disables that track rather than inventing one.
+ */
+export interface HarmTheme {
+  /** What the track is called, e.g. "Condition", "Wounds", "Integrity". */
+  name: string
+  description: string
+  /** What each status is called in this fiction. */
+  states: { fine: string; impaired: string; takenOut: string }
+}
+
+/** The wording used when a campaign has no theme of its own. */
+export const DEFAULT_HARM_THEME: HarmTheme = {
+  name: 'Health',
+  description: 'How much punishment you can still take.',
+  states: { fine: 'Fine', impaired: 'Impaired', takenOut: 'Taken Out' },
+}
+
+/**
+ * Parse a stored harmTheme, or null if it is absent or incomplete.
+ *
+ * Deliberately all-or-nothing, following parseCorruptionTheme and the #404
+ * lesson behind it: a half-filled theme that answers `true` to "is this
+ * set?" but renders nothing produces a track named one thing in one place
+ * and another elsewhere. Partial input is treated as no input.
+ */
+export function parseHarmTheme(raw: unknown): HarmTheme | null {
+  if (!raw || typeof raw !== 'object') return null
+  const t = raw as Record<string, unknown>
+  const states = t.states as Record<string, unknown> | undefined
+  if (!t.name || !t.description || !states) return null
+  if (!states.fine || !states.impaired || !states.takenOut) return null
+  return {
+    name: String(t.name),
+    description: String(t.description),
+    states: {
+      fine: String(states.fine),
+      impaired: String(states.impaired),
+      takenOut: String(states.takenOut),
+    },
+  }
+}
+
+/** The theme to render for a campaign: its own, else the built-in wording. */
+export function harmThemeFor(raw: unknown): HarmTheme {
+  return parseHarmTheme(raw) ?? DEFAULT_HARM_THEME
+}
+
+/** This campaign's name for a harm status. */
+export function harmStatusLabel(status: 'Fine' | 'Impaired' | 'Taken Out', theme: HarmTheme): string {
+  return status === 'Fine' ? theme.states.fine : status === 'Impaired' ? theme.states.impaired : theme.states.takenOut
+}

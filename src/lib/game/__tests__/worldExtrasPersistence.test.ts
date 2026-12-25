@@ -94,7 +94,7 @@ describe('generated world extras reach the Campaign row (#459 follow-up)', () =>
   it('finds the fields that are both generated and storable on Campaign', () => {
     // archetypes/npcs/locations are their own tables, so they are correctly
     // absent here; this is the set that lands on the Campaign row itself.
-    expect(overlap.sort()).toEqual(['advancementTrack', 'corruptionTheme'])
+    expect(overlap.sort()).toEqual(['advancementTrack', 'corruptionTheme', 'harmTheme'])
   })
 
   it('writes every one of them at campaign creation', () => {

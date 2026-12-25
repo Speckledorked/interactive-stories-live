@@ -247,3 +247,30 @@ export function timeOfDayFromHours(totalElapsedGameHours: number): TimeOfDay {
   if (hour < 18) return 'afternoon'
   return 'evening'
 }
+
+/**
+ * The campaign's date as of right now, derived rather than read.
+ *
+ * `WorldMeta.currentInGameDate` is a stored string, and a stored string is
+ * a cache. It was written by exactly one caller — scene resolution — so it
+ * recorded the date as of the last time a player did something, which is
+ * not the same thing as the date. A world whose simulation advanced while
+ * everyone was away kept serving the old string, and five of nine live
+ * campaigns still read `Day 1` while their factions had run roughly a
+ * hundred world turns apiece.
+ *
+ * `totalElapsedGameHours` is the one durable fact. Deriving from it means
+ * the date cannot drift from the hours, because there is nothing left to
+ * drift: season, time of day and the calendar grid are already computed
+ * this way, so this brings the date onto the footing they were always on.
+ *
+ * The column stays for exports and for anything mid-migration, but no
+ * player-facing surface should read it directly.
+ */
+export function liveInGameDate(
+  calendarConfig: unknown,
+  totalElapsedGameHours: number | null | undefined
+): string {
+  const calendar = (calendarConfig as GeneratedCalendar | null) || DEFAULT_CALENDAR
+  return formatInGameDate(totalElapsedGameHours ?? 0, calendar).display
+}

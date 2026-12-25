@@ -14,6 +14,7 @@ import { callChatCompletion } from './chatCompletion'
 import { AI_MODELS } from './models'
 import { validateStats } from '@/lib/game/advancement'
 import { MAX_CORRUPTION, CorruptionTheme } from '@/lib/game/corruption'
+import { HarmTheme, parseHarmTheme } from '@/lib/game/harm'
 import { slugifyCapabilityKey } from '@/lib/game/capabilities'
 import type { GeneratedCapability, GeneratedStatLabels, GeneratedNPC, GeneratedLocation } from './worldGenerator'
 import {
@@ -53,6 +54,13 @@ export interface GeneratedArchetype {
 export interface GeneratedWorldExtras {
   archetypes: GeneratedArchetype[]
   corruptionTheme: CorruptionTheme | null
+  /**
+   * What this world calls its harm track. Unlike corruptionTheme, null here
+   * is not "this world has no such concept" — every world has injury. It
+   * means the model declined or fumbled it, and the built-in wording stands
+   * in (see harmThemeFor).
+   */
+  harmTheme: HarmTheme | null
   advancementTrack: AdvancementTrack | null
   /**
    * WHY advancementTrack is null, when it is. A null track is a valid answer
@@ -127,6 +135,15 @@ Produce four things as JSON:
     "stages": ["stage 1 (subtle)", "stage 2", "stage 3", "stage 4", "stage 5 (the point of no return)"],
     "bargain_guidance": "1-2 sentences on when a bargain fits this world's fiction"
   },
+  "harm_theme": {
+    "name": "What this universe calls the toll injury and exhaustion take (1-2 words)",
+    "description": "1-2 sentences: what wearing down means here",
+    "states": {
+      "fine": "What this world calls someone still unhurt (1-2 words)",
+      "impaired": "What it calls someone hurt but still going (1-2 words)",
+      "taken_out": "What it calls someone out of the fight (1-3 words)"
+    }
+  },
   "advancement_track": {
     "tiers": [{"key": "stable-slug", "label": "What this world calls this rank", "description": "1 short sentence"}],
     "slot_groups": [{"key": "stable-slug", "label": "What this world calls this collection", "capacity": 4, "domain": "exact domain string from the capability list above"}]
@@ -169,6 +186,12 @@ Rules for corruption_theme — read carefully:
 - NEVER define corruption by aesthetics. A dark/shadow/blood-affinity power set is NOT corruption — in many settings those are ordinary, even heroic, power sources. Do not pick something corrupting just because it sounds sinister
 - If this universe's fiction has NO genuine power-at-a-cost concept, return null for corruption_theme. Returning null is a correct, expected answer — do not invent a corruption mechanic for a world that doesn't have one
 - stages: exactly ${MAX_CORRUPTION} in-fiction descriptions of what each accumulated mark looks like from the inside, subtle to irreversible
+
+Rules for harm_theme:
+- This is the track for physical and mental wear — what a fight, a fall or a long bad night costs. Name it the way people IN this world would: "Wounds", "Condition", "Integrity", "Strain", "Hull"
+- States are what someone is CALLED at each level, not a description of it. A guard would say them out loud
+- Never reuse the corruption theme's vocabulary. Harm is what the world does to you; corruption is what you trade away. A world can have both and they are not the same track
+- Unlike corruption_theme, do NOT return null because the world seems gentle. Every world has injury, even if it calls it something mild
 
 Rules for npcs:
 - ${loreDigest ? '3-6 notable individuals, drawn from the canon lore by name wherever it names any (leaders, rivals, mentors, notorious figures); invent only to fill gaps' : '2-4 notable individuals who already have a place in this world'}
@@ -287,6 +310,22 @@ Rules for locations:
       }
     }
 
+    // parseHarmTheme is all-or-nothing on purpose: a half-filled theme that
+    // reads as "set" but renders nothing produces a track named one thing on
+    // the sheet and another in the snapshot modal.
+    const ht = raw.harm_theme
+    const harmTheme = parseHarmTheme(
+      ht && typeof ht === 'object'
+        ? {
+            name: ht.name,
+            description: ht.description,
+            states: ht.states && typeof ht.states === 'object'
+              ? { fine: ht.states.fine, impaired: ht.states.impaired, takenOut: ht.states.taken_out }
+              : undefined,
+          }
+        : null
+    )
+
     // Same closed-shape discipline as worldRules: the model names and orders
     // the rungs, it does not invent a kind of progression. parseAdvancementTrack
     // returns null for anything it cannot render honestly.
@@ -349,8 +388,8 @@ Rules for locations:
       }
     }
 
-    console.log(`✅ World extras: ${archetypes.length} archetypes, corruption theme: ${corruptionTheme ? corruptionTheme.name : 'none (universe has no such concept)'}, advancement: ${advancementTrack ? `${advancementTrack.tiers.length} tiers / ${advancementTrack.slotGroups.length} slot groups` : advancementTrackOutcome}, ${npcs.length} NPCs, ${locations.length} locations`)
-    return { archetypes, corruptionTheme, advancementTrack, advancementTrackOutcome, npcs, locations }
+    console.log(`✅ World extras: ${archetypes.length} archetypes, corruption theme: ${corruptionTheme ? corruptionTheme.name : 'none (universe has no such concept)'}, harm theme: ${harmTheme ? harmTheme.name : 'default wording'}, advancement: ${advancementTrack ? `${advancementTrack.tiers.length} tiers / ${advancementTrack.slotGroups.length} slot groups` : advancementTrackOutcome}, ${npcs.length} NPCs, ${locations.length} locations`)
+    return { archetypes, corruptionTheme, harmTheme, advancementTrack, advancementTrackOutcome, npcs, locations }
   } catch (err) {
     console.error('World extras generation failed (archetypes/corruption/npcs/locations skipped):', err)
     return null

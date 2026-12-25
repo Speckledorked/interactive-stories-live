@@ -243,6 +243,10 @@ export async function createCampaign(input: CreateCampaignInput) {
         // Null is meaningful: this universe has no power-at-a-cost
         // concept, so the corruption track stays disabled.
         corruptionTheme: (worldExtras?.corruptionTheme as object | undefined) || undefined,
+        // Undefined, not null, when the generator declined: a null would
+        // persist "this world named its harm track nothing", which is not a
+        // thing. Absent means the built-in wording stands in.
+        harmTheme: (worldExtras?.harmTheme as object | undefined) || undefined,
         // Same generator, same null-is-an-answer rule: a universe with no
         // rank ladder and no slot groups renders no advancement UI at all.
         //

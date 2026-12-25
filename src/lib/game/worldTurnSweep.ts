@@ -94,6 +94,7 @@ export async function sweepWorldTurnsForAllCampaigns(): Promise<WorldTurnSweepRe
     // above it. The list is re-sorted after banking instead; see below.
     select: {
       id: true,
+      timeScaleHoursPerRealHour: true,
       worldMeta: { select: { lastRealTimeTickAt: true, hoursBankedSinceLastHeartbeat: true, hoursSinceWorldTurn: true } },
     },
   })
@@ -122,12 +123,33 @@ export async function sweepWorldTurnsForAllCampaigns(): Promise<WorldTurnSweepRe
           const bankedHours = computeHeartbeatBankedHours(
             campaign.worldMeta?.lastRealTimeTickAt ?? null,
             now,
-            campaign.worldMeta?.hoursBankedSinceLastHeartbeat ?? 0
+            campaign.worldMeta?.hoursBankedSinceLastHeartbeat ?? 0,
+            campaign.timeScaleHoursPerRealHour
           )
           await prisma.worldMeta.update({
             where: { campaignId: campaign.id },
             data: {
               hoursSinceWorldTurn: bankedHours > 0 ? { increment: bankedHours } : undefined,
+              // The calendar has to advance here too, not only in
+              // sceneResolver.
+              //
+              // hoursSinceWorldTurn is pacing — it decides WHEN the next
+              // world turn runs and is zeroed each time one does.
+              // totalElapsedGameHours is the clock itself: every date,
+              // season and time-of-day in the game is derived from it. Only
+              // scene resolution used to increment it, so a world whose
+              // players were away ran its factions, NPCs and clocks against
+              // a frozen date. One live campaign shows the split exactly —
+              // 162 world turns against 80 elapsed hours, every one of those
+              // hours banked by a player scene and none by the 91 turns that
+              // ran without one.
+              //
+              // bankedHours is already net of what play banked
+              // (computeHeartbeatBankedHours subtracts
+              // hoursBankedSinceLastHeartbeat), so adding it here tops the
+              // clock up to real elapsed time rather than double-counting an
+              // active session.
+              totalElapsedGameHours: bankedHours > 0 ? { increment: bankedHours } : undefined,
               lastRealTimeTickAt: now,
               hoursBankedSinceLastHeartbeat: 0,
             },

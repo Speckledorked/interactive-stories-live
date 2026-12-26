@@ -272,6 +272,24 @@ describe('buildSystemPrompt — scene ending signal (definitive end-scene)', () 
   })
 })
 
+describe('buildSystemPrompt — one beat per action', () => {
+  it('stops at the first moment the player would respond', () => {
+    const prompt = buildSystemPrompt(makeRequest([]))
+    expect(prompt).toContain('<turn_scope>')
+    expect(prompt).toMatch(/ONE SUBMITTED ACTION BUYS ONE BEAT/)
+  })
+
+  it('drops the rule on the final exchange, which must conclude the scene', () => {
+    const request = { ...makeRequest([]), is_scene_ending: true } as AIGMRequest
+    expect(buildSystemPrompt(request)).not.toContain('<turn_scope>')
+  })
+
+  it('no longer asks for enough prose to need several beats', () => {
+    const request = makeRequest([])
+    expect(buildSystemPrompt(request)).not.toMatch(/200-400 words/)
+  })
+})
+
 describe('buildSystemPrompt — storytelling rules allow a genuine resolution, not only new problems', () => {
   it('no longer mandates a new problem/decision point as the only valid ending', () => {
     const prompt = buildSystemPrompt(makeRequest([]))

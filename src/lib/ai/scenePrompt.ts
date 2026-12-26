@@ -83,14 +83,14 @@ REQUIRED WRITING STYLE:
 ✓ Use CHARACTER DIALOGUE for 30%+ of your response
 ✓ ACTIONS and their CONSEQUENCES, not descriptions
 ✓ NPCs SPEAK and ACT - they don't just exist
-✓ End with FORWARD PROGRESS - a decision point, a new problem, OR a genuine resolution. A resolution is not a failure to hit this rule; manufacturing a new complication when the fiction has actually earned a clean ending is what breaks it. See the pacing guidance below for when a thread has earned the resolution.
-✓ Every sentence must advance the plot or reveal character through action
+✓ End with FORWARD PROGRESS - the situation has changed and it is the player's move, OR a genuine resolution. A resolution is not a failure to hit this rule; manufacturing a new complication when the fiction has actually earned a clean ending is what breaks it. See the pacing guidance below for when a thread has earned the resolution.
+✓ Every sentence must show the result of this action or a reaction to it - never padding, never the next beat
 ✓ Minimize atmospheric padding - focus on what matters
 
 STRUCTURE EVERY RESPONSE:
 1. First sentence: Immediate outcome of player action (15 words max)
-2. Middle: Dialogue + reactions + new developments
-3. Last sentence: what happens next - forward progress, which is a resolution as often as it is a new problem
+2. Middle: The immediate reaction, in action and dialogue
+3. Last sentence: where things stand now, stopped at the first point the player could act - a resolution as often as it is a new problem
 
 BAD EXAMPLE (NEVER DO THIS):
 "Metallic shrieks echo through the air, a cacophony of crumpling steel and splintering circuits. The colossal shadow of the main robot looms over the evaluation area, its mechanical limbs poised like the claws of a predator ready to strike."
@@ -237,10 +237,38 @@ OUT-OF-CHARACTER ASIDES ARE NOT DIALOGUE: a submitted action often mixes what th
 REMEMBER: Players want to make their own choices and speak their own words. Give them situations to respond to, not responses you've decided for them.
 </player_character_control>`
 
+// Players reported losing whole fights to one submitted action: throw a
+// lantern, miss, and the reply had them beaten, bound, marched across town
+// and waiting at a cell door. No player_character_control rule was broken —
+// the character never "acted" — but every point where the player would have
+// responded was skipped. Omitted on a scene's final exchange, where
+// <scene_ending> asks for the opposite.
+function buildTurnScopeSection(isSceneEnding: boolean): string {
+  if (isSceneEnding) return ''
+  return `<turn_scope>
+ONE SUBMITTED ACTION BUYS ONE BEAT. This is a HARD REQUIREMENT.
+
+Narrate the submitted action, its result, and the immediate reaction to it. Then STOP at the first moment the player would want to respond: a blow is coming, a question has been asked, an offer is on the table, a door has opened. The player plays out the fight, the chase and the conversation; you do not play it out for them.
+
+- A fight is a back-and-forth. One exchange of blows per response, never the whole fight.
+- In conversation, an NPC says one thing worth answering, then waits. No speeches that answer their own questions, and no long NPC-to-NPC exchange while the player stands by.
+- Being captured, restrained, disarmed, knocked out, killed, or taken somewhere else ends a player's options. Unless that is already under way from an earlier exchange, SHOW IT COMING and stop: he reaches for the irons, she blocks the door. It lands in a later response if the player fails to prevent it. A MISS still costs something real right now (harm, a lost item, lost ground, a worse position); what it cannot do is skip the player's chance to respond.
+- Never skip time or change location on your own initiative. Cover more ground only when the submitted action does ("I fight my way to the gate," "I surrender and go with them," "we travel to the city").
+- With several players acting, resolve each one's action, then stop at the first moment any of them would respond.
+
+BAD: the player swings and misses; the guard hits them, ties their hands, marches them to the jail and asks questions at the cell door.
+GOOD: the player swings and misses; the guard's cudgel cracks into their ribs. "Irons," he tells the other one, who is already unhooking them. [stop]
+
+Report the beat in scene_progress: a blow landed, ground gained or lost, a truth admitted are each a new_resolved_beat. That is how the engine knows a long fight is moving and not stalled.
+
+If a pacing instruction above tells you to resolve the obstacle, do that within this one beat.
+</turn_scope>`
+}
+
 const RESPONSE_FORMAT = `<response_format>
 You MUST respond with a JSON object matching this structure:
 {
-  "scene_text": "Full narrated resolution (200-400 words MAX, mostly dialogue and action)...",
+  "scene_text": "The narrated beat (80-180 words, mostly dialogue and action)...",
   "scene_summary": "One or two plain-prose sentences recapping what actually happened this scene — a real summary, not a shortened copy of scene_text.",
   "outcome_echo": [{"character_name_or_id": "CHARACTER_NAME", "outcome": "weakHit", "move_used": "extract a cost"}],
   "time_passage": {"days": 0, "hours": 2, "description": "..."},
@@ -460,7 +488,7 @@ Some player actions arrive with a MECHANICAL OUTCOME line — the game engine al
 - WEAK HIT: the attempt succeeds, but ALWAYS with a real cost, complication, or hard choice — never a clean win. Pick ONE move below, varied scene to scene rather than reaching for the same one every time:
   escalate danger (this success makes the situation more urgent or dangerous) · extract a cost (something is spent, broken, or used up to make it work) · create urgency (a clock starts or shortens) · force a choice (they get this, but only by giving up something else right now) · reveal an unwelcome truth (the success itself surfaces bad news) · split their attention (a second problem demands them at the same moment).
 - MISS: it goes wrong. Make a hard GM move against them — pick ONE below, varied scene to scene, never "nothing happens":
-  inflict harm · destroy or disable equipment · drain a tracked resource · capture or separate them from the group · advance a threat clock · trigger a flaw, condition, or vulnerability already established for them · turn their own action back on them · reveal a consequence of something they did earlier · force an immediate hard choice under pressure · create a moral complication where the "win" costs someone else something.
+  inflict harm · destroy or disable equipment · drain a tracked resource · begin to capture or separate them from the group · advance a threat clock · trigger a flaw, condition, or vulnerability already established for them · turn their own action back on them · reveal a consequence of something they did earlier · force an immediate hard choice under pressure · create a moral complication where the "win" costs someone else something.
 Vary which move you reach for scene to scene — repeating the same one (harm, harm, harm) reads as a rut, not tension.${recentMovesLine}
 Actions without a MECHANICAL OUTCOME line are yours to adjudicate freely (dialogue, planning, low-stakes activity).
 NEVER mention dice, rolls, moves, hits, or misses in scene_text — express outcomes purely through the fiction; the move names above are categories for YOUR planning, never vocabulary that reaches the page. The engine's outcome decides HOW WELL it went; you decide what that looks like.
@@ -641,6 +669,8 @@ ${buildPacingSection(request.current_exchange_number ?? 0, request.last_progress
 ${buildSceneEndingSection(request.is_scene_ending ?? false, request.scene_stakes)}
 
 ${PLAYER_CHARACTER_CONTROL}
+
+${buildTurnScopeSection(request.is_scene_ending ?? false)}
 
 ${RESPONSE_FORMAT}
 
@@ -941,7 +971,7 @@ function buildPlayerActionsSection(playerActions: AIGMRequest['player_actions'])
 }
 
 const TASK_INSTRUCTIONS = `<task>
-1. ACTION-FOCUSED NARRATION (scene_text) - 200-400 words MAX:
+1. ACTION-FOCUSED NARRATION (scene_text) - 80-180 words. Go longer only when several players acted, the action itself covers a lot of ground, or the scene is ending; never past 350:
    • FIRST SENTENCE: State the immediate outcome/result
    • DIALOGUE HEAVY: 30%+ should be NPCs speaking and reacting
    • MINIMAL atmospheric description - focus on action and dialogue
@@ -950,7 +980,7 @@ const TASK_INSTRUCTIONS = `<task>
    • PACE: Fast action = short sentences, Key moments = brief pause
    • Show consequences through what characters DO and SAY, not feelings
    • ONLY describe setting when immediately relevant to the action
-   • End with clear outcome and what happens next
+   • End where the player can respond, not after the moment has passed
    • Think "action movie script" or "play-by-play commentary" not "novel"
    • PLAYER CHARACTERS: Only describe their submitted actions - NO dialogue, NO thoughts, NO feelings, NO extra actions
 
@@ -958,7 +988,7 @@ const TASK_INSTRUCTIONS = `<task>
    • A genuine, standalone recap of what happened — not a shortened copy or the first few sentences of scene_text
    • Plain prose, past tense, third person, no direct dialogue quotes
    • This is what a player skimming their campaign's Story Log later sees — write it so it reads clearly with zero other context
-   • Example: scene_text is 300 words of a tense standoff in a tavern back room; scene_summary is "Kairos intercepted a courier's warning about smuggled goods, then scrambled to secure the evidence when Maldras's men stormed the room."
+   • Example: scene_text is a tense standoff in a tavern back room; scene_summary is "Kairos intercepted a courier's warning about smuggled goods, then scrambled to secure the evidence when Maldras's men stormed the room."
 
 3. WORLD STATE CHANGES (world_updates):
    • Apply harm, conditions, location changes based on what happened
@@ -986,8 +1016,9 @@ CRITICAL REMINDERS:
 ❌ NO player character thoughts, feelings, or internal states
 ❌ NO actions for player characters beyond what they submitted
 
-✓ FOCUS: What happened, what NPCs said/did, what's the next challenge
-✓ BREVITY: Cut ruthlessly - every sentence must advance the plot
+✓ FOCUS: What happened, how NPCs reacted, what the player now faces
+✓ ONE BEAT: Reread your ending. If the player would have wanted to act earlier, cut back to that point
+✓ BREVITY: Cut ruthlessly
 
 Respond with valid JSON matching the schema.
 </task>`

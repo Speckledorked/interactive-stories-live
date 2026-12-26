@@ -11,12 +11,14 @@ vi.mock('@/lib/auth', () => ({ getUser: vi.fn() }))
 vi.mock('@/lib/auth/platformAdmin', () => ({ isPlatformAdminEmail: vi.fn() }))
 
 vi.mock('@/lib/ai/openaiCompat', () => ({ openaiFetch: vi.fn() }))
+vi.mock('@/lib/ai/moderation', () => ({ moderatePlayerText: vi.fn(async () => ({ flagged: false, categories: [] })) }))
 vi.mock('@/lib/ai/models', () => ({ AI_MODELS: { efficient: 'gpt-efficient', premium: 'gpt-premium' } }))
 
 import { checkRateLimit } from '@/lib/rateLimit'
 import { getUser } from '@/lib/auth'
 import { isPlatformAdminEmail } from '@/lib/auth/platformAdmin'
 import { openaiFetch } from '@/lib/ai/openaiCompat'
+import { moderatePlayerText } from '@/lib/ai/moderation'
 import { GET } from '../route'
 
 const ORIGINAL_KEY = process.env.OPENAI_API_KEY
@@ -84,6 +86,34 @@ describe('GET', () => {
     const body = await response.json()
     expect(response.status).toBe(200)
     expect(body.checks.every((c: any) => !c.ok)).toBe(true)
+  })
+})
+
+describe('moderation status', () => {
+  const healthy = () => (openaiFetch as any).mockResolvedValue({
+    ok: true,
+    json: async () => ({ choices: [{ message: { content: 'ok' } }] }),
+  })
+
+  it('is unhealthy when moderation is failing, because that blocks every action', async () => {
+    healthy()
+    ;(moderatePlayerText as any).mockResolvedValueOnce({ flagged: true, categories: [], unavailable: true })
+    const body = await (await GET(REQUEST)).json()
+    expect(body.ok).toBe(false)
+    expect(body.moderation).toMatch(/failing/)
+  })
+
+  it('is unhealthy when only the gateway key is set, because nothing is moderated', async () => {
+    healthy()
+    delete process.env.OPENAI_API_KEY
+    process.env.AI_GATEWAY_API_KEY = 'gw'
+    try {
+      const body = await (await GET(REQUEST)).json()
+      expect(body).toMatchObject({ ok: false, provider: 'gateway' })
+      expect(body.moderation).toMatch(/off/)
+    } finally {
+      delete process.env.AI_GATEWAY_API_KEY
+    }
   })
 })
 

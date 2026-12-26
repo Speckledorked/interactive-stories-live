@@ -17,6 +17,7 @@
 
 import { callChatCompletion } from './chatCompletion'
 import { AI_MODELS } from './models'
+import { chatApiKey } from '@/lib/ai/provider'
 
 export interface GeneratedAdjacencyEdge {
   locationAName: string
@@ -69,7 +70,7 @@ export async function generateWorldGraph(
   locations: { name: string; description: string | null }[],
   loreDigest?: string
 ): Promise<GeneratedAdjacencyEdge[] | null> {
-  const apiKey = process.env.OPENAI_API_KEY
+  const apiKey = chatApiKey()
   if (!apiKey) return null
   if (locations.length < 2) return null
 

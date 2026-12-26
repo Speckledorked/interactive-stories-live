@@ -23,6 +23,7 @@ import {
   type AdvancementTrack,
   type AdvancementTrackOutcome,
 } from '@/lib/game/advancementTrack'
+import { chatApiKey } from '@/lib/ai/provider'
 
 // Not exported: only referenced structurally (via GeneratedArchetype.startingTie)
 // by the one external importer, GeneratedWorldExtras — nothing imports this
@@ -97,7 +98,7 @@ export async function generateWorldExtras(
   // archetypes and the corruption theme must be grounded in them.
   loreDigest?: string
 ): Promise<GeneratedWorldExtras | null> {
-  const apiKey = process.env.OPENAI_API_KEY
+  const apiKey = chatApiKey()
   if (!apiKey) return null
 
   const capabilityKeys = capabilities.map(c => `${slugifyCapabilityKey(c.name)} (${c.domain}, tier ${c.tier}${c.isSecret ? ', secret' : ''})`)

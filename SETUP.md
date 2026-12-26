@@ -46,6 +46,10 @@ The application requires several environment variables to function properly. Fol
 4. **Configure OpenAI API (Required for AI features):**
    - Get an API key from https://platform.openai.com/api-keys
    - Set `OPENAI_API_KEY` in your `.env`
+   - Optional: set `AI_GATEWAY_API_KEY` to run text generation on non-OpenAI
+     models through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway).
+     Keep `OPENAI_API_KEY` set for moderation and images. Compare narration
+     models with `npm run compare:models`.
 
 5. **Configure Pusher (Required for real-time features):**
    - Sign up at https://pusher.com

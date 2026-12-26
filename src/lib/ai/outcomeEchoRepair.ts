@@ -24,6 +24,7 @@ import { callChatCompletion } from './chatCompletion'
 import { AI_MODELS } from './models'
 import { recordAICost, estimateTokenCount } from './cost-tracker'
 import type { AdherenceResult, OutcomeBand } from '@/lib/game/outcomeAdherence'
+import { chatApiKey } from '@/lib/ai/provider'
 
 const MAX_ANSWER_TOKENS = 10
 const MAX_REPAIR_ATTEMPTS_PER_SCENE = 3
@@ -73,7 +74,7 @@ export async function generateOutcomeEchoRepair(
   campaignId: string,
   ctx: OutcomeEchoRepairContext
 ): Promise<OutcomeBand | null> {
-  const apiKey = process.env.OPENAI_API_KEY
+  const apiKey = chatApiKey()
   if (!apiKey) return null
 
   const { system, user } = buildOutcomeEchoRepairPrompt(ctx)

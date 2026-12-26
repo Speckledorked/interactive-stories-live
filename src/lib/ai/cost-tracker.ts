@@ -52,11 +52,12 @@ interface FlatPricing {
   flatCostPerRequest: number
 }
 type PricingEntry = TokenPricing | FlatPricing
-function isFlatPricing(pricing: PricingEntry): pricing is FlatPricing {
+export function isFlatPricing(pricing: PricingEntry): pricing is FlatPricing {
   return 'flatCostPerRequest' in pricing
 }
 
-const AI_PRICING: Record<string, PricingEntry> = {
+/** Exported for scripts/compare-models.ts. */
+export const AI_PRICING: Record<string, PricingEntry> = {
   // Current generation (see src/lib/ai/models.ts) — priced per 1M tokens.
   // cachedInputTokenPrice is the rate for input tokens OpenAI's prompt
   // caching served from cache (see callAIGM's prompt_cache_key/
@@ -73,6 +74,38 @@ const AI_PRICING: Record<string, PricingEntry> = {
     inputTokenPrice: 0.75 / 1_000_000,
     outputTokenPrice: 4.5 / 1_000_000,
     cachedInputTokenPrice: 0.075 / 1_000_000
+  },
+  // Vercel AI Gateway list prices per 1M tokens, 2026-12-26. Approximate for
+  // open-weight models: several hosts serve each one at slightly different
+  // rates. The gateway's own usage page is the billing truth.
+  'moonshotai/kimi-k3.1-pro': {
+    inputTokenPrice: 2.0 / 1_000_000,
+    outputTokenPrice: 10.0 / 1_000_000,
+    cachedInputTokenPrice: 0.2 / 1_000_000
+  },
+  'anthropic/claude-sonnet-5.6': {
+    inputTokenPrice: 2.0 / 1_000_000,
+    outputTokenPrice: 10.0 / 1_000_000,
+    cachedInputTokenPrice: 0.1 / 1_000_000
+  },
+  'anthropic/claude-haiku-5.5': {
+    inputTokenPrice: 0.1 / 1_000_000,
+    outputTokenPrice: 0.5 / 1_000_000,
+    cachedInputTokenPrice: 0.01 / 1_000_000
+  },
+  'zai/glm-5.4': {
+    inputTokenPrice: 1.4 / 1_000_000,
+    outputTokenPrice: 4.4 / 1_000_000,
+    cachedInputTokenPrice: 0.18 / 1_000_000
+  },
+  'deepseek/deepseek-v4-pro': {
+    inputTokenPrice: 1.32 / 1_000_000,
+    outputTokenPrice: 3.96 / 1_000_000,
+    cachedInputTokenPrice: 0.132 / 1_000_000
+  },
+  'openai/text-embedding-ada-002': {
+    inputTokenPrice: 0.0001 / 1000,
+    outputTokenPrice: 0
   },
   // Embeddings have no output tokens — outputTokenPrice stays 0 and callers
   // always pass outputTokens: 0. Priced per 1K tokens.

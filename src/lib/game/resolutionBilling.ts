@@ -152,10 +152,29 @@ export async function preflightSceneBilling(sceneId: string): Promise<BillingRes
  * balance to check and refusing would block a legitimate GM-only scene.
  */
 export async function preflightSceneStart(
-  characterIds: string[],
+  // Optional, because an OPEN scene is started with no roster at all —
+  // story/page.tsx calls handleStartNewScene() with no argument and lets
+  // the narration choose who is present. That posts `{}`, so the route
+  // reads `characterIds` as undefined and passed it straight in here.
+  //
+  // This parameter was typed `string[]`, which made the crash invisible:
+  // the route takes its body from `await request.json()`, so the value is
+  // `any` by the time it arrives and TypeScript had nothing to check. The
+  // route one line above even writes `characterIds?.length || 0` to log
+  // it — the optional chaining was already there, three lines before the
+  // unguarded call.
+  //
+  // The effect was that the DEFAULT way to start a scene — the button on
+  // the "No Active Scene" empty state, the first thing a new player ever
+  // presses — returned 500 "Failed to create scene" every time, while
+  // starting a scene with an explicit roster worked. A player hitting
+  // this has no way to begin at all.
+  characterIds: string[] | null | undefined,
   requesterUserId: string
 ): Promise<BillingResult> {
-  const characters = characterIds.length
+  // The empty case already does the right thing below (no character rows,
+  // so the requester becomes the payer); it simply has to be reachable.
+  const characters = characterIds?.length
     ? await prisma.character.findMany({
         where: { id: { in: characterIds } },
         select: { userId: true },

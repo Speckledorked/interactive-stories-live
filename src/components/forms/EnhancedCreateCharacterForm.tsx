@@ -6,7 +6,8 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { authenticatedFetch } from '@/lib/clientAuth'
-import { PBTA_STATS } from '@/lib/pbta-moves'
+import { statLabelFor, StatKey } from '@/lib/game/statLabels'
+import { IconButton } from '@/components/ui/icon-button'
 import { archetypeLoadout, type ArchetypeCard } from '@/lib/game/archetypeLoadout'
 import { parseAdvancementTrack } from '@/lib/game/advancementTrack'
 import { CONSEQUENCE_LABELS } from '@/lib/game/consequenceLabels'
@@ -15,7 +16,7 @@ import { Select } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Tabs } from '@/components/ui/tabs'
-import { AlertTriangle, ArrowLeft, ArrowRight, Backpack, BookOpen, Coins, Lightbulb, Swords, User, Zap } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, Backpack, BookOpen, Coins, Lightbulb, Minus, Plus, Swords, User, Zap } from 'lucide-react'
 
 // The final tab's submit button sits at the exact same screen position as
 // every other tab's "Next →" button. Tapping through tabs quickly, a tap
@@ -24,6 +25,11 @@ import { AlertTriangle, ArrowLeft, ArrowRight, Backpack, BookOpen, Coins, Lightb
 // Enemies tab is even visible to read or use. This grace period keeps the
 // submit button disabled just long enough for a reflexive tap to miss.
 const SUBMIT_GRACE_PERIOD_MS = 500
+
+// The legal stat range, stated once instead of as magic numbers on the
+// min/max attributes of an input that no longer exists.
+const STAT_MIN = -1
+const STAT_MAX = 2
 
 interface StatLabel {
   label: string
@@ -34,9 +40,10 @@ interface EnhancedCreateCharacterFormProps {
   campaignId: string
   // Fiction-flavored names for the 5 fixed stats, generated for this
   // campaign at creation time (see lib/ai/worldGenerator.ts). Falls back
-  // to the generic PBTA_STATS names when a campaign doesn't have them
+  // to DEFAULT_STAT_LABELS when a campaign doesn't have them — never to
+  // the engine's own keys, which are not player-facing vocabulary.
   // (older campaigns, or generation failed).
-  statLabels?: Partial<Record<keyof typeof PBTA_STATS, StatLabel>>
+  statLabels?: Partial<Record<StatKey, StatLabel>>
   // The campaign's rank ladder (Campaign.advancementTrack, raw). When this
   // universe has one, the wizard offers "where do they start" — an
   // ESTABLISHED character may claim any declared rung and the capabilities
@@ -844,26 +851,59 @@ export default function EnhancedCreateCharacterForm({
               </p>
               <div className="space-y-3">
                 {Object.entries(formData.stats).map(([stat, value]) => {
-                  const custom = statLabels?.[stat as keyof typeof PBTA_STATS]
+                  // Per-field fallback to a presentable default rather
+                  // than the raw engine key and its PbtA gloss. A
+                  // campaign whose stat-label generation failed used to
+                  // show players "Hard - aggressive and violent
+                  // capability" here, which is exactly the vocabulary
+                  // this project's copy may never use.
+                  const { label, description } = statLabelFor(stat as StatKey, statLabels)
+                  const numeric = Number(value)
                   return (
                     <div key={stat} className="bg-myth-surface-sunken rounded-md p-3 border border-myth-border">
-                      <div className="flex items-center justify-between mb-1">
-                        <label htmlFor={stat} className={`text-sm font-medium text-myth-ink ${custom ? '' : 'capitalize'}`}>
-                          {custom?.label || stat}
-                        </label>
-                        <Input
-                          wrapperClassName="w-16" className="text-center font-bold"
-                          type="number"
-                          id={stat}
-                          min="-1"
-                          max="2"
-                          value={value}
-                          onChange={(e) => handleStatChange(stat, parseInt(e.target.value) || 0)}
-                        />
+                      <div className="flex items-center justify-between gap-3 mb-1">
+                        <span className="text-sm font-medium text-myth-ink">{label}</span>
+
+                        {/* A stepper, not a number field.
+                            
+                            The range is four values (-1 to +2) and the
+                            field was type="number", so phones raised a
+                            numeric keypad WITH NO MINUS KEY — a player
+                            could not enter -1 at all, and a reported
+                            "no way to put a minus in at this point" is
+                            exactly that. It also let through "02" and
+                            anything up to the max, since the handler was
+                            parseInt(...) || 0 with no clamp.
+                            
+                            Two buttons and a readout need no keyboard,
+                            cannot produce an invalid value, and make the
+                            legal range visible by disabling at each end. */}
+                        <div className="flex items-center gap-1">
+                          <IconButton
+                            type="button"
+                            icon={Minus}
+                            label={`Lower ${label}`}
+                            variant="secondary"
+                            disabled={numeric <= STAT_MIN}
+                            onClick={() => handleStatChange(stat, Math.max(STAT_MIN, numeric - 1))}
+                          />
+                          <output
+                            aria-label={`${label} value`}
+                            className="w-10 text-center font-bold tabular-nums text-myth-ink"
+                          >
+                            {numeric > 0 ? `+${numeric}` : numeric}
+                          </output>
+                          <IconButton
+                            type="button"
+                            icon={Plus}
+                            label={`Raise ${label}`}
+                            variant="secondary"
+                            disabled={numeric >= STAT_MAX}
+                            onClick={() => handleStatChange(stat, Math.min(STAT_MAX, numeric + 1))}
+                          />
+                        </div>
                       </div>
-                      <p className="text-xs text-myth-ink-faint">
-                        {custom?.description || PBTA_STATS[stat as keyof typeof PBTA_STATS]}
-                      </p>
+                      <p className="text-xs text-myth-ink-faint">{description}</p>
                     </div>
                   )
                 })}

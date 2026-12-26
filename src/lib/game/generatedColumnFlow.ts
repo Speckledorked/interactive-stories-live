@@ -231,6 +231,12 @@ export const GENERATED_COLUMN_FLOWS: DataFlow[] = [
       'src/lib/ai/moveFlavor.ts': 'consume',
       'src/lib/ai/worldExtras.ts': 'consume',
       'src/lib/tutorial/content/labels.ts': 'consume',
+      // The fallback itself. The `why` above has always said a null
+      // degrades "to generic labels"; until this file existed that was
+      // aspirational — the creation form fell back to the engine's own
+      // keys and their source-system glosses, which is not a generic
+      // label but the one vocabulary player-facing copy may not use.
+      'src/lib/game/statLabels.ts': 'consume',
       // #490: publishing reads the column into a world snapshot, and
       // forking replays that snapshot through campaignCreation's own
       // persist step above — so the chain continues rather than ending

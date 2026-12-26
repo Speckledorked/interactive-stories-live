@@ -9,6 +9,7 @@ vi.mock('@/lib/prisma', () => ({
     scene: { findUnique: vi.fn() },
     playerAction: { findMany: vi.fn() },
     user: { findMany: vi.fn() },
+    character: { findMany: vi.fn() },
     aICostEntry: { aggregate: vi.fn() },
   },
 }))
@@ -20,7 +21,12 @@ vi.mock('@/lib/payment/service', () => ({
 
 import { prisma } from '@/lib/prisma'
 import { checkBalance, deductFunds } from '@/lib/payment/service'
-import { meteredChargeCents, preflightSceneBilling, chargeForSceneResolution } from '../resolutionBilling'
+import {
+  meteredChargeCents,
+  preflightSceneBilling,
+  chargeForSceneResolution,
+  preflightSceneStart,
+} from '../resolutionBilling'
 
 const db = prisma as any
 
@@ -155,5 +161,51 @@ describe('chargeForSceneResolution', () => {
     const result = await chargeForSceneResolution('camp1', 'missing')
 
     expect(result).toEqual({ ok: false, error: 'Scene not found' })
+  })
+})
+
+
+describe('preflightSceneStart with no roster (#487 regression)', () => {
+  // An OPEN scene is started with no characters at all — story/page.tsx
+  // calls handleStartNewScene() with no argument ("No character IDs - AI
+  // chooses based on story flow"), which posts `{}`. The route then reads
+  // characterIds as undefined.
+  //
+  // This crashed on `characterIds.length`, so the default way to start a
+  // scene — the button on the "No Active Scene" empty state, the first
+  // thing a new player ever presses — returned 500 "Failed to create
+  // scene" every time. A player who hit it could not begin at all.
+
+  beforeEach(() => {
+    ;(checkBalance as any).mockResolvedValue({ sufficient: true, currentBalance: 10_000 })
+    db.user.findMany.mockResolvedValue([{ id: 'user-1', name: 'Tre', email: 't@example.com' }])
+  })
+
+  it('does not throw when characterIds is undefined', async () => {
+    const result = await preflightSceneStart(undefined, 'user-1')
+    expect(result.ok).toBe(true)
+    // Nobody to look up, so the requester pays — the same fallback an
+    // empty array already took.
+    expect(db.character.findMany).not.toHaveBeenCalled()
+  })
+
+  it('treats null and an empty array the same way', async () => {
+    for (const roster of [null, []] as (string[] | null)[]) {
+      const result = await preflightSceneStart(roster, 'user-1')
+      expect(result.ok).toBe(true)
+    }
+  })
+
+  it('bills the requester when there is no roster', async () => {
+    const result = await preflightSceneStart(undefined, 'user-1')
+    expect(result.ok && result.playerCount).toBe(1)
+    expect(checkBalance).toHaveBeenCalledWith('user-1', expect.any(Number))
+  })
+
+  it('still looks up a roster when one is given', async () => {
+    db.character.findMany.mockResolvedValue([{ userId: 'user-2' }, { userId: 'user-3' }])
+    const result = await preflightSceneStart(['c1', 'c2'], 'user-1')
+    expect(db.character.findMany).toHaveBeenCalled()
+    expect(result.ok && result.playerCount).toBe(2)
   })
 })

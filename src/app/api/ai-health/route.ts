@@ -23,6 +23,8 @@ import { openaiFetch } from '@/lib/ai/openaiCompat'
 import { checkRateLimit } from '@/lib/rateLimit'
 import { getUser } from '@/lib/auth'
 import { isPlatformAdminEmail } from '@/lib/auth/platformAdmin'
+import { moderatePlayerText } from '@/lib/ai/moderation'
+import { chatApiKey, chatCompletionsUrl, usingGateway } from '@/lib/ai/provider'
 
 export const maxDuration = 60
 export const dynamic = 'force-dynamic'
@@ -50,22 +52,25 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Too many health checks — try again in a minute.' }, { status: 429 })
   }
 
-  const apiKey = process.env.OPENAI_API_KEY
+  const apiKey = chatApiKey()
   if (!apiKey) {
     return NextResponse.json({
       ok: false,
       keyPresent: false,
-      error: 'OPENAI_API_KEY is not set in this deployment environment.',
+      error: 'Neither AI_GATEWAY_API_KEY nor OPENAI_API_KEY is set in this deployment environment.',
       checks: [],
     })
   }
 
   const checks: ModelCheck[] = []
   for (const [tier, model] of Object.entries(AI_MODELS)) {
+    // An image model cannot answer a chat call; checking it here only ever
+    // reported a failure that was not one.
+    if (tier === 'IMAGE') continue
     try {
       // Deliberately mirrors the app's call shape (max_tokens + custom
       // temperature) so this exercises the same compat path real calls do.
-      const response = await openaiFetch('https://api.openai.com/v1/chat/completions', {
+      const response = await openaiFetch(chatCompletionsUrl(), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -90,9 +95,19 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  // Always OpenAI, whichever provider serves chat. It fails closed, so an
+  // unusable key here blocks every player action.
+  const moderation = !process.env.OPENAI_API_KEY
+    ? 'off: OPENAI_API_KEY is not set'
+    : (await moderatePlayerText('hello')).unavailable
+      ? 'failing: player actions are being blocked'
+      : 'ok'
+
   return NextResponse.json({
-    ok: checks.every(c => c.ok),
+    ok: checks.every(c => c.ok) && moderation === 'ok',
     keyPresent: true,
+    provider: usingGateway() ? 'gateway' : 'openai',
+    moderation,
     checks,
     note: 'Each check uses the same parameter shape as real gameplay calls, routed through the compatibility wrapper.',
   })

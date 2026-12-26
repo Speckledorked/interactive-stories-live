@@ -16,6 +16,7 @@ import { AICostTracker, estimateTokenCount, recordAICost } from './cost-tracker'
 import { AI_MODELS } from './models'
 import { AMBITION_CATEGORY_OPTIONS } from '@/lib/game/tick/ambitionTick'
 import type { SceneProgress } from './schema'
+import { chatApiKey, chatCompletionsUrl } from '@/lib/ai/provider'
 
 // Re-exported for existing importers — buildSystemPrompt/buildUserPrompt now
 // live in scenePrompt.ts, broken into one function/constant per <tag>
@@ -681,10 +682,10 @@ async function attemptAIGM(
   }
 ): Promise<AIGMResponse & { _outcomeAdherence?: AdherenceResult }> {
   const startTime = Date.now()
-  const apiKey = process.env.OPENAI_API_KEY
+  const apiKey = chatApiKey()
 
   if (!apiKey) {
-    throw new Error('OPENAI_API_KEY is not configured')
+    throw new Error('No AI provider key configured (set AI_GATEWAY_API_KEY or OPENAI_API_KEY)')
   }
 
   // Build the full prompt for the AI
@@ -699,7 +700,7 @@ async function attemptAIGM(
   const estimatedInputTokens = estimateTokenCount(systemPrompt + userPrompt)
 
   try {
-    const response = await openaiFetch('https://api.openai.com/v1/chat/completions', {
+    const response = await openaiFetch(chatCompletionsUrl(), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -784,7 +785,7 @@ async function attemptAIGM(
       request.current_scene_intro,
       async (repairPrompt: string) => {
         const repairStartTime = Date.now()
-        const repairResponse = await openaiFetch('https://api.openai.com/v1/chat/completions', {
+        const repairResponse = await openaiFetch(chatCompletionsUrl(), {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -1049,11 +1050,11 @@ export async function callAIForWorldTurn(
     description?: string
   }>
 }> {
-  const apiKey = process.env.OPENAI_API_KEY
+  const apiKey = chatApiKey()
   const startTime = Date.now()
 
   if (!apiKey) {
-    throw new Error('OPENAI_API_KEY is not configured')
+    throw new Error('No AI provider key configured (set AI_GATEWAY_API_KEY or OPENAI_API_KEY)')
   }
 
   const systemPrompt = `${aiSystemPrompt}

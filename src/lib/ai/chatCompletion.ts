@@ -19,6 +19,7 @@
 // move the duplication rather than remove it.
 
 import { openaiFetch } from './openaiCompat'
+import { chatCompletionsUrl } from '@/lib/ai/provider'
 
 export interface ChatCompletionRequest {
   apiKey: string
@@ -45,7 +46,7 @@ export interface ChatCompletionFailure {
 export type ChatCompletionResult = ChatCompletionSuccess | ChatCompletionFailure
 
 export async function callChatCompletion(request: ChatCompletionRequest): Promise<ChatCompletionResult> {
-  const response = await openaiFetch('https://api.openai.com/v1/chat/completions', {
+  const response = await openaiFetch(chatCompletionsUrl(), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

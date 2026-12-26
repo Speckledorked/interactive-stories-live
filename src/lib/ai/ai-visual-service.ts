@@ -6,6 +6,7 @@ import PusherServer from '@/lib/realtime/pusher-server'
 import { NotificationService } from '@/lib/notifications/notification-service'
 import { AI_MODELS } from './models'
 import { recordAICost, estimateTokenCount } from './cost-tracker'
+import { chatApiKey, chatCompletionsUrl } from '@/lib/ai/provider'
 
 export interface SceneVisualData {
   mapId: string
@@ -120,11 +121,11 @@ Return a JSON object with:
 }`
 
     try {
-      const response = await openaiFetch('https://api.openai.com/v1/chat/completions', {
+      const response = await openaiFetch(chatCompletionsUrl(), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`
+          'Authorization': `Bearer ${chatApiKey()}`
         },
         body: JSON.stringify({
           model: AI_MODELS.EFFICIENT, // Cost optimization: efficient model for map generation

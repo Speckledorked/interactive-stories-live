@@ -6,22 +6,28 @@
  */
 
 import OpenAI from 'openai';
+import { aiBaseUrl, chatApiKey, usingGateway } from './provider';
 import { recordAICost, estimateTokenCount } from './cost-tracker';
 
 // Lazily constructed so importing this module (even transitively, e.g. via
 // createCampaignMemory) doesn't crash in environments without
-// OPENAI_API_KEY set — matches the call-time key check every other AI
+// a provider key set — matches the call-time key check every other AI
 // integration in this codebase already uses (worldGenerator.ts,
 // enrichStubNPCs, consequenceExtraction.ts, etc).
 let openai: OpenAI | null = null;
 function getOpenAI(): OpenAI {
   if (!openai) {
-    openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+    openai = new OpenAI({ apiKey: chatApiKey(), baseURL: usingGateway() ? aiBaseUrl() : undefined });
   }
   return openai;
 }
 
-const EMBEDDING_MODEL = 'text-embedding-ada-002';
+// The same model on either provider, deliberately: vectors from different
+// models are not comparable, so changing it would silently break recall
+// against every memory already stored until all of them were re-embedded.
+function embeddingModel(): string {
+  return usingGateway() ? 'openai/text-embedding-ada-002' : 'text-embedding-ada-002';
+}
 const MAX_TEXT_LENGTH = 8000; // Safe token limit for ada-002
 
 /**
@@ -36,7 +42,7 @@ export async function generateEmbedding(text: string): Promise<number[]> {
     const truncatedText = text.slice(0, MAX_TEXT_LENGTH);
 
     const response = await getOpenAI().embeddings.create({
-      model: EMBEDDING_MODEL,
+      model: embeddingModel(),
       input: truncatedText,
     });
 
@@ -83,7 +89,7 @@ export async function embedWithCostTracking(
 
   await recordAICost({
     campaignId,
-    model: EMBEDDING_MODEL,
+    model: embeddingModel(),
     requestType,
     inputTokens: estimateTokenCount(text),
     outputTokens: 0,
@@ -113,7 +119,7 @@ export async function generateEmbeddingsBatch(texts: string[]): Promise<number[]
   try {
     const truncated = texts.map((t) => t.slice(0, MAX_TEXT_LENGTH));
     const response = await getOpenAI().embeddings.create({
-      model: EMBEDDING_MODEL,
+      model: embeddingModel(),
       input: truncated,
     });
     return response.data.map((d) => d.embedding);
@@ -145,7 +151,7 @@ export async function embedBatchWithCostTracking(
 
   await recordAICost({
     campaignId,
-    model: EMBEDDING_MODEL,
+    model: embeddingModel(),
     requestType,
     inputTokens: texts.reduce((sum, t) => sum + estimateTokenCount(t), 0),
     outputTokens: 0,

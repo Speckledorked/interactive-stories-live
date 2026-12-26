@@ -49,6 +49,8 @@ import type { AIGMRequest } from './client'
 // from a live API call (no OPENAI_API_KEY was available while confirming
 // this) — worth a real check against OpenAI's current model documentation
 // before leaning on it for anything more safety-critical than prompt sizing.
+// The gateway tiers (models.ts) are not one family, but both list ~1M-token
+// windows, so the same conclusion holds.
 export const DEFAULT_TOKEN_BUDGET = 12000
 
 // #231: below this many characters, a halved current_scene_intro reads as

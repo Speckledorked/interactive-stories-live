@@ -36,3 +36,6 @@ yarn-error.log*
 next-env.d.ts
 
 # Personal Claude Code permissions — not shared
+
+# Output of `npm run compare:models`
+/model-comparison.html

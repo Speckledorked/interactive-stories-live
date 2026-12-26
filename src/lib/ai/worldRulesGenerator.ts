@@ -14,6 +14,7 @@
 import { callChatCompletion } from './chatCompletion'
 import { AI_MODELS } from './models'
 import { SemanticCheckFamilyKey, WorldRule } from '@/lib/game/integrity/worldRules'
+import { chatApiKey } from '@/lib/ai/provider'
 
 // The catalogue is closed and lives in worldRules.ts; this is just the
 // prompt-facing description of each family the AI is allowed to rule on.
@@ -71,7 +72,7 @@ export async function generateWorldRules(
   universe: string,
   loreDigest?: string
 ): Promise<GeneratedWorldRule[] | null> {
-  const apiKey = process.env.OPENAI_API_KEY
+  const apiKey = chatApiKey()
   if (!apiKey) return null
 
   const questions = Object.entries(FAMILY_QUESTIONS)

@@ -10,6 +10,7 @@ import { applyCapabilityChanges, CapabilityChange } from '@/lib/game/capabilitie
 import { applyDebtChanges } from '@/lib/game/debts'
 import { decideDowntimeDayEvent, decideDowntimeOutcomeCategory, describeOutcomeConstraint, DowntimeEventOutcome } from './downtimeEventOutcome'
 import { isUniqueConstraintViolation } from '@/lib/game/worldUpdaters/uniqueConstraintGuard'
+import { chatApiKey, chatCompletionsUrl } from '@/lib/ai/provider'
 
 // What a downtime activity actually costs — not always gold. The AI picks
 // whichever of these genuinely fit the described activity (any subset, or
@@ -131,11 +132,11 @@ Make the interpretation:
 
 If the request seems impossible, suggest a viable alternative.`
 
-      const response = await openaiFetch('https://api.openai.com/v1/chat/completions', {
+      const response = await openaiFetch(chatCompletionsUrl(), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`
+          'Authorization': `Bearer ${chatApiKey()}`
         },
         body: JSON.stringify({
           model: AI_MODELS.EFFICIENT,
@@ -428,11 +429,11 @@ Return a JSON object:
   "narrative": "Rich narrative description for immersion"
 }`
 
-      const response = await openaiFetch('https://api.openai.com/v1/chat/completions', {
+      const response = await openaiFetch(chatCompletionsUrl(), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`
+          'Authorization': `Bearer ${chatApiKey()}`
         },
         body: JSON.stringify({
           model: AI_MODELS.EFFICIENT,
@@ -516,11 +517,11 @@ Generate a response that:
 Respond in an engaging, narrative style as MythOS. Keep it to 2-3 paragraphs.`
 
     try {
-      const response = await openaiFetch('https://api.openai.com/v1/chat/completions', {
+      const response = await openaiFetch(chatCompletionsUrl(), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`
+          'Authorization': `Bearer ${chatApiKey()}`
         },
         body: JSON.stringify({
           model: AI_MODELS.EFFICIENT,
@@ -866,11 +867,11 @@ Based on the player's original intent and what happened during the activity, gen
   "narrative": "Rich description of what was accomplished"
 }`
 
-      const response = await openaiFetch('https://api.openai.com/v1/chat/completions', {
+      const response = await openaiFetch(chatCompletionsUrl(), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`
+          'Authorization': `Bearer ${chatApiKey()}`
         },
         body: JSON.stringify({
           model: AI_MODELS.EFFICIENT,
@@ -1073,11 +1074,11 @@ Each suggestion:
 - Follows from this specific character's backstory, goals, location, or what just happened — not a generic RPG downtime list
 - One concrete sentence, no meta-commentary`
 
-      const response = await openaiFetch('https://api.openai.com/v1/chat/completions', {
+      const response = await openaiFetch(chatCompletionsUrl(), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
+          'Authorization': `Bearer ${chatApiKey()}`,
         },
         body: JSON.stringify({
           model: AI_MODELS.EFFICIENT,

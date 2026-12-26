@@ -13,6 +13,7 @@ import { prisma } from '@/lib/prisma'
 import { callChatCompletion } from './chatCompletion'
 import { AI_MODELS } from './models'
 import { recordAICost, estimateTokenCount } from './cost-tracker'
+import { chatApiKey } from '@/lib/ai/provider'
 
 const MIN_CHARS = 10
 const MAX_CHARS = 280
@@ -44,7 +45,7 @@ export async function generateSceneStakes(
   campaignId: string,
   sceneIntroText: string
 ): Promise<string | null> {
-  const apiKey = process.env.OPENAI_API_KEY
+  const apiKey = chatApiKey()
   if (!apiKey) return null
   if (!sceneIntroText || sceneIntroText.trim().length < 40) return null
 

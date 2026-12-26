@@ -13,6 +13,7 @@ import { truncateWithEllipsis } from '@/lib/format'
 import { activeTexts } from '@/lib/game/consequenceRecords'
 import { loadAbsenceJournal } from '@/lib/game/absenceJournalQuery'
 import { describeJournalEntry } from '@/lib/game/absenceJournal'
+import { chatApiKey } from '@/lib/ai/provider'
 
 /**
  * #445: how many durable-record lines the opener is given.
@@ -173,10 +174,10 @@ export async function generateNewSceneIntro(campaignId: string, characterIds?: s
       ].join('\n')}`
     : ''
 
-  const apiKey = process.env.OPENAI_API_KEY
+  const apiKey = chatApiKey()
   const startTime = Date.now()
   if (!apiKey) {
-    throw new Error('OPENAI_API_KEY not configured')
+    throw new Error('No AI provider key configured (set AI_GATEWAY_API_KEY or OPENAI_API_KEY)')
   }
 
   // Build focused character context - emphasize hooks, not stats

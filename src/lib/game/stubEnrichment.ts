@@ -26,6 +26,7 @@ import { prisma } from '@/lib/prisma'
 import { openaiFetch } from '@/lib/ai/openaiCompat'
 import { AI_MODELS } from '@/lib/ai/models'
 import { recordAICost, estimateTokenCount } from '@/lib/ai/cost-tracker'
+import { chatApiKey, chatCompletionsUrl } from '@/lib/ai/provider'
 
 const STUB_CUTOFF_MS = 2 * 60 * 1000
 
@@ -57,7 +58,7 @@ async function enrichStubEntities<TStub extends StubEntity>(
   sceneText: string,
   spec: StubEnrichmentSpec<TStub>
 ): Promise<void> {
-  const apiKey = process.env.OPENAI_API_KEY
+  const apiKey = chatApiKey()
   if (!apiKey) return
 
   const cutoff = new Date(Date.now() - STUB_CUTOFF_MS)
@@ -69,7 +70,7 @@ async function enrichStubEntities<TStub extends StubEntity>(
   const prompt = spec.buildPrompt(sceneText, stubs)
   const startTime = Date.now()
   try {
-    const response = await openaiFetch('https://api.openai.com/v1/chat/completions', {
+    const response = await openaiFetch(chatCompletionsUrl(), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

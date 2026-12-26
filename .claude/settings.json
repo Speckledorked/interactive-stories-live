@@ -12,8 +12,23 @@
       "mcp__Vercel__get_project",
       "mcp__Vercel__list_deployments",
       "mcp__Vercel__list_deployment_events",
+      "mcp__Vercel__list_deployment_aliases",
+      "mcp__Vercel__list_project_domains",
       "mcp__Vercel__get_runtime_logs",
-      "mcp__Vercel__get_runtime_errors"
+      "mcp__Vercel__get_runtime_errors",
+      "mcp__Vercel__get_deployment",
+      "mcp__Vercel__search_vercel_documentation",
+      "mcp__Claude_Code_Remote__read_documentation",
+      "mcp__Claude_Code_Remote__get_session",
+      "mcp__Claude_Code_Remote__list_triggers",
+      "mcp__Claude_Code_Remote__get_trigger",
+      "Bash(npm run test:run)",
+      "Bash(npm run lint)",
+      "Bash(npm run check:wiring)",
+      "Bash(npx tsc --noEmit)",
+      "Bash(npx next lint)",
+      "Bash(npx prisma validate)",
+      "Bash(npx prisma generate)"
     ]
   }
 }

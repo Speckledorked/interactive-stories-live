@@ -260,16 +260,16 @@ You MUST respond with a JSON object matching this structure:
           "consequences_add": [{"type": "promise", "description": "Swore to return for the child"}, {"type": "debt", "description": "Vashti's people got them out of the district", "counterparty_name": "Vashti", "counterparty_type": "npc", "direction": "owed_by_character"}],
           "appearance_changes": {"description": "Deep scar on cheek", "append": true},
           "equipment_changes": {"weapon": {"action": "remove", "value": "Broken sword"}},
-          "inventory_changes": {"items_add": [...], "items_remove": [...], "items_modify": [...]},
-          "resource_changes": {"gold_delta": -50, "contacts_add": [...]},
+          "inventory_changes": {"items_add": [{"id": "brass-key", "name": "Brass key", "quantity": 1, "tags": ["key"]}], "items_remove": ["ITEM_ID"], "items_modify": [{"id": "ITEM_ID", "quantity_delta": -1}]},
+          "resource_changes": {"gold_delta": -50, "contacts_add": ["Old Marta"]},
           "capability_changes": [{"capability_key": "essence-magic", "change": "glimpse", "hint": "Villagers drew power from colored stones", "reason": "Watched the ritual in the square"}, {"capability_key": "swordplay", "change": "progress", "reason": "Survived a duel"}],
           "debt_changes": [{"counterparty_name": "Lord Kessler", "counterparty_type": "npc", "direction": "owed_by_character", "action": "incur", "description": "Smuggled the party out of the city", "reason": "A real favor with expectation of return"}],
           "standing_changes": [{"faction_name": "Thieves Guild", "delta": 1, "reason": "Returned their stolen ledger"}]
         }
       }
     ],
-    "new_timeline_events": [...],
-    "clock_changes": [...],
+    "new_timeline_events": [{"title": "The bridge falls", "summary_public": "What people in the world could know", "summary_gm": "What really happened", "is_offscreen": false, "visibility": "PUBLIC | GM_ONLY | MIXED"}],
+    "clock_changes": [{"clock_name_or_id": "EXISTING_CLOCK", "delta": 1}],
     "npc_changes": [
       {"npc_name_or_id": "EXISTING_NPC", "changes": {"notes_append": "New development..."}},
       {"npc_name_or_id": "New Character Name", "is_new": true, "changes": {"description": "Brief 1-sentence description of who they are", "notes_append": "Introduced as..."}},
@@ -300,6 +300,11 @@ You MUST respond with a JSON object matching this structure:
     "npc_intentions": [{"npc_name_or_id": "Guard Captain", "intention": "Stalling for reinforcements"}]
   }
 }
+
+Allowed values:
+- consequences_add type: promise, debt, enemy, longTermThreat
+- debt_changes and consequences_add direction: owed_by_character, owed_to_character
+- outcome_echo move_used: omit it for a strongHit; never send null
 </response_format>`
 
 const MECHANICS = `<mechanics>

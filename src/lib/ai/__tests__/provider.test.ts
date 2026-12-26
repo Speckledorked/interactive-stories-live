@@ -74,6 +74,10 @@ describe('unwrapJson', () => {
     expect(unwrapJson('Here you go: {"a":1}', false)).toBe('Here you go: {"a":1}')
   })
 
+  it('drops a stray closing brace after a complete object', () => {
+    expect(unwrapJson('{"a":{"b":1}}}', true)).toBe('{"a":{"b":1}}')
+  })
+
   it('leaves prose and truncated JSON alone', () => {
     expect(unwrapJson('The tide turns.', true)).toBe('The tide turns.')
     expect(unwrapJson('```json\n{"a":\n```', true)).toBe('```json\n{"a":\n```')

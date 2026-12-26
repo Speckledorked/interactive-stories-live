@@ -79,6 +79,8 @@ export function toGatewayPayload(payload: Record<string, any>): Record<string, a
   return body
 }
 
+const MAX_STRAY_BRACES = 2
+
 function parses(text: string): boolean {
   try {
     JSON.parse(text)
@@ -90,7 +92,8 @@ function parses(text: string): boolean {
 
 /**
  * Pure: recover a JSON object wrapped in a Markdown fence or a sentence of
- * preamble, which some models add even when asked for JSON only. Returns the
+ * preamble, or followed by a stray closing brace. Models do all three even
+ * when asked for JSON only. Returns the
  * input unchanged unless the unwrapped text is itself valid JSON, so prose
  * and genuinely broken output pass through untouched.
  */
@@ -99,8 +102,12 @@ export function unwrapJson(content: string, jsonRequested: boolean): string {
   const fenced = content.match(/^\s*```(?:json)?\s*\n([\s\S]*?)\n?\s*```\s*$/i)?.[1]
   if (fenced && parses(fenced)) return fenced
   if (jsonRequested) {
-    const slice = content.slice(content.indexOf('{'), content.lastIndexOf('}') + 1)
-    if (slice && parses(slice)) return slice
+    let slice = content.slice(content.indexOf('{'), content.lastIndexOf('}') + 1)
+    for (let extra = 0; slice && extra <= MAX_STRAY_BRACES; extra++) {
+      if (parses(slice)) return slice
+      slice = slice.slice(0, -1).trimEnd()
+      if (!slice.endsWith('}')) break
+    }
   }
   return content
 }

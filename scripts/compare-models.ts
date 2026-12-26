@@ -176,10 +176,12 @@ async function run(model: string, request: AIGMRequest): Promise<Result> {
     } catch {
       return { ...done, text: content, note: 'invalid JSON' }
     }
+    const checked = AIGMResponseSchema.safeParse(parsed)
+    const issues = checked.success ? [] : checked.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`)
     return {
       ...done,
       text: String(parsed?.scene_text ?? ''),
-      note: AIGMResponseSchema.safeParse(parsed).success ? 'valid' : 'JSON, but fails the app schema',
+      note: checked.success ? 'valid' : `JSON, but fails the app schema: ${issues.slice(0, 8).join('; ')}`,
     }
   } catch (error) {
     return { ...base, note: String(error).slice(0, 300), seconds: elapsed() }

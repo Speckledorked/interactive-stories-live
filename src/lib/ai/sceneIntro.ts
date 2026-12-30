@@ -34,7 +34,7 @@ const MAX_JOURNAL_LINES_IN_INTRO = 4
  * @param campaignId - Campaign ID
  * @returns AI-generated scene intro text
  */
-export async function generateNewSceneIntro(campaignId: string, characterIds?: string[]): Promise<string> {
+export async function generateNewSceneIntro(campaignId: string, characterIds?: string[], sceneId?: string): Promise<string> {
   console.log('🎭 Generating new scene intro')
   // A split-party or Character-Focused scene only introduces the
   // characters actually in it — otherwise every living character's
@@ -362,6 +362,7 @@ Write ONLY the scene introduction. No JSON, no meta-commentary, no character she
     await recordAICost({
       campaignId,
       model: model,
+      sceneId,
       requestType: 'scene_intro',
       inputTokens: result.usage.prompt_tokens || estimateTokenCount(prompt),
       outputTokens: result.usage.completion_tokens || estimateTokenCount(sceneIntro),

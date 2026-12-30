@@ -58,7 +58,7 @@ const FAQ = [
   },
   {
     q: 'What does it cost?',
-    a: 'Writing a scene costs real money, and you are charged what it actually cost, split across whoever took part. Usually a few cents each. New accounts start with a credit, so your first scenes are on us.',
+    a: 'You pay as you play, based on how much work each turn took, plus a markup that keeps MythOS running. A turn is usually around 15 to 25 cents, split across everyone in the scene. New accounts start with a small credit, so your first turns are on us.',
   },
   {
     q: 'What happens to my world after the beta?',

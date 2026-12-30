@@ -78,7 +78,7 @@ export async function POST(
     // characters; an open scene stays open).
     const characterIds = (scene.participants as any)?.characterIds as string[] | undefined
 
-    const newIntroText = await generateNewSceneIntro(campaignId, characterIds)
+    const newIntroText = await generateNewSceneIntro(campaignId, characterIds, sceneId)
 
     const updatedScene = await prisma.scene.update({
       where: { id: sceneId },

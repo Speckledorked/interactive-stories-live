@@ -217,8 +217,8 @@ export async function submitPlayerAction(
     // AI pipeline runs in the internal worker route's own invocation
     // (maxDuration 300) instead of inside this player's request; the
     // UI follows the existing scene:resolving / scene:resolved /
-    // scene:resolution-failed Pusher events exactly as before. Free —
-    // billing only happens once, when the scene actually ends.
+    // scene:resolution-failed Pusher events exactly as before. The turn
+    // is charged by that worker once it has resolved.
     try {
       const { enqueueSceneResolution } = await import('@/lib/game/resolutionQueue')
       await enqueueSceneResolution(campaignId, sceneId)

@@ -43,7 +43,8 @@ export function validateGeneratedStakes(raw: unknown): string | null {
  */
 export async function generateSceneStakes(
   campaignId: string,
-  sceneIntroText: string
+  sceneIntroText: string,
+  sceneId?: string
 ): Promise<string | null> {
   const apiKey = chatApiKey()
   if (!apiKey) return null
@@ -96,6 +97,7 @@ export async function generateSceneStakes(
     await recordAICost({
       campaignId,
       model: AI_MODELS.EFFICIENT,
+      sceneId,
       requestType: 'scene_stakes',
       inputTokens: result.usage.prompt_tokens || estimateTokenCount(system + user),
       outputTokens: result.usage.completion_tokens || estimateTokenCount(stakes),

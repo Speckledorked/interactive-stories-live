@@ -310,6 +310,17 @@ export async function POST(
       )
     }
 
+    // Last guard before anything is written: the final action of a round
+    // starts the AI call on its own, so this is where the spend begins.
+    const { preflightPlayerAction } = await import('@/lib/game/resolutionBilling')
+    const preflight = await preflightPlayerAction(sceneId, user.userId)
+    if (!preflight.ok) {
+      return NextResponse.json<ErrorResponse>(
+        { error: preflight.error || 'Insufficient balance', details: preflight.details },
+        { status: 402 }
+      )
+    }
+
     const action = await submitPlayerAction(campaignId, user.userId, characterId, actionText, scene, sceneParticipants)
 
     return NextResponse.json({ action }, { status: 201 })

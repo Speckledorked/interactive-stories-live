@@ -4,24 +4,31 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-vi.mock('@/lib/prisma', () => ({
-  prisma: {
+vi.mock('@/lib/prisma', () => {
+  const prisma: any = {
+    $transaction: vi.fn((fn: any) => fn(prisma)),
+    $executeRaw: vi.fn(),
+    transaction: { findFirst: vi.fn() },
     scene: { findUnique: vi.fn() },
     playerAction: { findMany: vi.fn() },
     user: { findMany: vi.fn() },
     character: { findMany: vi.fn() },
     aICostEntry: { aggregate: vi.fn() },
-  },
-}))
+  }
+  return { prisma }
+})
+vi.mock('@/lib/monitoring', () => ({ reportError: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('@/lib/payment/service', () => ({
   checkBalance: vi.fn(),
-  deductFunds: vi.fn(),
+  chargeUpTo: vi.fn(),
   formatCurrency: (cents: number) => `$${(cents / 100).toFixed(2)}`,
 }))
 
 import { prisma } from '@/lib/prisma'
-import { checkBalance, deductFunds } from '@/lib/payment/service'
+import { checkBalance, chargeUpTo } from '@/lib/payment/service'
 import {
+  amountDueCents,
+  preflightPlayerAction,
   meteredChargeCents,
   preflightSceneBilling,
   chargeForSceneResolution,
@@ -32,11 +39,13 @@ const db = prisma as any
 
 beforeEach(() => {
   vi.clearAllMocks()
+  db.transaction.findFirst.mockResolvedValue(null)
+  ;(chargeUpTo as any).mockImplementation(async (_tx: unknown, _uid: string, cents: number) => cents)
 })
 
 describe('meteredChargeCents', () => {
   it('applies the margin multiplier', () => {
-    expect(meteredChargeCents(10)).toBe(60) // 10 * 6
+    expect(meteredChargeCents(10)).toBe(30) // 10 * 3
   })
 
   it('floors at the minimum charge for cheap scenes', () => {
@@ -45,7 +54,7 @@ describe('meteredChargeCents', () => {
   })
 
   it('rounds up fractional cents', () => {
-    expect(meteredChargeCents(1.01)).toBe(7) // 1.01 * 6 = 6.06 -> 7
+    expect(meteredChargeCents(2.01)).toBe(7) // 2.01 * 3 = 6.03 -> 7
   })
 })
 
@@ -61,9 +70,9 @@ describe('preflightSceneBilling', () => {
 
     const result = await preflightSceneBilling('scene1')
 
-    // raw 20c -> metered 120c -> +20c buffer = 140c / 2 players = 70c
-    expect(result).toEqual({ ok: true, playerCount: 2, costPerPlayer: 70 })
-    expect(deductFunds).not.toHaveBeenCalled() // preflight never charges
+    // raw 20c -> metered 60c -> +20c buffer = 80c / 2 players = 40c
+    expect(result).toEqual({ ok: true, playerCount: 2, costPerPlayer: 40 })
+    expect(chargeUpTo).not.toHaveBeenCalled() // preflight never charges
   })
 
   it('blocks when a payer cannot cover the estimate', async () => {
@@ -102,11 +111,11 @@ describe('chargeForSceneResolution', () => {
 
     const result = await chargeForSceneResolution('camp1', 'scene1')
 
-    // raw 30c -> metered 180c / 2 players = 90c each
-    expect(result).toEqual({ ok: true, playerCount: 2, costPerPlayer: 90 })
-    expect(deductFunds).toHaveBeenCalledTimes(2)
-    expect(deductFunds).toHaveBeenCalledWith(
-      'u1', 90, expect.stringContaining('metered AI cost'),
+    // raw 30c -> metered 90c / 2 players = 45c each
+    expect(result).toEqual({ ok: true, playerCount: 2, costPerPlayer: 45, shortfallCents: 0 })
+    expect(chargeUpTo).toHaveBeenCalledTimes(2)
+    expect(chargeUpTo).toHaveBeenCalledWith(
+      db, 'u1', 45, expect.stringContaining('AI cost'),
       expect.objectContaining({ sceneId: 'scene1', campaignId: 'camp1' })
     )
   })
@@ -123,8 +132,8 @@ describe('chargeForSceneResolution', () => {
     expect(db.playerAction.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { sceneId: 'scene1', exchangeNumber: 2 } })
     )
-    expect(result).toEqual({ ok: true, playerCount: 1, costPerPlayer: 30 }) // 5c * 6 = 30c
-    expect(deductFunds).toHaveBeenCalledTimes(1)
+    expect(result).toEqual({ ok: true, playerCount: 1, costPerPlayer: 15, shortfallCents: 0 }) // 5c * 3 = 15c
+    expect(chargeUpTo).toHaveBeenCalledTimes(1)
   })
 
   it('charges nobody and succeeds when there is truly no one to bill', async () => {
@@ -134,25 +143,41 @@ describe('chargeForSceneResolution', () => {
     const result = await chargeForSceneResolution('camp1', 'scene1')
 
     expect(result).toEqual({ ok: true, playerCount: 0, costPerPlayer: 0 })
-    expect(deductFunds).not.toHaveBeenCalled()
+    expect(chargeUpTo).not.toHaveBeenCalled()
   })
 
-  it('blocks and charges nobody when any payer is short', async () => {
+  it('takes what a short player has and does not pass the rest on', async () => {
     db.scene.findUnique.mockResolvedValue({
       sceneNumber: 1, currentExchange: 1, participants: { userIds: ['rich', 'poor'] },
     })
-    db.aICostEntry.aggregate.mockResolvedValue({ _sum: { costMicros: 100_000 } })
-    db.user.findMany.mockResolvedValue([{ id: 'rich', name: 'Rich' }, { id: 'poor', name: 'Poor' }])
-    ;(checkBalance as any).mockImplementation(async (uid: string) =>
-      uid === 'poor' ? { sufficient: false, currentBalance: 0 } : { sufficient: true, currentBalance: 1000 }
+    db.aICostEntry.aggregate.mockResolvedValue({ _sum: { costMicros: 100_000 } }) // 10c raw, 15c each
+    ;(chargeUpTo as any).mockImplementation(async (_tx: unknown, uid: string, cents: number) =>
+      uid === 'poor' ? 4 : cents
     )
 
     const result = await chargeForSceneResolution('camp1', 'scene1')
 
-    expect(result.ok).toBe(false)
-    expect(result.error).toBe('Insufficient balance')
-    expect(result.details).toContain('Poor')
-    expect(deductFunds).not.toHaveBeenCalled()
+    expect(result).toEqual({ ok: true, playerCount: 2, costPerPlayer: 15, shortfallCents: 11 })
+  })
+
+  it('charges only what is new since the last settlement', async () => {
+    db.scene.findUnique.mockResolvedValue({
+      sceneNumber: 1, currentExchange: 2, participants: { userIds: ['u1'] },
+    })
+    db.transaction.findFirst.mockResolvedValue({ metadata: { rawCostCents: 5 } })
+    db.aICostEntry.aggregate.mockResolvedValue({ _sum: { costMicros: 90_000 } }) // 9c raw in total
+
+    expect((await chargeForSceneResolution('camp1', 'scene1')).costPerPlayer).toBe(12) // 27 - 15
+
+    db.transaction.findFirst.mockResolvedValue({ metadata: { rawCostCents: 9 } })
+    ;(chargeUpTo as any).mockClear()
+    expect((await chargeForSceneResolution('camp1', 'scene1')).costPerPlayer).toBe(0)
+    expect(chargeUpTo).not.toHaveBeenCalled()
+  })
+
+  it('reports a failure instead of throwing, so the turn is never narrated twice', async () => {
+    db.$transaction.mockRejectedValueOnce(new Error('db down'))
+    expect((await chargeForSceneResolution('camp1', 'scene1')).ok).toBe(false)
   })
 
   it('reports scene not found', async () => {
@@ -207,5 +232,34 @@ describe('preflightSceneStart with no roster (#487 regression)', () => {
     const result = await preflightSceneStart(['c1', 'c2'], 'user-1')
     expect(db.character.findMany).toHaveBeenCalled()
     expect(result.ok && result.playerCount).toBe(2)
+  })
+})
+
+describe('amountDueCents', () => {
+  it('applies the minimum charge once per scene, not once per turn', () => {
+    expect(amountDueCents(0.5, null)).toBe(5)
+    expect(amountDueCents(1, 0.5)).toBe(0)
+    expect(amountDueCents(3, 1)).toBe(4)
+  })
+})
+
+describe('preflightPlayerAction', () => {
+  beforeEach(() => {
+    db.scene.findUnique.mockResolvedValue({ currentExchange: 0, participants: { userIds: ['u1'] } })
+    db.aICostEntry.aggregate.mockResolvedValue({ _sum: { costMicros: 0 } })
+  })
+
+  it('checks only the player acting, for their share', async () => {
+    ;(checkBalance as any).mockResolvedValue({ sufficient: true, currentBalance: 100 })
+    expect(await preflightPlayerAction('scene1', 'u2')).toEqual({ ok: true, playerCount: 2, costPerPlayer: 13 })
+    expect(checkBalance).toHaveBeenCalledTimes(1)
+    expect(checkBalance).toHaveBeenCalledWith('u2', 13)
+  })
+
+  it('refuses a player who cannot cover the turn', async () => {
+    ;(checkBalance as any).mockResolvedValue({ sufficient: false, currentBalance: 3 })
+    const result = await preflightPlayerAction('scene1', 'u1')
+    expect(result.ok).toBe(false)
+    expect(result.details).toContain('$0.03')
   })
 })

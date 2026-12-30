@@ -2,6 +2,7 @@
 // Main scene resolution orchestrator
 // This is the heart of the AI GM system
 
+import { randomUUID } from 'crypto'
 import { prisma } from '@/lib/prisma'
 import { truncateWithEllipsis, pluralize } from '@/lib/format'
 import { callAIGM } from '@/lib/ai/client'
@@ -872,8 +873,11 @@ export async function createNewScene(campaignId: string, characterIds?: string[]
   // split-party or Character-Focused scene), so it doesn't introduce
   // characters who aren't actually part of it.
   const { generateNewSceneIntro } = await import('@/lib/ai/worldState')
+  // Chosen before the row exists so the opening's AI cost is recorded
+  // against this scene and billed with its first turn.
+  const sceneId = randomUUID()
   console.log('🤖 Generating scene intro...')
-  const sceneIntro = await generateNewSceneIntro(campaignId, characterIds)
+  const sceneIntro = await generateNewSceneIntro(campaignId, characterIds, sceneId)
 
   // What's at risk in this scene (#stakes) — a separate, small AI call
   // rather than folded into the intro's free-text output, so a failure or
@@ -881,7 +885,7 @@ export async function createNewScene(campaignId: string, characterIds?: string[]
   // Best-effort: a failed/null stakes generation just leaves the field
   // unset, same as before this feature existed.
   const { generateSceneStakes } = await import('@/lib/ai/sceneStakes')
-  const stakes = await generateSceneStakes(campaignId, sceneIntro).catch((error) => {
+  const stakes = await generateSceneStakes(campaignId, sceneIntro, sceneId).catch((error) => {
     console.error('⚠️  Scene stakes generation failed (non-critical):', error)
     return null
   })
@@ -889,6 +893,7 @@ export async function createNewScene(campaignId: string, characterIds?: string[]
   // Create the scene
   const newScene = await prisma.scene.create({
     data: {
+      id: sceneId,
       campaignId,
       sceneNumber: nextSceneNumber,
       sceneIntroText: sceneIntro,

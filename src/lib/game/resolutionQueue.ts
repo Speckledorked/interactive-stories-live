@@ -43,10 +43,8 @@ export interface EnqueueResult {
  * is a no-op returning it — double-submits and racing players collapse
  * onto the same job.
  *
- * No billing happens here — a scene can go through many free mid-scene
- * resolutions (the GM narrating each action) before it's billed exactly
- * once, when it actually ends. See end-scene/route.ts and
- * resolutionBilling.ts.
+ * Nothing is charged here. Players are charged once the turn has resolved
+ * (processResolutionJob below), and checked before they act.
  */
 export async function enqueueSceneResolution(
   campaignId: string,
@@ -121,6 +119,10 @@ export async function processResolutionJob(jobId: string): Promise<ProcessResult
     const { runWorldTurnIfDue } = await import('./worldTurn')
 
     await resolveScene(job.campaignId, job.sceneId)
+    // Settle this turn now rather than at scene end, so a scene that is
+    // never ended is still paid for. Never throws.
+    const { chargeForSceneResolution } = await import('./resolutionBilling')
+    await chargeForSceneResolution(job.campaignId, job.sceneId)
     // Paced by in-game time: only runs when the fiction has actually
     // advanced far enough since the last world turn (see tick/pacing.ts).
     await runWorldTurnIfDue(job.campaignId)

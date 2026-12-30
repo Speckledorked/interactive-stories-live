@@ -56,7 +56,7 @@ describe('POST', () => {
   })
 
   it('rejects an amount below the minimum', async () => {
-    const response = await POST(req({ amountInCents: 10 }))
+    const response = await POST(req({ amountInCents: 499 }))
     expect(response.status).toBe(400)
     const body = await response.json()
     expect(body.error).toMatch(/minimum amount/i)

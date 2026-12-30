@@ -7,6 +7,9 @@ import { useState, useEffect } from 'react'
 import { authenticatedFetch } from '@/lib/clientAuth'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { MINIMUM_TOP_UP_CENTS, TOP_UP_OPTIONS_CENTS } from '@/lib/payment/limits'
+
+const dollars = (cents: number) => (cents / 100).toFixed(2)
 
 interface BalanceDisplayProps {
   userId: string
@@ -16,7 +19,7 @@ export default function BalanceDisplay({ userId }: BalanceDisplayProps) {
   const [balance, setBalance] = useState<number>(0)
   const [balanceFormatted, setBalanceFormatted] = useState<string>('$0.00')
   const [showAddFunds, setShowAddFunds] = useState(false)
-  const [addAmount, setAddAmount] = useState<string>('0.50')
+  const [addAmount, setAddAmount] = useState<string>(dollars(MINIMUM_TOP_UP_CENTS))
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string>('')
   const [success, setSuccess] = useState<string>('')
@@ -44,8 +47,8 @@ export default function BalanceDisplay({ userId }: BalanceDisplayProps) {
     setIsLoading(true)
 
     const amountFloat = parseFloat(addAmount)
-    if (isNaN(amountFloat) || amountFloat < 0.5) {
-      setError('Minimum amount is $0.50')
+    if (isNaN(amountFloat) || Math.round(amountFloat * 100) < MINIMUM_TOP_UP_CENTS) {
+      setError(`Minimum amount is $${dollars(MINIMUM_TOP_UP_CENTS)}`)
       setIsLoading(false)
       return
     }
@@ -77,9 +80,9 @@ export default function BalanceDisplay({ userId }: BalanceDisplayProps) {
   }
 
   const getBalanceColorClass = () => {
-    if (balance < 25) return 'text-myth-danger' // Less than $0.25 - can't afford even solo play
-    if (balance < 75) return 'text-myth-warn' // Less than $0.75 - can afford solo/small but not large groups
-    return 'text-myth-good' // Can afford any scene type
+    if (balance < 20) return 'text-myth-danger' // Not enough for a solo turn
+    if (balance < 100) return 'text-myth-warn' // A handful of turns left
+    return 'text-myth-good'
   }
 
   return (
@@ -130,16 +133,17 @@ export default function BalanceDisplay({ userId }: BalanceDisplayProps) {
                   </span>
                 </p>
                 <div className="space-y-1 text-xs text-myth-ink-faint">
-                  <p className="mb-1 font-semibold text-myth-ink-muted">Scene Pricing:</p>
-                  <p>• Solo play (1 player): $0.25 per scene</p>
-                  <p>• Small group (2-4 players): $0.50 per scene</p>
-                  <p>• Large group (5-6 players): $0.75 per scene</p>
+                  <p className="mb-1 font-semibold text-myth-ink-muted">Pricing:</p>
+                  <p>
+                    You pay after each turn, based on how much work the turn took. A turn is usually
+                    around 15 to 25 cents, split across everyone in the scene.
+                  </p>
                 </div>
               </div>
 
               <div className="mb-4">
                 <label className="mb-2 block text-sm font-medium text-myth-ink-muted">
-                  Amount to Add (minimum $0.50)
+                  Amount to Add (minimum ${dollars(MINIMUM_TOP_UP_CENTS)})
                 </label>
                 <div className="flex gap-2">
                   <div className="relative flex-1">
@@ -149,8 +153,8 @@ export default function BalanceDisplay({ userId }: BalanceDisplayProps) {
                     <Input
                       wrapperClassName="w-full" className="pl-7 pr-4"
                       type="number"
-                      min="0.50"
-                      step="0.50"
+                      min={dollars(MINIMUM_TOP_UP_CENTS)}
+                      step="1"
                       value={addAmount}
                       onChange={(e) => setAddAmount(e.target.value)}
                       disabled={isLoading}
@@ -158,7 +162,7 @@ export default function BalanceDisplay({ userId }: BalanceDisplayProps) {
                   </div>
                 </div>
                 <div className="mt-2 flex gap-2">
-                  {['0.50', '1.00', '5.00', '10.00'].map((amount) => (
+                  {TOP_UP_OPTIONS_CENTS.map(dollars).map((amount) => (
                     <Button
                       variant="secondary" size="sm"
                       key={amount}

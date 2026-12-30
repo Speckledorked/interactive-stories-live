@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import Link from 'next/link'
+import { MINIMUM_TOP_UP_CENTS } from '@/lib/payment/limits'
 import { authenticatedFetch, isAuthenticated, getUser, setLastCampaignId } from '@/lib/clientAuth'
 import { pusherClient } from '@/lib/pusher'
 import { pluralize, truncateWithEllipsis } from '@/lib/format'
@@ -668,6 +669,11 @@ export default function StoryPage() {
 
       if (!response.ok) {
         const data = await response.json()
+        if (response.status === 402) {
+          setInsufficientFundsDetails(data.details || 'You need to add funds to take this turn.')
+          setShowInsufficientFunds(true)
+          return
+        }
         throw new Error(data.error || 'Failed to submit action')
       }
 
@@ -759,6 +765,11 @@ export default function StoryPage() {
 
       if (!response.ok) {
         const data = await response.json()
+        if (response.status === 402) {
+          setInsufficientFundsDetails(data.details || 'You need to add funds to start a scene.')
+          setShowInsufficientFunds(true)
+          return
+        }
         throw new Error(data.error || 'Failed to start scene')
       }
 
@@ -811,7 +822,7 @@ export default function StoryPage() {
       const response = await authenticatedFetch('/api/user/balance/add', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amountInCents: 100 }), // default $1.00
+        body: JSON.stringify({ amountInCents: MINIMUM_TOP_UP_CENTS }),
       })
       const data = await response.json()
       if (response.ok && data.checkoutUrl) {
@@ -872,8 +883,6 @@ export default function StoryPage() {
       if (!response.ok) {
         const data = await response.json()
         if (response.status === 402) {
-          // Billing happens once, right here, when the scene actually
-          // ends — not on the actions along the way.
           setInsufficientFundsDetails(data.details || 'You need to add funds to end this scene.')
           setShowInsufficientFunds(true)
           return
@@ -2002,7 +2011,7 @@ export default function StoryPage() {
               <div className="bg-myth-surface-sunken border border-myth-border rounded-lg p-4 mb-6">
                 <p className="text-xs font-semibold text-myth-ink-muted mb-2">Pricing:</p>
                 <div className="text-xs text-myth-ink-muted space-y-1">
-                  <p>Each scene is billed once, when it ends, for the actual cost of everything that happened in it — split evenly across whoever took part. Typically a few cents per player; larger or longer scenes cost more, quiet ones cost less.</p>
+                  <p>You pay after each turn, based on how much work the turn took, split evenly across everyone in the scene. A turn is usually around 15 to 25 cents in total.</p>
                 </div>
               </div>
 
@@ -2018,7 +2027,7 @@ export default function StoryPage() {
                   onClick={handleAddFundsFromModal}
                   disabled={addFundsLoading}
                 >
-                  {addFundsLoading ? 'Redirecting...' : 'Add Funds ($1.00)'}
+                  {addFundsLoading ? 'Redirecting...' : `Add Funds ($${(MINIMUM_TOP_UP_CENTS / 100).toFixed(2)})`}
                 </Button>
                 <Button
                   variant="secondary"

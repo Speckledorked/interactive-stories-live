@@ -42,9 +42,7 @@ export async function POST(
     // 1. Verify user is a member of this campaign. Any member: there is
     // no human GM — every human is a player, and closing out a scene is
     // story pacing that belongs to the whole table, same as start-scene.
-    // Note the billing consequence, deliberately accepted: the member who
-    // ends the scene pays its metered AI bill (see the preflight/charge
-    // below), so any player can be the payer, not only the admin.
+    // Everyone who took part shares the bill, whoever ends the scene.
     const membership = await getCampaignMembership(user.userId, campaignId)
 
     if (!membership) {
@@ -122,12 +120,10 @@ export async function POST(
       }
     }
 
-    // 3.5. The real, metered charge: sums every AICostEntry this scene
-    // recorded across all its exchanges plus the final call above. Runs
+    // 3.5. Settle whatever has not been charged yet: earlier turns were
+    // charged as they resolved, so this is usually the final call above. Runs
     // regardless of whether resolution just succeeded or failed — the AI
-    // spend already happened either way. Best-effort: a failure here
-    // (e.g. a balance that ran out between the preflight estimate and now)
-    // is logged, not blocking — the scene has already been resolved and
+    // spend already happened either way. Best-effort: a failure here is logged, not blocking — the scene has already been resolved and
     // there's no undoing the AI spend by refusing to mark it RESOLVED.
     const charge = await chargeForSceneResolution(campaignId, sceneId)
     if (!charge.ok) {

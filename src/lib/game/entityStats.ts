@@ -115,6 +115,13 @@ export function threatTone(level: number): 'good' | 'warn' | 'danger' {
   return 'good'
 }
 
+/** Who is winning a war, in words. Positive momentum favours the attacker. */
+export function describeWar(attacker: string, defender: string, momentum: number): string {
+  if (momentum >= 20) return `${attacker} is gaining ground against ${defender}`
+  if (momentum <= -20) return `${defender} is driving back ${attacker}`
+  return `${attacker} and ${defender} are locked in a stalemate`
+}
+
 /**
  * `STORM` -> `Storm`. The enum is the source of truth, so this formats
  * whatever it's given rather than mapping a fixed list that would silently

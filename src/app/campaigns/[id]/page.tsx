@@ -27,6 +27,7 @@ import { WorldChronicle } from '@/components/campaigns/lobby/WorldChronicle'
 import { CurrentObjective } from '@/components/campaigns/lobby/CurrentObjective'
 import { WorldGlance } from '@/components/campaigns/lobby/WorldGlance'
 import { WorldToday } from '@/components/campaigns/lobby/WorldToday'
+import { deriveSeason, formatInGameDate, timeOfDayFromHours } from '@/lib/game/calendar'
 import type { ChronicleGlance } from '@/lib/game/chronicleTypes'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
@@ -369,6 +370,8 @@ export default function CampaignLobbyPage() {
   const activeThreads = campaign.clocks.filter(
     (c: any) => !c.isHidden && !c.resolvedAt && c.maxTicks > 0 && c.currentTicks < c.maxTicks
   )
+  const elapsedGameHours = campaign.worldMeta?.totalElapsedGameHours ?? 0
+  const season = deriveSeason(elapsedGameHours, campaign.calendarConfig ?? null)
   const hero = (
     <CampaignHero
       campaignId={campaignId}
@@ -376,7 +379,8 @@ export default function CampaignLobbyPage() {
       description={campaign.description}
       universe={campaign.universe}
       turnNumber={campaign.worldMeta?.currentTurnNumber || 0}
-      inGameDate={campaign.worldMeta?.currentInGameDate || 'Day 1'}
+      // Whole days only: the hour has its own World clock tile.
+      inGameDate={formatInGameDate(Math.floor(elapsedGameHours / 24) * 24, campaign.calendarConfig ?? null).display}
       heroImageUrl={campaign.heroImageStatus === 'READY' ? campaign.heroImageUrl : null}
       heroImageStatus={campaign.heroImageStatus}
       isAdmin={userRole === 'ADMIN'}
@@ -453,6 +457,7 @@ export default function CampaignLobbyPage() {
           events={campaign.timeline}
           glance={(campaign.worldMeta?.chronicleGlance as ChronicleGlance | null) ?? null}
           threads={activeThreads}
+          moment={`${season.charAt(0).toUpperCase()}${season.slice(1)} ${timeOfDayFromHours(elapsedGameHours)}`}
         />
 
         <div className="min-w-0 space-y-8">
@@ -465,7 +470,7 @@ export default function CampaignLobbyPage() {
             threads: activeThreads.length,
           }}
           turnNumber={campaign.worldMeta?.currentTurnNumber || 0}
-          elapsedGameHours={campaign.worldMeta?.totalElapsedGameHours ?? 0}
+          elapsedGameHours={elapsedGameHours}
         />
 
         <WorldChronicle narration={campaign.worldMeta?.chronicleNarration ?? null} />
@@ -558,6 +563,7 @@ export default function CampaignLobbyPage() {
               currentUserId={currentUser?.id}
               campaignId={campaignId}
               activePlayerCount={campaign.memberships.length}
+              harmTheme={campaign.harmTheme}
               onCreateCharacter={() => setShowCreateCharacter(true)}
               onDeleteCharacter={(characterId) => setDeletingCharacterId(characterId)}
             />

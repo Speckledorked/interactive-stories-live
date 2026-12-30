@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Tabs } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
+import { clampHarm, getHarmStatus, harmStatusLabel, harmThemeFor } from '@/lib/game/harm'
 
 interface RosterCharacter {
   id: string
@@ -12,10 +13,20 @@ interface RosterCharacter {
   concept?: string
   currentLocation?: string
   isAlive: boolean
-  conditions?: string[]
+  harm?: number
+  conditions?: unknown
   userId: string
   user: { name?: string | null; email: string }
 }
+
+// Conditions are stored as { conditions: [{ name, ... }] }.
+function conditionNames(raw: unknown): string[] {
+  const list = (raw as { conditions?: unknown } | null | undefined)?.conditions
+  if (!Array.isArray(list)) return []
+  return list.map((c) => c?.name).filter((name): name is string => typeof name === 'string' && !!name)
+}
+
+const HEALTH_TONE = { Fine: 'text-myth-good', Impaired: 'text-myth-warn', 'Taken Out': 'text-myth-danger' }
 
 // Merges the old "Your Characters" + "All Characters" sections. Ownership
 // shows as a small "Played by you" tag on the owner's own card(s) rather
@@ -26,6 +37,7 @@ export function CharacterRoster({
   currentUserId,
   campaignId,
   activePlayerCount,
+  harmTheme,
   onCreateCharacter,
   onDeleteCharacter,
 }: {
@@ -33,6 +45,7 @@ export function CharacterRoster({
   currentUserId: string | undefined
   campaignId: string
   activePlayerCount: number
+  harmTheme?: unknown
   onCreateCharacter: () => void
   onDeleteCharacter: (characterId: string) => void
 }) {
@@ -76,6 +89,7 @@ export function CharacterRoster({
         <div className="space-y-2">
           {visibleCharacters.map((character) => {
             const isMine = character.userId === currentUserId
+            const { status } = getHarmStatus(clampHarm(character.harm ?? 0))
             return (
               <Link
                 key={character.id}
@@ -99,8 +113,7 @@ export function CharacterRoster({
                     {character.currentLocation && (
                       <span className="text-xs text-myth-ink-faint">{character.currentLocation}</span>
                     )}
-                    {Array.isArray(character.conditions) &&
-                      character.conditions.map((condition, i) => (
+                    {conditionNames(character.conditions).map((condition, i) => (
                         <span
                           key={i}
                           className="rounded bg-myth-danger/10 px-1.5 py-0.5 text-xs text-myth-danger"
@@ -111,8 +124,8 @@ export function CharacterRoster({
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  <span className={`text-xs ${character.isAlive ? 'text-myth-good' : 'text-myth-ink-faint'}`}>
-                    {character.isAlive ? 'Alive' : 'Dead'}
+                  <span className={`text-xs ${character.isAlive ? HEALTH_TONE[status] : 'text-myth-ink-faint'}`}>
+                    {character.isAlive ? harmStatusLabel(status, harmThemeFor(harmTheme)) : 'Dead'}
                   </span>
                   {isMine && (
                     <Button

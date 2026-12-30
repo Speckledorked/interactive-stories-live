@@ -34,7 +34,7 @@ export interface ChronicleGlance {
   // predates this field and won't have it until their next world turn —
   // callers must treat it as possibly absent, not just possibly null.
   weatherLocationName?: string | null
-  topFaction: { name: string; threatLevel: number } | null
+  topFaction: { name: string; threatLevel: number; plan?: string | null } | null
   activeConflictCount: number
   recentEventCount: number
   // Rumors vs World Events: the same TimelineEvent feed split on
@@ -44,4 +44,7 @@ export interface ChronicleGlance {
   // its next world turn.
   rumorCount?: number
   worldEventCount?: number
+  // The words behind the counts above. Optional for the same reason.
+  latestRumor?: string | null
+  conflicts?: string[]
 }

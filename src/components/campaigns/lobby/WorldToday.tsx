@@ -30,12 +30,15 @@ export function WorldToday({
   events,
   glance,
   threads,
+  moment,
   className = '',
 }: {
   campaignId: string
   events: WorldTodayEvent[]
   glance: ChronicleGlance | null
   threads: WorldTodayThread[]
+  /** Season and time of day, e.g. "Spring morning". */
+  moment?: string
   className?: string
 }) {
   const worldHref = (type: string, entry?: string | null) =>
@@ -50,7 +53,8 @@ export function WorldToday({
   // Optional on the saved JSON: older campaigns lack it until their next
   // world turn.
   const rumors = glance?.rumorCount ?? 0
-  const conflicts = glance?.activeConflictCount ?? 0
+  const conflictCount = glance?.activeConflictCount ?? 0
+  const conflicts = glance?.conflicts ?? []
   const state = [
     glance?.weatherLabel && {
       icon: CloudSun,
@@ -59,17 +63,20 @@ export function WorldToday({
     },
     glance?.topFaction && {
       icon: Shield,
-      text: `${glance.topFaction.name}: ${describeThreat(glance.topFaction.threatLevel)}`,
+      text: `${glance.topFaction.name}: ${glance.topFaction.plan || describeThreat(glance.topFaction.threatLevel)}`,
       href: worldHref('FACTION', glance.topFaction.name),
     },
-    conflicts > 0 && {
+    ...conflicts.map((text) => ({ icon: Swords, text, href: worldHref('FACTION') })),
+    conflicts.length === 0 && conflictCount > 0 && {
       icon: Swords,
-      text: conflicts === 1 ? '1 active conflict' : `${conflicts} active conflicts`,
+      text: conflictCount === 1 ? '1 active conflict' : `${conflictCount} active conflicts`,
       href: worldHref('FACTION'),
     },
     rumors > 0 && {
       icon: MessageCircle,
-      text: rumors === 1 ? '1 rumor circulating' : `${rumors} rumors circulating`,
+      text: glance?.latestRumor
+        ? `Rumor: ${glance.latestRumor}`
+        : rumors === 1 ? '1 rumor circulating' : `${rumors} rumors circulating`,
       href: logHref,
     },
   ].filter((item) => !!item)
@@ -80,6 +87,7 @@ export function WorldToday({
         <Sun className="h-5 w-5 text-myth-gold" />
         The World Today
       </h2>
+      {moment && <p className="mt-1 text-sm text-myth-ink-muted">{moment}</p>}
 
       {latest.length > 0 ? (
         <ul className="mt-4 space-y-3">
@@ -100,10 +108,10 @@ export function WorldToday({
             <li key={text}>
               <Link
                 href={href}
-                className="flex min-h-[44px] items-center gap-3 text-sm text-myth-ink-muted transition-colors hover:text-myth-ink xl:min-h-[36px]"
+                className="flex min-h-[44px] items-center gap-3 py-1.5 text-sm leading-snug text-myth-ink-muted transition-colors hover:text-myth-ink xl:min-h-[36px]"
               >
                 <Icon className="h-4 w-4 flex-shrink-0 text-myth-accent" />
-                <span className="min-w-0 break-words">{text}</span>
+                <span className="line-clamp-3 min-w-0 break-words">{text}</span>
               </Link>
             </li>
           ))}

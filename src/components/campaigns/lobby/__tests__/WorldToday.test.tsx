@@ -40,4 +40,38 @@ describe('WorldToday', () => {
     render(<WorldToday campaignId="c1" glance={null} events={[]} threads={[]} />)
     expect(screen.getByText(/All quiet/)).toBeTruthy()
   })
+
+  const glance = {
+    weatherLabel: null,
+    topFaction: { name: 'The Church', threatLevel: 5 },
+    activeConflictCount: 1,
+    recentEventCount: 2,
+    rumorCount: 2,
+  }
+
+  it('names the plan, the war and the rumor instead of counting them', () => {
+    render(
+      <WorldToday
+        campaignId="c1"
+        events={[]}
+        threads={[]}
+        glance={{
+          ...glance,
+          topFaction: { ...glance.topFaction, plan: 'Naming heretics' },
+          conflicts: ['A is gaining ground against B'],
+          latestRumor: 'A light in the archive',
+        }}
+      />
+    )
+    expect(screen.getByText('The Church: Naming heretics')).toBeTruthy()
+    expect(screen.getByText('A is gaining ground against B')).toBeTruthy()
+    expect(screen.getByText('Rumor: A light in the archive')).toBeTruthy()
+    expect(screen.queryByText('1 active conflict')).toBeNull()
+  })
+
+  it('falls back to counts for a snapshot saved before those existed', () => {
+    render(<WorldToday campaignId="c1" events={[]} threads={[]} glance={glance} />)
+    expect(screen.getByText('1 active conflict')).toBeTruthy()
+    expect(screen.getByText('2 rumors circulating')).toBeTruthy()
+  })
 })

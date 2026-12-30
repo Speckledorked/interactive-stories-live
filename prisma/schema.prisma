@@ -3088,15 +3088,18 @@ enum TransactionType {
 }
 
 model Transaction {
-  id            String          @id @default(cuid())
-  userId        String
-  type          TransactionType
-  amount        Int // In cents (positive for credit, negative for debit)
-  balanceBefore Int // Balance before transaction
-  balanceAfter  Int // Balance after transaction
-  description   String
-  metadata      Json? // Additional info (e.g., sceneId, tokens used, etc.)
-  createdAt     DateTime        @default(now())
+  id              String          @id @default(cuid())
+  userId          String
+  type            TransactionType
+  amount          Int // In cents (positive for credit, negative for debit)
+  balanceBefore   Int // Balance before transaction
+  balanceAfter    Int // Balance after transaction
+  description     String
+  metadata        Json? // Additional info (e.g., sceneId, tokens used, etc.)
+  // The checkout this credit paid for. Unique so a repeated Stripe event
+  // cannot credit it twice. Null for anything that is not a purchase.
+  stripeSessionId String?         @unique
+  createdAt       DateTime        @default(now())
 
   @@index([userId, createdAt])
   @@index([type, createdAt])

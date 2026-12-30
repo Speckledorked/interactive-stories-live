@@ -76,7 +76,8 @@ export async function POST(request: NextRequest) {
         const result = await addFunds(
           userId,
           amount,
-          `Stripe payment: ${formatCurrency(amount)} (Session: ${session.id})`
+          `Stripe payment: ${formatCurrency(amount)} (Session: ${session.id})`,
+          session.id
         )
 
         if (!result.success) {
@@ -85,6 +86,11 @@ export async function POST(request: NextRequest) {
             { error: `Failed to add funds: ${result.error}` },
             { status: 500 }
           )
+        }
+
+        if (result.duplicate) {
+          console.log(`Session ${session.id} was already credited; ignoring the repeat`)
+          break
         }
 
         console.log(`Successfully added ${formatCurrency(amount)} to user ${userId}`)

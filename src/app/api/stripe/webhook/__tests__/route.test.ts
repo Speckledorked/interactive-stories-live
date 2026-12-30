@@ -68,7 +68,16 @@ describe('POST /api/stripe/webhook', () => {
     const response = await POST(makeRequest('{}', 'good-sig'))
 
     expect(response.status).toBe(200)
-    expect(addFunds).toHaveBeenCalledWith('user1', 500, expect.stringContaining('cs_test_123'))
+    expect(addFunds).toHaveBeenCalledWith('user1', 500, expect.stringContaining('cs_test_123'), 'cs_test_123')
+  })
+
+  it('acknowledges a repeated event so Stripe stops resending it', async () => {
+    ;(stripe.webhooks.constructEvent as any).mockReturnValue({
+      type: 'checkout.session.completed',
+      data: { object: { id: 'cs_test_123', metadata: { userId: 'user1', amountInCents: '500', type: 'add_funds' } } },
+    })
+    ;(addFunds as any).mockResolvedValue({ success: true, duplicate: true, newBalance: 500 })
+    expect((await POST(makeRequest('{}', 'good-sig'))).status).toBe(200)
   })
 
   it('rejects a checkout session missing userId in metadata', async () => {

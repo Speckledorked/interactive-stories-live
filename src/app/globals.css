@@ -7,7 +7,7 @@
  * MythOS redesign tokens — neutral surfaces + one accent + a semantic
  * palette, expressed as "R G B" triples so Tailwind's
  * rgb(var(...) / <alpha-value>) pattern can apply opacity on top.
- * Defaults to light (warm parchment); flips to dark (warm near-black)
+ * Defaults to light (warm parchment); flips to dark (violet near-black)
  * on system preference, or via an explicit [data-theme] for a future
  * manual toggle.
  *
@@ -67,27 +67,27 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --myth-canvas: 20 17 13;
-    --myth-surface: 28 24 17;
-    --myth-surface-raised: 36 31 23;
-    --myth-surface-sunken: 14 12 9;
-    --myth-border: 52 45 33;
-    --myth-border-strong: 74 64 48;
-    --myth-ink: 242 236 224;
-    --myth-ink-muted: 184 173 152;
-    --myth-ink-faint: 146 136 114;
+    --myth-canvas: 11 9 16;
+    --myth-surface: 18 15 25;
+    --myth-surface-raised: 25 21 34;
+    --myth-surface-sunken: 7 5 11;
+    --myth-border: 48 40 64;
+    --myth-border-strong: 76 64 100;
+    --myth-ink: 243 239 248;
+    --myth-ink-muted: 186 178 202;
+    --myth-ink-faint: 148 139 167;
 
-    --myth-accent: 176 132 214;
-    --myth-accent-hover: 193 153 224;
-    --myth-accent-ink: 26 16 36;
+    --myth-accent: 184 134 247;
+    --myth-accent-hover: 204 164 252;
+    --myth-accent-ink: 24 10 40;
 
     --myth-good: 106 168 108;
     --myth-warn: 214 158 74;
     --myth-danger: 214 100 90;
-    --myth-danger-ink: 20 17 13;
+    --myth-danger-ink: 18 12 20;
     --myth-info: 122 165 199;
 
-    --myth-gold: 214 178 92;
+    --myth-gold: 230 186 104;
   }
 }
 
@@ -113,24 +113,24 @@
 }
 
 [data-theme='dark'] {
-  --myth-canvas: 20 17 13;
-  --myth-surface: 28 24 17;
-  --myth-surface-raised: 36 31 23;
-  --myth-surface-sunken: 14 12 9;
-  --myth-border: 52 45 33;
-  --myth-border-strong: 74 64 48;
-  --myth-ink: 242 236 224;
-  --myth-ink-muted: 184 173 152;
-  --myth-ink-faint: 146 136 114;
-  --myth-accent: 176 132 214;
-  --myth-accent-hover: 193 153 224;
-  --myth-accent-ink: 26 16 36;
+  --myth-canvas: 11 9 16;
+  --myth-surface: 18 15 25;
+  --myth-surface-raised: 25 21 34;
+  --myth-surface-sunken: 7 5 11;
+  --myth-border: 48 40 64;
+  --myth-border-strong: 76 64 100;
+  --myth-ink: 243 239 248;
+  --myth-ink-muted: 186 178 202;
+  --myth-ink-faint: 148 139 167;
+  --myth-accent: 184 134 247;
+  --myth-accent-hover: 204 164 252;
+  --myth-accent-ink: 24 10 40;
   --myth-good: 106 168 108;
   --myth-warn: 214 158 74;
   --myth-danger: 214 100 90;
-  --myth-danger-ink: 20 17 13;
+  --myth-danger-ink: 18 12 20;
   --myth-info: 122 165 199;
-  --myth-gold: 214 178 92;
+  --myth-gold: 230 186 104;
 }
 
 /* ---------------------------------------------------------------------- *
@@ -170,13 +170,13 @@
 @media (prefers-color-scheme: dark) {
   .myth-canvas-vignette {
     background:
-      radial-gradient(ellipse 80% 50% at 50% 0%, rgba(176, 132, 214, 0.06), transparent 60%),
+      radial-gradient(ellipse 80% 50% at 50% 0%, rgba(140, 80, 230, 0.10), transparent 60%),
       radial-gradient(ellipse 60% 40% at 50% 100%, rgba(0, 0, 0, 0.35), transparent 70%);
   }
 }
 [data-theme='dark'] .myth-canvas-vignette {
   background:
-    radial-gradient(ellipse 80% 50% at 50% 0%, rgba(176, 132, 214, 0.06), transparent 60%),
+    radial-gradient(ellipse 80% 50% at 50% 0%, rgba(140, 80, 230, 0.10), transparent 60%),
     radial-gradient(ellipse 60% 40% at 50% 100%, rgba(0, 0, 0, 0.35), transparent 70%);
 }
 [data-theme='light'] .myth-canvas-vignette {

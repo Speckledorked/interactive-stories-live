@@ -169,7 +169,7 @@ describe('deriveChronicleGlance', () => {
       ...baseInput,
       weather: { locationName: 'Greenstone', condition: 'RAIN', severity: 3 },
     })
-    expect(result.weatherLabel).toBe('RAIN in Greenstone')
+    expect(result.weatherLabel).toBe('Rain in Greenstone')
     expect(result.weatherLocationName).toBe('Greenstone')
   })
 

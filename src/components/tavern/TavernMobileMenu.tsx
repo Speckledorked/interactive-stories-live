@@ -163,7 +163,7 @@ function TavernMobileMenuInner({
           }`}
         >
           <link.icon className="w-5 h-5 flex-shrink-0" />
-          <span className="uppercase tracking-wide">{link.label}</span>
+          <span>{link.label}</span>
         </Link>
       ))}
     </div>
@@ -172,7 +172,7 @@ function TavernMobileMenuInner({
   const renderSection = (label: string, group: MenuLink[]) =>
     group.length === 0 ? null : (
       <div>
-        <p className="mb-1 px-3 font-mono text-xs uppercase tracking-wider text-myth-ink-faint">{label}</p>
+        <p className="mb-1 px-3 text-sm text-myth-ink-faint">{label}</p>
         {renderLinkGroup(group)}
       </div>
     )

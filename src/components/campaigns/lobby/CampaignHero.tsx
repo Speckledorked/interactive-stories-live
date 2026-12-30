@@ -1,9 +1,8 @@
-// Left-aligned page hero for the campaign lobby: big display-serif title,
-// a single italic log-line instead of a paragraph, the primary entry CTA,
-// and Universe/Turn/Date collapsed into one row of tabular-mono chips.
-// Absorbs what used to be a separate CampaignEntryCTA card below the hero
-// — title, subtitle, and the primary action now read as one cohesive
-// block instead of two visually separate pieces.
+// The campaign's banner: wide art with the title, premise, way into the
+// story, and universe/turn/date over it.
+//
+// Always dark, in both themes (data-theme below): the text sits on artwork,
+// so parchment colours would leave it unreadable.
 //
 // heroImageUrl is generated exactly once, at campaign creation
 // (campaignCreation.ts) — a campaign created before that feature shipped,
@@ -11,11 +10,13 @@
 // isAdmin and there's no image yet, this renders a manual "Generate hero
 // art" trigger (POST /api/campaigns/[id]/hero-image) instead, polling the
 // campaign for a bounded window until the image is ready or generation
-// fails.
+// fails. Until then a bundled landscape stands in.
 
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
+import { CalendarDays, Globe, Hourglass, Map as MapIcon } from 'lucide-react'
 import { authenticatedFetch } from '@/lib/clientAuth'
 import { CampaignEntryCTA } from './CampaignEntryCTA'
 import { Button } from '@/components/ui/button'
@@ -23,11 +24,22 @@ import { Button } from '@/components/ui/button'
 const POLL_INTERVAL_MS = 4000
 const MAX_POLLS = 15 // ~60s
 
-function MetaChip({ label, value }: { label: string; value: string }) {
+const DEFAULT_BANNER = '/images/lobby/default-banner.webp'
+
+function MetaChip({
+  icon: Icon,
+  label,
+  value,
+}: {
+  icon: React.ComponentType<{ className?: string }>
+  label: string
+  value: string
+}) {
   return (
-    <div className="inline-flex items-center gap-1.5 rounded border border-myth-border bg-myth-surface-sunken px-2 py-1 font-mono text-xs">
-      <span className="text-myth-ink-faint">{label}</span>
-      <span className="text-myth-ink">{value}</span>
+    <div className="inline-flex items-center gap-2 rounded-lg border border-myth-border-strong bg-myth-canvas/75 px-3 py-1.5 text-sm">
+      <Icon className="h-4 w-4 flex-shrink-0 text-myth-ink-muted" />
+      <span className="text-myth-ink-muted">{label}</span>
+      <span className="font-medium text-myth-ink">{value}</span>
     </div>
   )
 }
@@ -116,47 +128,45 @@ export function CampaignHero({
   }
 
   return (
-    <div className="relative mb-8 overflow-hidden rounded-lg">
-      {imageUrl && (
-        <>
-          {/* Below sm: the art is its own 16:9 band with the text stacked
-              underneath. Overlaying a title on a photograph needs enough
-              measure for the gradient to establish contrast, and 390px
-              doesn't have it — the mockup's overlay is a desktop
-              composition. From sm: up it becomes the overlay again. */}
-          {/* eslint-disable-next-line @next/next/no-img-element -- no next/image remote-host config exists yet; plain <img> matches the only existing convention in the app (wiki/page.tsx). */}
-          <img
-            src={imageUrl}
-            alt=""
-            className="aspect-video w-full object-cover sm:absolute sm:inset-0 sm:aspect-auto sm:h-full"
-          />
-          <div className="hidden bg-gradient-to-t from-myth-canvas via-myth-canvas/70 to-transparent sm:absolute sm:inset-0 sm:block" />
-        </>
-      )}
-      <div className={imageUrl ? 'relative px-0 pt-5 sm:px-5 sm:py-14' : ''}>
-        <h1 className="font-display text-4xl font-semibold leading-tight text-myth-ink sm:text-6xl">{title}</h1>
-        {description && <p className="mt-3 italic text-myth-ink-muted">{description}</p>}
+    <div data-theme="dark" className="relative overflow-hidden rounded-xl border border-myth-border-strong bg-myth-canvas">
+      {/* On a phone the art is a band with the text stacked beneath it:
+          390px is too narrow to overlay a title legibly. From sm: up it
+          fills the card. */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- no next/image remote-host config exists; plain <img> matches the app's convention. */}
+      <img
+        src={imageUrl ?? DEFAULT_BANNER}
+        alt=""
+        className="aspect-video w-full object-cover sm:absolute sm:inset-0 sm:aspect-auto sm:h-full"
+      />
+      <div className="hidden bg-gradient-to-r from-myth-canvas/95 via-myth-canvas/60 to-transparent sm:absolute sm:inset-0 sm:block" />
+      <div className="hidden bg-gradient-to-t from-myth-canvas/70 to-transparent sm:absolute sm:inset-x-0 sm:bottom-0 sm:block sm:h-1/2" />
+
+      <Link
+        href={`/campaigns/${campaignId}?tab=maps`}
+        className="absolute right-4 top-4 z-10 hidden min-h-[44px] items-center gap-2 rounded-lg border border-myth-border-strong bg-myth-canvas/80 px-4 text-sm font-medium text-myth-ink transition-colors hover:border-myth-gold sm:inline-flex"
+      >
+        <MapIcon className="h-4 w-4" />
+        World Map
+      </Link>
+
+      <div className="relative p-5 sm:max-w-[42rem] sm:px-8 sm:pb-6 sm:pt-16">
+        <h1 className="break-words font-display text-4xl font-semibold leading-tight text-myth-ink sm:text-5xl xl:text-6xl">{title}</h1>
+        {description && <p className="mt-3 line-clamp-3 font-display text-lg text-myth-ink">{description}</p>}
         <CampaignEntryCTA campaignId={campaignId} hasCharacter={hasCharacter} onCreateCharacter={onCreateCharacter} />
-        <div className="mt-5 flex flex-wrap items-center gap-2">
-          {universe && <MetaChip label="Universe" value={universe} />}
-          <MetaChip label="Turn" value={String(turnNumber)} />
-          <MetaChip label="Date" value={inGameDate} />
-        </div>
-        {!imageUrl && isAdmin && (
-          <div className="mt-4">
-            {status === 'PENDING' ? (
-              <p className="text-sm text-myth-ink-faint">Generating hero art…</p>
+        <div className="mt-6 flex flex-wrap items-center gap-2">
+          {universe && <MetaChip icon={Globe} label="Universe" value={universe} />}
+          <MetaChip icon={Hourglass} label="Turn" value={String(turnNumber)} />
+          <MetaChip icon={CalendarDays} label="Date" value={inGameDate} />
+          {!imageUrl && isAdmin && (
+            status === 'PENDING' ? (
+              <p className="text-sm text-myth-ink-muted">Painting your banner…</p>
             ) : (
-              <Button
-                variant="secondary" size="sm"
-                type="button"
-                onClick={handleGenerate}
-              >
-                {status === 'FAILED' ? 'Couldn’t generate hero art — try again' : 'Generate hero art'}
+              <Button variant="secondary" size="sm" type="button" onClick={handleGenerate}>
+                {status === 'FAILED' ? 'Couldn’t paint a banner. Try again' : 'Paint a banner for this world'}
               </Button>
-            )}
-          </div>
-        )}
+            )
+          )}
+        </div>
       </div>
     </div>
   )

@@ -8,6 +8,7 @@
 
 import { prisma } from '@/lib/prisma'
 import type { ChronicleNarrationInput, ChronicleGlance } from './chronicleTypes'
+import { describeWeather } from './entityStats'
 
 /**
  * Gathers the signals generateChronicleNarration needs, or null if the
@@ -136,7 +137,7 @@ export function deriveChronicleGlance(input: ChronicleNarrationInput): Chronicle
   const rumorCount = input.recentEvents.filter(e => e.visibility === 'MIXED').length
   const worldEventCount = input.recentEvents.filter(e => e.visibility === 'PUBLIC').length
   return {
-    weatherLabel: input.weather ? `${input.weather.condition} in ${input.weather.locationName}` : null,
+    weatherLabel: input.weather ? `${describeWeather(input.weather.condition, input.weather.severity)} in ${input.weather.locationName}` : null,
     weatherLocationName: input.weather?.locationName ?? null,
     topFaction: topFaction ? { name: topFaction.name, threatLevel: topFaction.threatLevel } : null,
     activeConflictCount: input.activeWars.length,

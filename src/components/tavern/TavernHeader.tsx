@@ -39,8 +39,9 @@ export function TavernHeader({
   subrow?: React.ReactNode
   campaignId?: string
   isAdmin?: boolean
-  /** Opt-in: drop this header's background/border/blur at lg:, leaving
-   * only a floating icon cluster — for pages whose sidebar (and, for the
+  /** Opt-in: at lg:, blend this header into the page canvas and widen it to
+   * the lobby's own width. Content still scrolls under it, so it keeps a
+   * canvas-coloured ground — for pages whose sidebar (and, for the
    * lobby specifically, its own hero) already make the bar's title/subrow
    * redundant at desktop width. Do NOT set this on a page whose `subrow`
    * has no sidebar equivalent (e.g. wiki's category tabs, story's scene
@@ -90,9 +91,9 @@ export function TavernHeader({
     <>
     <header
       ref={headerRef}
-      className={`fixed top-0 inset-x-0 lg:left-64 z-30 bg-myth-surface/90 backdrop-blur-md border-b border-myth-border ${minimalHeaderAtDesktop ? 'lg:border-none lg:bg-transparent lg:backdrop-blur-none' : ''}`}
+      className={`fixed top-0 inset-x-0 lg:left-64 z-30 bg-myth-surface/90 backdrop-blur-md border-b border-myth-border ${minimalHeaderAtDesktop ? 'lg:border-none lg:bg-myth-canvas/85' : ''}`}
     >
-      <div className="max-w-2xl lg:max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div className={`max-w-2xl lg:max-w-6xl ${minimalHeaderAtDesktop ? '2xl:max-w-[96rem]' : ''} mx-auto px-4 py-3 flex items-center justify-between gap-3`}>
         {backHref ? (
           <Link
             href={backHref}

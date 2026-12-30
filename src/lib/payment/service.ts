@@ -4,19 +4,21 @@
 import { prisma } from '@/lib/prisma'
 import type { Prisma } from '@prisma/client'
 
-
 /**
  * Add funds to a user's account
  * @param userId - The user's ID
  * @param amountInCents - Amount to add in cents (must be positive)
  * @param description - Description of the transaction
+ * @param stripeSessionId - The checkout being credited. A session already
+ *   credited is left alone and reported as a success with `duplicate: true`.
  * @returns Updated balance
  */
 export async function addFunds(
   userId: string,
   amountInCents: number,
-  description: string = 'Funds added'
-): Promise<{ success: boolean; newBalance: number; error?: string }> {
+  description: string = 'Funds added',
+  stripeSessionId?: string
+): Promise<{ success: boolean; newBalance: number; duplicate?: boolean; error?: string }> {
   // The minimum purchase is checkout's rule, not the ledger's (see limits.ts).
   if (!(amountInCents > 0)) {
     return {
@@ -46,7 +48,8 @@ export async function addFunds(
           amount: amountInCents,
           balanceBefore,
           balanceAfter,
-          description
+          description,
+          stripeSessionId
         }
       })
 
@@ -58,6 +61,14 @@ export async function addFunds(
       newBalance: result.newBalance
     }
   } catch (error) {
+    // The unique index rejected a second row for this session, which also
+    // rolled back its increment. Read it back rather than trusting the code.
+    if (stripeSessionId && (error as { code?: string })?.code === 'P2002') {
+      const existing = await prisma.transaction.findUnique({ where: { stripeSessionId } })
+      if (existing) {
+        return { success: true, duplicate: true, newBalance: await getUserBalance(userId) }
+      }
+    }
     console.error('Error adding funds:', error)
     return {
       success: false,

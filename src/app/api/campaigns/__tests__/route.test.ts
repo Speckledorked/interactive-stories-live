@@ -68,6 +68,13 @@ describe('POST', () => {
     expect(enqueueCampaignCreation).not.toHaveBeenCalled()
   })
 
+  it('passes a chosen play style on, and refuses one that does not exist', async () => {
+    expect((await POST(postRequest({ title: 'T', playStyle: 'heroic' }))).status).toBe(202)
+    expect(enqueueCampaignCreation).toHaveBeenCalledWith('u1', expect.objectContaining({ playStyle: 'heroic' }))
+    expect((await POST(postRequest({ title: 'T', playStyle: 'nightmare' }))).status).toBe(400)
+    expect(enqueueCampaignCreation).toHaveBeenCalledTimes(1)
+  })
+
   it('rejects an unknown templateId', async () => {
     ;(getTemplate as any).mockReturnValue(null)
     const response = await POST(postRequest({ title: 'T', templateId: 'nonexistent' }))

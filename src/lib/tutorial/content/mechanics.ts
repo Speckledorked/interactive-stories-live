@@ -122,6 +122,22 @@ export const MECHANICS: readonly Mechanic[] = [
     seeAlso: ['scenes', 'transparency', 'harm', 'character-sheet'],
   },
   {
+    id: 'play-style',
+    category: 'playing',
+    term: 'Play style',
+    short: 'How forgiving a world is, and what it punishes.',
+    body: [
+      'Every campaign has a play style. It decides how actions tend to turn out, so the same plan can go differently in two worlds.',
+      'Balanced: success usually brings a complication with it.',
+      'Grim: you can win, but it almost always costs you, and a fight that goes wrong hurts more.',
+      'Heroic: your characters are capable, and bold plans tend to work.',
+      'Intrigue: calling in favors and exposing secrets become ways to act in their own right. Violence can work, but it always leaves a mess.',
+      'A new campaign gets the style that suits its premise, unless whoever makes it picks one. The person who runs the campaign can change it in the admin settings. A change applies from the next turn.',
+    ],
+    aliases: ['difficulty', 'grim', 'heroic', 'intrigue', 'balanced', 'odds', 'hard mode', 'easy mode', 'tone'],
+    seeAlso: ['actions', 'combat', 'campaign-creation'],
+  },
+  {
     id: 'ending-a-scene',
     category: 'playing',
     term: 'Ending a scene',

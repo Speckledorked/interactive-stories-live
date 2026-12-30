@@ -7,6 +7,7 @@
  * plans — nothing is reused verbatim between campaigns.
  */
 
+import { PLAY_STYLE_LIST, playStyleFor, type PlayStyleKey } from '@/lib/game/playStyles'
 import { AI_MODELS } from './models'
 import { callChatCompletion } from './chatCompletion'
 import { chatApiKey } from '@/lib/ai/provider'
@@ -104,6 +105,8 @@ interface GeneratedWorld {
   capabilities: GeneratedCapability[]
   statLabels?: GeneratedStatLabels
   fronts: GeneratedFront[]
+  /** Which rules suit this world. Standard when the model named none. */
+  playStyle: PlayStyleKey
 }
 
 /**
@@ -131,11 +134,14 @@ interface GeneratedWorld {
  *                                                       ------
  *                                                        ~2300
  *
+ * Real answers on the current model run longer than that estimate, up to 3700
+ * measured, so the constant is the measured figure.
+ *
  * Approximate on purpose. It is a lower bound on the budget, not a
  * prediction of any one response, and the guard below leaves headroom above
  * it rather than fitting it exactly.
  */
-export const NO_LORE_RESPONSE_FLOOR_TOKENS = 2300
+export const NO_LORE_RESPONSE_FLOOR_TOKENS = 3700
 
 const GENRE_HINTS: Record<string, string> = {
   'pbta-fantasy':         'High fantasy. Dungeons, ruins, magic, rival factions, ancient threats.',
@@ -190,6 +196,7 @@ Generate a fresh, specific starting world for this exact campaign. Use the title
 
 Return JSON with this structure:
 {
+  "play_style": "${PLAY_STYLE_LIST.map(s => s.key).join(' | ')}",
   "world_seed": "${existingWorldSeed ? "Restate the GM's own opening situation above, verbatim or near-verbatim — this field is discarded by the caller either way, so just echo it back." : "2-3 paragraphs. A specific opening situation already in motion — not 'adventure awaits' but something concrete happening right now. Name real places, factions, and tensions specific to this campaign."}",
   "factions": [
     {
@@ -230,6 +237,7 @@ Return JSON with this structure:
 }
 
 Rules:
+- play_style: use "standard" unless the premise itself clearly calls for another. ${PLAY_STYLE_LIST.map(s => `"${s.key}" = ${s.suits}`).join('; ')}
 - world_seed: 150-250 words, specific and atmospheric, names real locations and tensions
 - factions: ${loreDigest ? '3-6 factions, drawn from the canon lore by name wherever it names any (great houses, orders, guilds, organizations); invent only if canon offers too few' : '2-4 factions, each with a unique name that fits the genre'}${loreDigest ? `
 - capability_domains: draw the learnable systems from the canon lore by name wherever it describes any (its magic systems, martial traditions, crafts); invent only to fill gaps` : ''}
@@ -279,12 +287,10 @@ Rules:
       // as the same three stock factions for exactly this reason, while the
       // two lore-backed ones (on the 4200 budget) generated properly.
       //
-      // 3200 rather than a tighter fit: it is the budget this file already
-      // used for the lore path before #-era tuning raised that to 4200, so
-      // it is a figure a response of this shape has been served by before,
-      // and it leaves room above the priced ceiling rather than sitting on
-      // it. The ceiling is a floor on the BUDGET, never a cap on the ask.
-      maxTokens: loreDigest ? 4200 : 3200,
+      // 3200 was the next figure, and still too low: measured on the current
+      // model, ordinary no-lore worlds run 2900-3700 tokens. Unused budget
+      // costs nothing, so this leaves real room.
+      maxTokens: loreDigest ? 7000 : 6000,
       jsonMode: true,
     })
 
@@ -415,7 +421,7 @@ Rules:
     }
 
     console.log(`✅ Generated unique world: ${factions.length} factions, ${capabilities.length} capabilities, ${fronts.length} fronts`)
-    return { worldSeed: String(raw.world_seed), factions, capabilities, statLabels, fronts }
+    return { worldSeed: String(raw.world_seed), factions, capabilities, statLabels, fronts, playStyle: playStyleFor(raw.play_style).key }
 
   } catch (err) {
     // The truncation path. A response cut off mid-JSON throws here, and

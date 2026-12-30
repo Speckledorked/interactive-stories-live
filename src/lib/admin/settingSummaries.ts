@@ -11,6 +11,8 @@
 // Pure functions on purpose: this is the text an admin audits a campaign
 // by, and it is worth testing directly.
 
+import { playStyleFor } from '@/lib/game/playStyles'
+
 /** Shape of the simulation settings the admin page loads. */
 export interface SimulationSummaryInput {
   factionCap: number | null
@@ -46,6 +48,11 @@ export function worldSeedSummary(seed: string | null | undefined): string {
 export function moderationSummary(level: string | null | undefined): string {
   if (level === 'strict') return 'Strict — everything the filter flags is blocked, violence included'
   return 'Standard — genre-typical violence allowed, severe content still blocked'
+}
+
+export function playStyleSummary(value: string | null | undefined): string {
+  const style = playStyleFor(value)
+  return `${style.label}. ${style.summary}`
 }
 
 export function simulationSummary(settings: SimulationSummaryInput): string {

@@ -388,6 +388,11 @@ model Campaign {
   // endpoint flags, for campaigns that want a tighter filter.
   contentModerationLevel String @default("standard")
 
+  // Which rules this campaign plays by: standard | grim | heroic | intrigue
+  // (lib/game/playStyles.ts). Suggested by world generation, changed by an
+  // admin. An unknown value plays as standard.
+  playStyle String @default("standard")
+
   // Fiction-flavored display names for the 5 fixed PbtA stat keys
   // (cool/hard/hot/sharp/weird — see lib/pbta-moves.ts), generated once at
   // campaign creation alongside the capability scaffold (see

@@ -26,6 +26,7 @@
 // a half-seeded campaign. Moving the work off the request does not mean
 // moving the transaction.
 
+import type { PlayStyleKey } from './playStyles'
 import { prisma } from '@/lib/prisma'
 import { recordEvent } from '@/lib/analytics/events'
 import { kickInternalWorker } from '@/lib/jobs/kickInternalWorker'
@@ -49,6 +50,7 @@ export interface CampaignCreationInput {
   resolvedSystemPrompt: string
   templateId: string | null
   validatedLore: ValidatedLoreImport | null
+  playStyle?: PlayStyleKey
 }
 
 export type CreationStage = 'QUEUED' | 'WORLD' | 'DETAILS' | 'SEEDING' | 'DONE'
@@ -141,6 +143,7 @@ export async function processCampaignCreationJob(jobId: string): Promise<Process
       // the definition the rest of the product uses.
       template: input.templateId ? getTemplate(input.templateId) ?? null : null,
       validatedLore: input.validatedLore,
+      playStyle: input.playStyle,
       userId: job.userId,
       onStage: async (stage) => {
         await prisma.campaignCreationJob.update({ where: { id: jobId }, data: { stage } })

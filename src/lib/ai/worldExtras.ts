@@ -219,7 +219,11 @@ Rules for locations:
       // 2600 alongside loreDigest.ts's 3x digest-budget increase, so the
       // extra grounding can surface more named NPCs/locations, not just
       // richer flavor on the same count.
-      maxTokens: loreDigest ? 3400 : 2000,
+      //
+      // 2000 truncated every no-lore answer on the current model, which
+      // measures 2700-2900 tokens; the parse then failed and the world
+      // started with no archetypes, NPCs or locations.
+      maxTokens: loreDigest ? 8000 : 6000,
       jsonMode: true,
     })
 

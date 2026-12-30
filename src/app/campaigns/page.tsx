@@ -24,6 +24,8 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
+import { Select } from '@/components/ui/select'
+import { PLAY_STYLE_LIST, playStyleFor } from '@/lib/game/playStyles'
 import { Checkbox } from '@/components/ui/checkbox'
 import { IconButton } from '@/components/ui/icon-button'
 import { HEADER_OFFSET } from '@/components/tavern/headerOffset'
@@ -282,6 +284,8 @@ function CreateCampaignModal({
     aiSystemPrompt: '',
     initialWorldSeed: ''
   })
+  // Empty means MythOS picks the one that suits the premise.
+  const [playStyle, setPlayStyle] = useState('')
   const [loreUrl, setLoreUrl] = useState('')
   const [loreCrawlWiki, setLoreCrawlWiki] = useState(true)
   const [showAdvanced, setShowAdvanced] = useState(false)
@@ -317,6 +321,7 @@ function CreateCampaignModal({
         title: formData.title,
         description: formData.description
       }
+      if (playStyle) payload.playStyle = playStyle
 
       if (selectedTemplate) {
         payload.templateId = selectedTemplate
@@ -523,6 +528,21 @@ function CreateCampaignModal({
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                   placeholder="What's this campaign about?"
                 />
+              </div>
+
+              <div>
+                <label htmlFor="play-style" className="mb-2 block text-sm font-semibold text-myth-ink-muted">
+                  Play Style
+                </label>
+                <Select id="play-style" wrapperClassName="w-full" value={playStyle} onChange={(e) => setPlayStyle(e.target.value)}>
+                  <option value="">Let MythOS choose</option>
+                  {PLAY_STYLE_LIST.map((style) => (
+                    <option key={style.key} value={style.key}>{style.label}</option>
+                  ))}
+                </Select>
+                <p className="mt-1 text-xs text-myth-ink-faint">
+                  {playStyle ? playStyleFor(playStyle).summary : 'Picked to suit your description. You can change it later.'}
+                </p>
               </div>
 
               {/* Canon lore — imported in the background after creation;

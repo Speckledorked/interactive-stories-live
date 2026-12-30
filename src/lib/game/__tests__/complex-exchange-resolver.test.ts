@@ -213,11 +213,11 @@ describe('NarrativeFlowManager.generateFlowGuidance (#414)', () => {
       ])
     )
 
-    expect(guidance).toContain('Weak Hit (7-9)')
+    expect(guidance).toContain('Weak Hit')
     // A band nobody rolled invites a cost or a hard move the engine never
     // charged for.
-    expect(guidance).not.toContain('Strong Hit (10+)')
-    expect(guidance).not.toContain('Miss (6-)')
+    expect(guidance).not.toContain('Strong Hit')
+    expect(guidance).not.toContain('Miss:')
     // Everything was rolled, so there is nothing to warn about.
     expect(guidance).not.toContain('Unrolled Actions')
   })
@@ -228,7 +228,7 @@ describe('NarrativeFlowManager.generateFlowGuidance (#414)', () => {
       new Map([['a1', mechanics('miss', 4)]])
     )
 
-    expect(guidance).toContain('Miss (6-)')
+    expect(guidance).toContain('Miss:')
     expect(guidance).toContain('2 actions')
     expect(guidance).toContain('Unrolled Actions')
   })

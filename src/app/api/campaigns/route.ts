@@ -3,6 +3,7 @@
 // GET - List campaigns user belongs to
 // POST - Create new campaign
 
+import { isPlayStyleKey } from '@/lib/game/playStyles'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAuth } from '@/lib/auth'
@@ -58,13 +59,18 @@ export async function POST(request: NextRequest) {
   try {
     const user = await requireAuth(request)
     const body = await request.json()
-    const { title, description, universe, aiSystemPrompt, initialWorldSeed, templateId, loreImport } = body
+    const { title, description, universe, aiSystemPrompt, initialWorldSeed, templateId, loreImport, playStyle } = body
 
     if (!title) {
       return NextResponse.json<ErrorResponse>(
         { error: 'Title is required' },
         { status: 400 }
       )
+    }
+
+    // Absent means "whichever suits the world", so only a wrong value is refused.
+    if (playStyle != null && !isPlayStyleKey(playStyle)) {
+      return NextResponse.json<ErrorResponse>({ error: 'Unknown play style' }, { status: 400 })
     }
 
     // Optional canon lore source, validated up front so a bad URL fails the
@@ -136,6 +142,7 @@ export async function POST(request: NextRequest) {
       resolvedSystemPrompt,
       templateId: template ? template.id : null,
       validatedLore,
+      ...(playStyle ? { playStyle } : {}),
     })
 
     // Recorded at the point of intent rather than completion, deliberately:

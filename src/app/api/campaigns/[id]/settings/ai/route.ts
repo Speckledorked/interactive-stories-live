@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getUser } from '@/lib/auth'
+import { isPlayStyleKey } from '@/lib/game/playStyles'
 import { requireCampaignAdmin } from '@/lib/db/campaignAccess'
 
 export async function PATCH(
@@ -21,6 +22,10 @@ export async function PATCH(
     const adminCheck = await requireCampaignAdmin(user.userId, campaignId, 'Only campaign admins can update settings')
     if ('response' in adminCheck) return adminCheck.response
 
+    if (body.playStyle !== undefined && !isPlayStyleKey(body.playStyle)) {
+      return NextResponse.json({ error: 'Unknown play style' }, { status: 400 })
+    }
+
     // Update AI settings
     const contentModerationLevel = body.contentModerationLevel === 'strict' ? 'strict' : 'standard'
     const campaign = await prisma.campaign.update({
@@ -29,12 +34,14 @@ export async function PATCH(
         aiSystemPrompt: body.aiSystemPrompt,
         initialWorldSeed: body.initialWorldSeed,
         contentModerationLevel,
+        playStyle: body.playStyle,
       },
       select: {
         id: true,
         aiSystemPrompt: true,
         initialWorldSeed: true,
         contentModerationLevel: true,
+        playStyle: true,
       },
     })
 

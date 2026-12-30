@@ -23,7 +23,7 @@ import { generateMoveFlavor, GeneratedMoveFlavor } from '@/lib/ai/moveFlavor'
 import { generateCalendar } from '@/lib/ai/calendarGenerator'
 import { generateWorldRules, generatedRulesToWorldRules, GeneratedWorldRule } from '@/lib/ai/worldRulesGenerator'
 import { DEFAULT_CALENDAR, formatInGameDate, type GeneratedCalendar } from '@/lib/game/calendar'
-import { BASIC_MOVES } from '@/lib/pbta-moves'
+import { playStyleFor, type PlayStyleKey } from './playStyles'
 import { slugifyCapabilityKey, resolvePrerequisiteLinks } from '@/lib/game/capabilities'
 import { kickLoreImportJob } from '@/lib/lore/loreQueue'
 import { clearPendingWorldSeed } from '@/lib/lore/reseedWorld'
@@ -61,6 +61,7 @@ export interface PreGeneratedWorld {
   moveFlavor?: GeneratedMoveFlavor[] | null
   calendar?: GeneratedCalendar | null
   worldRules?: GeneratedWorldRule[] | null
+  playStyle?: PlayStyleKey
 }
 
 export interface CreateCampaignInput {
@@ -72,6 +73,8 @@ export interface CreateCampaignInput {
   template: CampaignTemplate | null
   validatedLore: ValidatedLoreImport | null
   userId: string
+  /** The creator's own choice. Absent means use the one that suits the world. */
+  playStyle?: PlayStyleKey
   /**
    * #493: called as each phase begins, so the creation job can record which
    * one is running and the modal can say something truer than "Building
@@ -140,6 +143,7 @@ export async function createCampaign(input: CreateCampaignInput) {
         capabilities: preGenerated.capabilities ?? [],
         statLabels: preGenerated.statLabels,
         fronts: preGenerated.fronts ?? [],
+        playStyle: preGenerated.playStyle,
       }
     : await generateWorldFromTemplateLogged(
         template?.id || null,
@@ -161,6 +165,8 @@ export async function createCampaign(input: CreateCampaignInput) {
     resolvedWorldSeed = template?.initialWorldSeed || ''
     console.log('⚠️ World generation failed, using fallback defaults')
   }
+
+  const playStyle = playStyleFor(input.playStyle ?? generated?.playStyle)
 
   // Second-stage generation: origin archetype cards, the corruption
   // theme, and notable NPCs/locations, grounded in the factions/
@@ -204,7 +210,7 @@ export async function createCampaign(input: CreateCampaignInput) {
         generatedCapabilities || [],
         generatedStatLabels
       ),
-      generateMoveFlavor(title, description || '', resolvedUniverse, generatedStatLabels),
+      generateMoveFlavor(title, description || '', resolvedUniverse, generatedStatLabels, undefined, playStyle.moves),
       generateCalendar(title, description || '', resolvedUniverse),
       generateWorldRules(title, description || '', resolvedUniverse),
     ])
@@ -239,6 +245,7 @@ export async function createCampaign(input: CreateCampaignInput) {
         universe: resolvedUniverse,
         aiSystemPrompt: resolvedSystemPrompt,
         initialWorldSeed: resolvedWorldSeed,
+        playStyle: playStyle.key,
         statLabels: (generatedStatLabels as object | undefined) || undefined,
         // Null is meaningful: this universe has no power-at-a-cost
         // concept, so the corruption track stays disabled.
@@ -335,9 +342,9 @@ export async function createCampaign(input: CreateCampaignInput) {
     // Per-campaign move flavor (see lib/ai/moveFlavor.ts) — every campaign
     // gets this, templated or not, unlike the retired per-template
     // defaultMoves. Absence (no API key, generation failed) just means
-    // resolution.ts falls back to BASIC_MOVES' own generic display text.
+    // resolution.ts falls back to each move's own generic display text.
     if (generatedMoveFlavor && generatedMoveFlavor.length > 0) {
-      const rollTypeByKey = new Map(BASIC_MOVES.map(m => [m.key, m.rollType]))
+      const rollTypeByKey = new Map(playStyle.moves.map(m => [m.key, m.rollType]))
       await tx.move.createMany({
         data: generatedMoveFlavor.map(m => ({
           campaignId: newCampaign.id,

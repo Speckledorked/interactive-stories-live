@@ -653,6 +653,14 @@ async function performResolution(
       console.error('⚠️  Scene image enqueue failed (non-critical):', errorMsg)
     }
 
+    // The overview shows who gave the current quest, so they need a face.
+    try {
+      const { paintCurrentQuestGiver } = await import('./portraits')
+      await paintCurrentQuestGiver(campaignId)
+    } catch (portraitError) {
+      console.error('⚠️  Quest giver portrait failed (non-critical):', portraitError)
+    }
+
     // 7.6. Sync wiki entries for NPCs, factions, and clocks (non-critical)
     try {
       await updateWikiEntries(campaignId, currentTurn, aiResponse)

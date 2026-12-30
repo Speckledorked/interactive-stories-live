@@ -9,6 +9,8 @@ import { useParams } from 'next/navigation'
 import HarmTracker, { HARM_STATUS_COLORS, healthRemaining } from './HarmTracker'
 import StatBar from './StatBar'
 import CharacterAvatar from './CharacterAvatar'
+import { PaintPortrait } from './PaintPortrait'
+import { portraitState } from '@/lib/game/portraitTypes'
 import ConsequenceBadge from './ConsequenceBadge'
 import { DynamicDowntimeManager } from '@/components/downtime/DynamicDowntimeManager'
 import { SectionHeader } from '@/components/ui/section-header'
@@ -24,6 +26,8 @@ import { parseAdvancementTrack, tierProgress, slotProgress } from '@/lib/game/ad
 interface CharacterSheetDisplayProps {
   character: any
   campaign?: any
+  /** The owner, or a campaign admin. */
+  canPaintPortrait?: boolean
   // Downtime — rendered in its own tab rather than always-on below the
   // sheet. Omit these props (or leave activities undefined) to hide the
   // tab entirely, e.g. when viewing another player's character.
@@ -83,6 +87,7 @@ function CardLabel({ children, className = '' }: { children: React.ReactNode; cl
 export default function CharacterSheetDisplay({
   character,
   campaign,
+  canPaintPortrait = false,
   downtimeActivities,
   downtimeSuggestions,
   onCreateDowntimeActivity,
@@ -92,6 +97,8 @@ export default function CharacterSheetDisplay({
   const params = useParams()
   const campaignId = params?.id as string
   const [activeTab, setActiveTab] = useState<'overview' | 'stats' | 'inventory' | 'relationships' | 'downtime'>('overview')
+  const [paintedUrl, setPaintedUrl] = useState<string | null>(null)
+  const portraitUrl = paintedUrl ?? character?.portraitUrl
   const showDowntimeTab = downtimeActivities !== undefined
 
   // Get currency info from campaign universe
@@ -209,9 +216,20 @@ export default function CharacterSheetDisplay({
     <div className="space-y-6">
       {/* Header */}
       <div className="rounded-lg border border-myth-border bg-myth-surface p-6">
-        <div className="flex items-start gap-4">
-          <CharacterAvatar name={character.name} size="lg" />
-          <div className="flex-1">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+          <div className="flex flex-shrink-0 flex-col items-center gap-2">
+            <CharacterAvatar name={character.name} imageUrl={portraitUrl} size="xl" />
+            <PaintPortrait
+              key={character.id}
+              campaignId={campaignId}
+              kind="character"
+              id={character.id}
+              initial={portraitState(character)}
+              canPaint={canPaintPortrait}
+              onPainted={setPaintedUrl}
+            />
+          </div>
+          <div className="min-w-0 flex-1">
             <h2 className="font-display mb-1 text-3xl font-semibold text-myth-ink">
               {character.name}
             </h2>

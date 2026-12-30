@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { authenticatedFetch, isAuthenticated, setLastCampaignId } from '@/lib/clientAuth'
+import { authenticatedFetch, getUser, isAuthenticated, setLastCampaignId } from '@/lib/clientAuth'
 import CharacterSheetDisplay from '@/components/character/CharacterSheetDisplay'
 import CharacterKnowledgePanel from '@/components/character/CharacterKnowledgePanel'
 import { pusherClient } from '@/lib/pusher'
@@ -209,6 +209,7 @@ export default function CharacterPage() {
         <CharacterSheetDisplay
           character={character}
           campaign={campaign?.campaign}
+          canPaintPortrait={campaign?.userRole === 'ADMIN' || character.userId === getUser()?.id}
           downtimeActivities={downtimeActivities}
           downtimeSuggestions={downtimeSuggestions}
           onCreateDowntimeActivity={handleCreateDowntimeActivity}

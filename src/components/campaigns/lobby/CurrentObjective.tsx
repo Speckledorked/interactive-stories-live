@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ArrowRight, Crosshair } from 'lucide-react'
 import { CompassMark } from '@/components/ui/compass-mark'
+import CharacterAvatar from '@/components/character/CharacterAvatar'
 import { authenticatedFetch } from '@/lib/clientAuth'
 
 interface Quest {
@@ -12,6 +13,7 @@ interface Quest {
   description: string
   objective: string | null
   givenBy: string | null
+  giverPortraitUrl?: string | null
   status: string
   updatedAt: string
 }
@@ -45,7 +47,11 @@ export function CurrentObjective({ campaignId }: { campaignId: string }) {
       <CompassMark className="pointer-events-none absolute -right-8 top-1/2 h-44 w-44 -translate-y-1/2 text-myth-accent/10" />
       <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-start gap-4">
-          <Crosshair className="mt-0.5 h-6 w-6 flex-shrink-0 text-myth-accent" />
+          {quest.givenBy && quest.giverPortraitUrl ? (
+            <CharacterAvatar name={quest.givenBy} imageUrl={quest.giverPortraitUrl} size="xl" />
+          ) : (
+            <Crosshair className="mt-0.5 h-6 w-6 flex-shrink-0 text-myth-accent" />
+          )}
           <div className="min-w-0">
             <p className="text-sm font-medium text-myth-accent">Current Objective</p>
             <h2 className="mt-0.5 font-display text-xl font-semibold text-myth-ink">{quest.name}</h2>

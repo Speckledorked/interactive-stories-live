@@ -78,7 +78,8 @@ async function compress(original: Buffer): Promise<GeneratedImage> {
  */
 async function generateImage(
   prompt: string,
-  tracking: { campaignId: string; requestType: string; sceneId?: string }
+  tracking: { campaignId: string; requestType: string; sceneId?: string },
+  gatewaySize = '1536x864'
 ): Promise<GeneratedImage> {
   const model = AI_MODELS.IMAGE
   const startTime = Date.now()
@@ -90,7 +91,7 @@ async function generateImage(
       n: 1,
       ...(usingGateway()
         ? {
-            size: '1536x864',
+            size: gatewaySize,
             response_format: 'b64_json',
             // Prompts are built from players' stories.
             providerOptions: { gateway: { disallowPromptTraining: true } },
@@ -154,4 +155,28 @@ export function buildCampaignHeroPrompt(input: CampaignHeroPromptInput): string 
 
 export function generateHeroImage(campaignId: string, prompt: string): Promise<GeneratedImage> {
   return generateImage(prompt, { campaignId, requestType: 'campaign_hero_image' })
+}
+
+// --- Portraits (player characters and NPCs) --------------------------------
+
+export interface PortraitPromptInput {
+  name: string
+  pronouns: string | null
+  looks: string | null
+  universe: string | null
+}
+
+/** Pure. Shown small and round, so the face has to fill the frame. */
+export function buildPortraitPrompt(input: PortraitPromptInput): string {
+  const universe = input.universe ? ` from ${input.universe}` : ''
+  const pronouns = input.pronouns ? ` (${input.pronouns})` : ''
+  const looks = input.looks ? ` ${truncateWithEllipsis(input.looks.trim(), PROMPT_MAX_CHARS)}` : ''
+  return (
+    `Head-and-shoulders portrait of one character${universe}, face centred, plain dark background. ` +
+    `${input.name}${pronouns}.${looks} Fully clothed. ${IMAGE_STYLE_SUFFIX}`
+  )
+}
+
+export function generatePortraitImage(campaignId: string, prompt: string): Promise<GeneratedImage> {
+  return generateImage(prompt, { campaignId, requestType: 'portrait' }, '1024x1024')
 }

@@ -10,6 +10,7 @@ import { TavernHeader } from '@/components/tavern/TavernHeader'
 import { TavernNav } from '@/components/tavern/TavernNav'
 import { SubNavTabs } from '@/components/ui/SubNavTabs'
 import { EmptyState } from '@/components/ui/empty-state'
+import CharacterAvatar from '@/components/character/CharacterAvatar'
 import { HEADER_OFFSET_SUBROW } from '@/components/tavern/headerOffset'
 
 export default function CharactersListPage() {
@@ -122,7 +123,8 @@ export default function CharactersListPage() {
                 href={`/campaigns/${campaignId}/characters/${character.id}`}
                 className="group block rounded-lg border border-myth-border bg-myth-surface p-6 transition-colors hover:border-myth-border-strong"
               >
-                <div className="mb-4 flex items-start justify-between">
+                <div className="mb-4 flex items-center gap-4">
+                  <CharacterAvatar name={character.name} imageUrl={character.portraitUrl} size="lg" />
                   <h3 className="font-display text-xl font-semibold text-myth-ink">{character.name}</h3>
                 </div>
 

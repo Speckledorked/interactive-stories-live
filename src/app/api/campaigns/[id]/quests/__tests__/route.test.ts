@@ -10,7 +10,7 @@ import { NextRequest } from 'next/server'
 vi.mock('@/lib/auth', () => ({ getUser: vi.fn() }))
 vi.mock('@/lib/db/campaignAccess', () => ({ getCampaignMembership: vi.fn() }))
 vi.mock('@/lib/prisma', () => ({
-  prisma: { quest: { findMany: vi.fn() } },
+  prisma: { quest: { findMany: vi.fn() }, nPC: { findMany: vi.fn() } },
 }))
 
 import { getUser } from '@/lib/auth'
@@ -49,8 +49,16 @@ describe('GET', () => {
     const response = await GET(req(), { params: { id: 'camp1' } })
     const body = await response.json()
     expect(response.status).toBe(200)
-    expect(body.quests).toEqual([{ id: 'q1', name: 'Find the Amulet' }])
+    expect(body.quests).toEqual([{ id: 'q1', name: 'Find the Amulet', giverPortraitUrl: null }])
     expect(db.quest.findMany).toHaveBeenCalledWith({ where: { campaignId: 'camp1' }, orderBy: { updatedAt: 'desc' } })
+  })
+
+  it('adds the giver\'s portrait, but only for a giver the viewer has discovered', async () => {
+    db.quest.findMany.mockResolvedValue([{ id: 'q1', givenByNpcId: 'n1' }, { id: 'q2', givenByNpcId: 'hidden' }])
+    db.nPC.findMany.mockResolvedValue([{ id: 'n1', portraitUrl: 'https://blob.example/n1.webp' }])
+    const body = await (await GET(req(), { params: { id: 'camp1' } })).json()
+    expect(body.quests.map((q: any) => q.giverPortraitUrl)).toEqual(['https://blob.example/n1.webp', null])
+    expect(db.nPC.findMany.mock.calls[0][0].where).toMatchObject({ campaignId: 'camp1', isDiscovered: true })
   })
 
   it('returns 500 on an unexpected error', async () => {

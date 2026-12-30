@@ -1,15 +1,21 @@
 // src/components/character/CharacterAvatar.tsx
-// Character avatar component with initials and color
+// A character's portrait, or coloured initials until there is one.
 
 'use client'
 
+import { useState } from 'react'
+
 interface CharacterAvatarProps {
   name: string
+  imageUrl?: string | null
   size?: 'sm' | 'md' | 'lg' | 'xl'
   className?: string
 }
 
-export default function CharacterAvatar({ name, size = 'md', className = '' }: CharacterAvatarProps) {
+export default function CharacterAvatar({ name, imageUrl, size = 'md', className = '' }: CharacterAvatarProps) {
+  // Keyed by url, so a repaint gets a fresh chance after a broken image.
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null)
+
   // Get initials from name
   const getInitials = (name: string): string => {
     const words = name.trim().split(/\s+/)
@@ -63,7 +69,7 @@ export default function CharacterAvatar({ name, size = 'md', className = '' }: C
     <div
       className={`
         ${sizeClasses[size]}
-        rounded-full
+        flex-shrink-0 overflow-hidden rounded-full
         bg-gradient-to-br ${gradientColor}
         flex items-center justify-center
         font-bold text-white
@@ -72,7 +78,12 @@ export default function CharacterAvatar({ name, size = 'md', className = '' }: C
         ${className}
       `}
     >
-      {initials}
+      {imageUrl && imageUrl !== brokenUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element -- no next/image remote-host config exists yet
+        <img src={imageUrl} alt="" className="h-full w-full object-cover" onError={() => setBrokenUrl(imageUrl)} />
+      ) : (
+        initials
+      )}
     </div>
   )
 }

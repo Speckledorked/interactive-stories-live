@@ -39,6 +39,8 @@ import { groupWikiEntriesByCategory } from '@/lib/wikiCategoryGrouping'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ENTITY_ICONS, ENTITY_FALLBACK_ICON, type IconComponent } from '@/lib/ui/icons'
+import CharacterAvatar from '@/components/character/CharacterAvatar'
+import { PaintPortrait } from '@/components/character/PaintPortrait'
 import { HEADER_OFFSET_SUBROW } from '@/components/tavern/headerOffset'
 import { campaignChannel } from '@/lib/realtime/channels'
 
@@ -100,6 +102,7 @@ export function EntityBrowser({ tabs, title, intro, basePath, redirectTypes }: E
   }, [searchParams, redirectTypes, router])
 
   const [entries, setEntries] = useState<any[]>([])
+  const [canPaint, setCanPaint] = useState(false)
   const [rumors, setRumors] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -167,6 +170,7 @@ export function EntityBrowser({ tabs, title, intro, basePath, redirectTypes }: E
       if (isStale()) return
       const loaded = data.entries || []
       setEntries(loaded)
+      setCanPaint(!!data.canPaint)
       if (pendingEntryName) {
         // A related-entry link asked for this specific page. It may not be
         // here — fog of war can hide the target, or the link can name an
@@ -184,6 +188,14 @@ export function EntityBrowser({ tabs, title, intro, basePath, redirectTypes }: E
     } finally {
       if (!isStale()) setLoading(false)
     }
+  }
+
+  // Shows a new portrait in the list and the open entry without a reload.
+  const showPortrait = (npcId: string, url: string) => {
+    const update = (entry: any) =>
+      entry?.portrait?.npcId === npcId ? { ...entry, portrait: { npcId, url, status: 'READY' } } : entry
+    setEntries((current) => current.map(update))
+    setSelectedEntry(update)
   }
 
   const filteredEntries = entries.filter(entry =>
@@ -388,7 +400,12 @@ export function EntityBrowser({ tabs, title, intro, basePath, redirectTypes }: E
                           }`}
                         >
                           <div className="mb-1.5 flex items-start justify-between">
-                            <h4 className="text-sm font-semibold text-myth-ink">{entry.name}</h4>
+                            <h4 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-myth-ink">
+                              {entry.portrait?.url && (
+                                <CharacterAvatar name={entry.name} imageUrl={entry.portrait.url} size="sm" />
+                              )}
+                              {entry.name}
+                            </h4>
                             <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${getImportanceColor(entry.importance)}`}>
                               {entry.importance}
                             </span>
@@ -440,8 +457,24 @@ export function EntityBrowser({ tabs, title, intro, basePath, redirectTypes }: E
                 Back to {tabs.find(t => t.key === selectedType)?.label}
               </Button>
 
-              <div className="mb-4 flex items-start justify-between">
-                <div>
+              <div className="mb-4 flex items-start justify-between gap-4">
+                {selectedEntry.portrait && (
+                  <div className="flex flex-shrink-0 flex-col items-center gap-2">
+                    {selectedEntry.portrait.url && (
+                      <CharacterAvatar name={selectedEntry.name} imageUrl={selectedEntry.portrait.url} size="xl" />
+                    )}
+                    <PaintPortrait
+                      key={selectedEntry.portrait.npcId}
+                      campaignId={campaignId}
+                      kind="npc"
+                      id={selectedEntry.portrait.npcId}
+                      initial={selectedEntry.portrait}
+                      canPaint={canPaint}
+                      onPainted={(url) => showPortrait(selectedEntry.portrait.npcId, url)}
+                    />
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
                   <h2 className="font-display text-2xl font-semibold text-myth-ink">{selectedEntry.name}</h2>
                   {selectedEntry.aliases && selectedEntry.aliases.length > 0 && (
                     <p className="mt-1 text-sm text-myth-ink-faint">

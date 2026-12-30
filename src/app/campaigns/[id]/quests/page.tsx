@@ -8,6 +8,7 @@ import { TavernPage } from '@/components/tavern/TavernPage'
 import { TavernHeader } from '@/components/tavern/TavernHeader'
 import { TavernNav } from '@/components/tavern/TavernNav'
 import { EmptyState } from '@/components/ui/empty-state'
+import CharacterAvatar from '@/components/character/CharacterAvatar'
 import { HEADER_OFFSET } from '@/components/tavern/headerOffset'
 
 type QuestStatus = 'ACTIVE' | 'COMPLETED' | 'FAILED' | 'ABANDONED'
@@ -18,6 +19,7 @@ interface Quest {
   description: string
   objective: string | null
   givenBy: string | null
+  giverPortraitUrl?: string | null
   reward: string | null
   status: QuestStatus
   progressLog: string | null
@@ -178,9 +180,12 @@ export default function QuestsPage() {
                             </p>
                           )}
                           {quest.givenBy && (
-                            <p className="mb-1 text-sm text-myth-ink-muted">
-                              <span className="text-myth-ink-faint">Given by: </span>{quest.givenBy}
-                            </p>
+                            <div className="mb-1 flex items-center gap-2 text-sm text-myth-ink-muted">
+                              {quest.giverPortraitUrl && (
+                                <CharacterAvatar name={quest.givenBy} imageUrl={quest.giverPortraitUrl} size="sm" />
+                              )}
+                              <p><span className="text-myth-ink-faint">Given by: </span>{quest.givenBy}</p>
+                            </div>
                           )}
                           {quest.reward && (
                             <p className="mb-1 text-sm text-myth-ink-muted">

@@ -8,6 +8,7 @@
 // this owns everything that happens once a character is known-valid to
 // create.
 
+import { requestPortrait } from './portraits'
 import { prisma } from '@/lib/prisma'
 import { OriginFamiliarity } from '@prisma/client'
 import { decideSeedStates } from '@/lib/game/capabilities'
@@ -504,6 +505,13 @@ export async function createCharacter(campaignId: string, userId: string, body: 
   // Auto-create NPCs for contacts mentioned in character's backstory
   if (body.resources?.contacts && body.resources.contacts.length > 0) {
     await ensureContactNpcStubs(campaignId, body.name, body.resources.contacts)
+  }
+
+  // Waits only for the worker to be started, not for the painting.
+  try {
+    await requestPortrait('character', character.id)
+  } catch (portraitError) {
+    console.error('Failed to request a portrait (non-critical):', portraitError)
   }
 
   return character

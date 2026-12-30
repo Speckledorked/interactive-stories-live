@@ -11,6 +11,7 @@ import { ComplexExchangeResolver, NarrativeFlowManager } from '@/lib/game/comple
 import { retrieveRelevantHistory, retrieveNpcHistory, buildSearchQuery } from './memoryRetrieval' // Campaign Memory RAG
 import { retrieveCrossEntityHistory, generateEntityPairs } from './crossEntityRecall'
 import { retrieveRelevantLore, recordLoreCitations } from './loreRetrieval' // Imported lore RAG (see lib/lore/)
+import { playStyleFor } from '@/lib/game/playStyles'
 import { resolveActionMechanics } from '@/lib/game/resolution'
 import { describeZone } from '@/lib/game/zones'
 import { parseCorruptionTheme, describeCorruptionForPrompt } from '@/lib/game/corruption'
@@ -551,6 +552,7 @@ export async function buildSceneResolutionRequest(
     ai_system_prompt: enhancedSystemPrompt + (fullGuidance ? `\n\n${fullGuidance}` : ''),
     world_summary: budgeted.worldSummary,
     current_scene_intro: budgeted.currentSceneIntro,
+    play_style_guidance: playStyleFor(campaign.playStyle).narration,
     corruption_theme: corruptionThemeForPrompt,
     // Only the rungs — descriptions included, slot groups omitted: slots are
     // counted from capabilities the GM already sees, so shipping them here

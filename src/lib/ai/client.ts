@@ -540,6 +540,8 @@ export interface AIGMRequest {
     _campaignSummary?: string
   }
   current_scene_intro: string
+  /** The campaign's play style, as direction for the narrator. */
+  play_style_guidance?: string | null
   // The campaign's corruption theme, when this universe has one — gates the
   // <corruption> prompt section and the corruption_change response channel.
   corruption_theme?: {

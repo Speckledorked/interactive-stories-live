@@ -139,6 +139,13 @@ describe('reading a snapshot back', () => {
     expect(pre!.calendar).toEqual({ months: [] })
   })
 
+  it('keeps the play style, and gives older snapshots the standard one', () => {
+    const snapshot = buildWorldSnapshot({ ...source, playStyle: 'grim' }, relations)
+    expect(snapshotToPreGenerated(snapshot)!.playStyle).toBe('grim')
+    const { playStyle: _dropped, ...older } = snapshot
+    expect(snapshotToPreGenerated(older)!.playStyle).toBe('standard')
+  })
+
   it('refuses a version it does not know', () => {
     // Guessing would seed a campaign from fields it had misread.
     expect(snapshotToPreGenerated({ version: 2, factions: [] })).toBeNull()

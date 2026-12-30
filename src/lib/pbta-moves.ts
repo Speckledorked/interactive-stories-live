@@ -3,9 +3,9 @@
 //
 // BASIC_MOVES is the single source of truth live resolution rolls against
 // (see lib/game/resolution.ts) — the mechanics (rollType, stat, outcome
-// bands) are fixed and universal across every campaign, exactly like the 5
-// stat keys (cool/hard/hot/sharp/weird) never change. What DOES vary per
-// campaign is the DISPLAY layer: each move's `key` is a stable identifier
+// bands) come from the campaign's play style (lib/game/playStyles.ts), and
+// the 5 stat keys (cool/hard/hot/sharp/weird) never change. The DISPLAY
+// layer varies separately: each move's `key` is a stable identifier
 // (Move.baseMoveKey in prisma/schema.prisma) that a campaign's AI-generated
 // flavor text (lib/ai/moveFlavor.ts) attaches to, the same relationship
 // statLabels has to the fixed stat keys. resolution.ts's computeMechanics
@@ -121,6 +121,37 @@ export const BASIC_MOVES: PbtAMove[] = [
   }
 ]
 
+// Offered only in an Intrigue world (lib/game/playStyles.ts), on top of the
+// basic ones.
+export const INTRIGUE_MOVES: PbtAMove[] = [
+  {
+    key: "call_in_a_favor",
+    name: "Call In a Favor",
+    trigger: "When you call in what someone owes you, or trade on a connection to get help",
+    description: "On a strong hit they come through. On a weak hit they come through, but now you owe someone.",
+    rollType: "roll+hot",
+    outcomes: {
+      strongHit: "They come through, and consider it settled.",
+      weakHit: "They come through, but it leaves you owing them or someone worse.",
+      miss: "They refuse, and someone learns you had to ask."
+    },
+    category: 'basic'
+  },
+  {
+    key: "expose_a_secret",
+    name: "Expose a Secret",
+    trigger: "When you reveal a damaging truth, or make it clear that you could",
+    description: "On a strong hit it lands where you aimed it. On a weak hit it lands, but it spreads or points back at you.",
+    rollType: "roll+sharp",
+    outcomes: {
+      strongHit: "It lands exactly where you aimed it, and they have to answer for it.",
+      weakHit: "It does its damage, but it also spreads further than you meant or points back at you.",
+      miss: "It is doubted, denied, or turned on you."
+    },
+    category: 'basic'
+  }
+]
+
 // Peripheral Moves (happen automatically)
 
 // Stats for PbtA characters
@@ -130,13 +161,6 @@ export const PBTA_STATS = {
   hot: "Hot - charm, manipulation, and social power",
   sharp: "Sharp - perception, wit, and intellect",
   weird: "Weird - connection to the strange and psychic"
-}
-
-// Calculate roll outcome based on PbtA rules
-export function calculateOutcome(total: number): 'strongHit' | 'weakHit' | 'miss' {
-  if (total >= 10) return 'strongHit'
-  if (total >= 7) return 'weakHit'
-  return 'miss'
 }
 
 // Format outcome text

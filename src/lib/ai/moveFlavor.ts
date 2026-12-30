@@ -17,7 +17,7 @@
 
 import { callChatCompletion } from './chatCompletion'
 import { AI_MODELS } from './models'
-import { BASIC_MOVES } from '@/lib/pbta-moves'
+import { BASIC_MOVES, type PbtAMove } from '@/lib/pbta-moves'
 import type { GeneratedStatLabels } from './worldGenerator'
 import { chatApiKey } from '@/lib/ai/provider'
 
@@ -33,9 +33,7 @@ export interface GeneratedMoveFlavor {
   }
 }
 
-const VALID_KEYS = new Set(BASIC_MOVES.map(m => m.key))
-
-const MOVE_LIST_FOR_PROMPT = BASIC_MOVES.map(
+const describeMoves = (moves: PbtAMove[]) => moves.map(
   m => `- "${m.key}" (mechanically "${m.name}", ${m.rollType}): ${m.trigger}. Bands: strong hit — ${m.outcomes.strongHit} / weak hit — ${m.outcomes.weakHit} / miss — ${m.outcomes.miss}`
 ).join('\n')
 
@@ -46,10 +44,13 @@ export async function generateMoveFlavor(
   statLabels?: GeneratedStatLabels,
   // Imported-canon excerpts (lib/lore/loreDigest.ts) — when present, move
   // flavor should read like this canon's own vocabulary for these actions.
-  loreDigest?: string
+  loreDigest?: string,
+  // The moves this campaign's play style offers (lib/game/playStyles.ts).
+  moves: PbtAMove[] = BASIC_MOVES
 ): Promise<GeneratedMoveFlavor[] | null> {
   const apiKey = chatApiKey()
   if (!apiKey) return null
+  const validKeys = new Set(moves.map(m => m.key))
 
   const statLine = statLabels
     ? Object.entries(statLabels).map(([k, v]) => `${k} = "${v.label}"`).join(', ')
@@ -64,7 +65,7 @@ ${loreDigest ? `\nCANON LORE — excerpts from this universe's actual source mat
 
 These are the fixed moves every character can attempt. Their MECHANICS (which stat, what a strong hit/weak hit/miss means structurally) never change — only the NAME, trigger wording, description, and outcome PROSE should be reworded to fit this campaign's voice:
 
-${MOVE_LIST_FOR_PROMPT}
+${describeMoves(moves)}
 
 Return JSON:
 {
@@ -97,7 +98,8 @@ Rules:
       systemPrompt: 'You reword tabletop RPG move flavor text to fit a campaign\'s voice without altering its mechanics. JSON only.',
       userPrompt: prompt,
       temperature: 0.9,
-      maxTokens: loreDigest ? 2200 : 1800,
+      // Nine moves measured about 2300 tokens; a truncated reply loses them all.
+      maxTokens: (loreDigest ? 4000 : 3500) + 400 * Math.max(0, moves.length - BASIC_MOVES.length),
       jsonMode: true,
     })
 
@@ -113,7 +115,7 @@ Rules:
     const seenKeys = new Set<string>()
     for (const m of raw.moves) {
       const key = String(m?.base_move_key || '')
-      if (!VALID_KEYS.has(key) || seenKeys.has(key)) continue
+      if (!validKeys.has(key) || seenKeys.has(key)) continue
       if (!m?.name || !m?.trigger || !m?.outcomes) continue
       seenKeys.add(key)
       flavors.push({
@@ -129,7 +131,7 @@ Rules:
       })
     }
 
-    console.log(`✅ Move flavor: ${flavors.length}/${BASIC_MOVES.length} moves flavored`)
+    console.log(`✅ Move flavor: ${flavors.length}/${moves.length} moves flavored`)
     return flavors
   } catch (err) {
     console.error('Move flavor generation failed (moves fall back to generic text):', err)

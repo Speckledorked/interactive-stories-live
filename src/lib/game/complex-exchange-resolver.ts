@@ -464,13 +464,13 @@ export class NarrativeFlowManager {
       guidance += '**Respect System Rolls:**\n'
       guidance += `${rolled.length === 1 ? 'A roll was' : `${rolled.length} rolls were`} made. Treat ${rolled.length === 1 ? 'it' : 'them'} as absolute truth:\n`
       if (outcomes.has('strongHit')) {
-        guidance += '- Strong Hit (10+): Player gets what they want with minimal cost\n'
+        guidance += '- Strong Hit: Player gets what they want with minimal cost\n'
       }
       if (outcomes.has('weakHit')) {
-        guidance += '- Weak Hit (7-9): Player gets what they want, but with a cost, complication, or hard choice\n'
+        guidance += '- Weak Hit: Player gets what they want, but with a cost, complication, or hard choice\n'
       }
       if (outcomes.has('miss')) {
-        guidance += '- Miss (6-): Things go wrong, GM makes a hard move\n'
+        guidance += '- Miss: Things go wrong, GM makes a hard move\n'
       }
       guidance += '\n'
     }

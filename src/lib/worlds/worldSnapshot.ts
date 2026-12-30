@@ -29,6 +29,7 @@
 // tolerates each of its own calls failing.
 
 import type { Prisma } from '@prisma/client'
+import { playStyleFor } from '@/lib/game/playStyles'
 import type { PreGeneratedWorld } from '@/lib/game/campaignCreation'
 import type { GeneratedCapability, GeneratedFront, GeneratedStatLabels } from '@/lib/ai/worldGenerator'
 import type { GeneratedCalendar } from '@/lib/game/calendar'
@@ -50,6 +51,8 @@ export interface WorldSnapshot {
   moveFlavor: unknown[]
   npcs: unknown[]
   locations: unknown[]
+  /** Absent on worlds published before play styles existed. */
+  playStyle?: string
 }
 
 export interface SnapshotFaction {
@@ -69,6 +72,7 @@ export interface SnapshotSource {
   advancementTrack: Prisma.JsonValue | null
   calendarConfig: Prisma.JsonValue | null
   worldRules: Prisma.JsonValue | null
+  playStyle?: string
 }
 
 /** The related rows a snapshot is built from. */
@@ -115,6 +119,7 @@ export function buildWorldSnapshot(
     moveFlavor: relations.moveFlavor,
     npcs: relations.npcs,
     locations: relations.locations,
+    playStyle: playStyleFor(campaign.playStyle).key,
   }
 }
 
@@ -169,6 +174,7 @@ export function snapshotToPreGenerated(stored: unknown): PreGeneratedWorld | nul
     moveFlavor: asArray(snapshot.moveFlavor) as PreGeneratedWorld['moveFlavor'],
     calendar: (snapshot.calendar as GeneratedCalendar | undefined) ?? null,
     worldRules: asArray(snapshot.worldRules) as PreGeneratedWorld['worldRules'],
+    playStyle: playStyleFor(snapshot.playStyle).key,
   }
 }
 

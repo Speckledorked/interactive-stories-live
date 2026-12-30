@@ -690,7 +690,7 @@ ${buildOutcomeBandSection(selectPrimaryOutcomeBand(request.action_mechanics ?? [
 
 ${CAPABILITIES_SECTION}
 ${buildCorruptionSection(request.corruption_theme)}
-${buildAdvancementSection(request.advancement_track)}
+${request.play_style_guidance ? `<play_style>\n${request.play_style_guidance}\n</play_style>\n` : ''}${buildAdvancementSection(request.advancement_track)}
 ${buildSafetySection(request.safety_lines, request.safety_veils)}
 
 ${NPC_TRACKING}

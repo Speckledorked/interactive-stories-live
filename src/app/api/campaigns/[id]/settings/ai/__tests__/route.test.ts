@@ -65,6 +65,20 @@ describe('PATCH', () => {
     }))
   })
 
+  it('saves a chosen play style', async () => {
+    db.campaign.update.mockResolvedValue({ id: 'camp1', playStyle: 'grim' })
+    await PATCH(req({ playStyle: 'grim' }), { params: { id: 'camp1' } })
+    expect(db.campaign.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ playStyle: 'grim' }),
+    }))
+  })
+
+  it('refuses a play style that does not exist', async () => {
+    const response = await PATCH(req({ playStyle: 'nightmare' }), { params: { id: 'camp1' } })
+    expect(response.status).toBe(400)
+    expect(db.campaign.update).not.toHaveBeenCalled()
+  })
+
   it('returns the updated campaign settings', async () => {
     db.campaign.update.mockResolvedValue({ id: 'camp1', aiSystemPrompt: 'Be a good GM', initialWorldSeed: 'seed text', contentModerationLevel: 'standard' })
     const response = await PATCH(req({ aiSystemPrompt: 'Be a good GM', initialWorldSeed: 'seed text' }), { params: { id: 'camp1' } })

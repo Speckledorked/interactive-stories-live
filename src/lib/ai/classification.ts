@@ -57,8 +57,10 @@ import { chatApiKey, chatCompletionsUrl } from '@/lib/ai/provider'
 /** Shared by both providers — the classifier's entire job in one line. */
 export const CLASSIFICATION_SYSTEM_PROMPT = 'You classify RPG actions to game moves. JSON only.'
 
-/** Matches the token budget the OpenAI call has always used. */
-const CLASSIFICATION_MAX_TOKENS = 500
+// One action's answer runs to 100 tokens or more, and a truncated reply loses
+// the whole exchange's rolls, so this has to clear a full table acting at once.
+// At 500, five actions were already too many.
+const CLASSIFICATION_MAX_TOKENS = 2000
 
 export const openaiClassificationProvider: ClassificationProvider = {
   name: 'openai',

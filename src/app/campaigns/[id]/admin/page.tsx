@@ -1,6 +1,7 @@
 // src/app/campaigns/[id]/admin/page.tsx
 'use client'
 
+import { PLAY_STYLE_LIST, playStyleFor } from '@/lib/game/playStyles'
 import { useEffect, useState } from 'react'
 import type { HealthBand } from '@/lib/game/campaignHealthBands'
 import { useRouter, useParams, useSearchParams } from 'next/navigation'
@@ -25,6 +26,7 @@ import {
   gmInstructionsSummary,
   worldSeedSummary,
   moderationSummary,
+  playStyleSummary,
   simulationSummary,
   hasPaidGenerators,
 } from '@/lib/admin/settingSummaries'
@@ -78,6 +80,7 @@ interface Campaign {
   aiSystemPrompt: string
   initialWorldSeed: string
   contentModerationLevel: string
+  playStyle?: string
   corruptionTheme?: unknown
   scenes?: unknown[]
   worldMeta?: {
@@ -581,6 +584,7 @@ export default function AdminPage() {
           aiSystemPrompt: campaign.aiSystemPrompt,
           initialWorldSeed: campaign.initialWorldSeed,
           contentModerationLevel: campaign.contentModerationLevel,
+          playStyle: campaign.playStyle,
         }),
       })
 
@@ -1236,6 +1240,23 @@ export default function AdminPage() {
                     onChange={(e) => setCampaign({ ...campaign, initialWorldSeed: e.target.value })}
                     rows={6}
                   />
+                </SettingDisclosure>
+
+                <SettingDisclosure title="Play Style" summary={playStyleSummary(campaign.playStyle)}>
+                  <p className="text-xs text-myth-ink-faint mb-1">
+                    Changes how actions turn out, starting with the next turn. Nothing that already
+                    happened is affected.
+                  </p>
+                  <Select
+                    aria-label="Play style"
+                    wrapperClassName="mt-1 w-full"
+                    value={playStyleFor(campaign.playStyle).key}
+                    onChange={(e) => setCampaign({ ...campaign, playStyle: e.target.value })}
+                  >
+                    {PLAY_STYLE_LIST.map((style) => (
+                      <option key={style.key} value={style.key}>{style.label}</option>
+                    ))}
+                  </Select>
                 </SettingDisclosure>
 
                 <SettingDisclosure

@@ -71,6 +71,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
         advancementTrack: true,
         calendarConfig: true,
         worldRules: true,
+        playStyle: true,
       },
     })
     if (!campaign) return NextResponse.json({ error: 'Campaign not found' }, { status: 404 })

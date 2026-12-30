@@ -5,6 +5,7 @@
  * Supports JSON format for full data export
  */
 
+import { playStyleFor } from '@/lib/game/playStyles'
 import { prisma } from '@/lib/prisma'
 import { isUniqueConstraintViolation } from '@/lib/game/worldUpdaters/uniqueConstraintGuard';
 import { extractWorldStateChanges } from '@/lib/game/worldStateChanges';
@@ -290,6 +291,7 @@ export class CampaignExporter {
         universe: campaignData.universe,
         aiSystemPrompt: campaignData.aiSystemPrompt,
         initialWorldSeed: campaignData.initialWorldSeed,
+        playStyle: playStyleFor(campaignData.playStyle).key,
         isActive: true,
         memberships: {
           create: {

@@ -42,6 +42,9 @@ vi.mock('@/lib/game/exchange-manager', () => ({
     this.recordAction = vi.fn().mockResolvedValue(undefined)
   }),
 }))
+vi.mock('@/lib/game/resolutionBilling', () => ({
+  preflightPlayerAction: vi.fn().mockResolvedValue({ ok: true }),
+}))
 vi.mock('@/lib/game/resolutionQueue', () => ({
   enqueueSceneResolution: vi.fn().mockResolvedValue(undefined),
   recoverStaleJobs: vi.fn().mockResolvedValue(undefined),
@@ -52,6 +55,7 @@ vi.mock('@/lib/game/mapGenQueue', () => ({
 }))
 
 import { prisma } from '@/lib/prisma'
+import { preflightPlayerAction } from '@/lib/game/resolutionBilling'
 import { requireAuth } from '@/lib/auth'
 import { checkRateLimit } from '@/lib/rateLimit'
 import { moderatePlayerText } from '@/lib/ai/moderation'
@@ -183,6 +187,14 @@ describe('POST /api/campaigns/[id]/scene', () => {
     const response = await call()
     expect(response.status).toBe(423)
     expect(db.playerAction.create).not.toHaveBeenCalled()
+  })
+
+  it('refuses a player who cannot afford the turn before saving anything', async () => {
+    vi.mocked(preflightPlayerAction).mockResolvedValueOnce({ ok: false, error: 'Insufficient balance', details: 'short' })
+    const response = await call()
+    expect(response.status).toBe(402)
+    expect(db.playerAction.create).not.toHaveBeenCalled()
+    expect(enqueueSceneResolution).not.toHaveBeenCalled()
   })
 
   it('creates the action and resolves immediately for an open scene with only one living character', async () => {

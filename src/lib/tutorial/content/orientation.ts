@@ -61,8 +61,8 @@ export const ORIENTATION_CARDS: readonly OrientationCard[] = [
     id: 'scenes-cost',
     title: 'Scenes cost real money',
     body: [
-      'Writing a scene costs real money, and you are charged what it actually cost when the scene ends, split across the players who took part.',
-      'Your balance is on your account. Nothing starts work you cannot cover.',
+      'Writing a scene costs real money, and you are charged after each turn for the work it took, split across the players who took part.',
+      'Your balance is on your account. If it is too low for a turn, you are told before you take it.',
     ],
     learnMore: 'scene-cost',
   },

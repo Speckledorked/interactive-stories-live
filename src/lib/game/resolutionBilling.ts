@@ -1,10 +1,10 @@
 // src/lib/game/resolutionBilling.ts
-// Per-scene billing: who pays, how much, and enforcement. Called from
-// exactly two places in end-scene/route.ts — a preflight check before the
-// scene's final AI resolution call, and the real metered charge after it —
-// so a scene is billed once, covering however many mid-scene exchanges
-// (each action's AI narration + classification) happened along the way,
-// split across whoever took part in it.
+// Scene billing: who pays, how much, and enforcement.
+//
+// chargeForSceneResolution settles whatever a scene has cost since it was
+// last settled. It runs after every resolved turn (resolutionQueue.ts) and
+// again when the scene ends, so a scene nobody ends is still paid for. The
+// preflight checks run before work starts and never charge.
 //
 // This charges the REAL, per-call AI cost recorded in AICostEntry (see
 // cost-tracker.ts), not a flat guess: the flat $0.25/$0.50/$0.75 table this
@@ -12,13 +12,15 @@
 // under-charge by a wide margin depending on scene length and model mix.
 
 import { prisma } from '@/lib/prisma'
-import { checkBalance, deductFunds, formatCurrency } from '@/lib/payment/service'
+import type { Prisma } from '@prisma/client'
+import { checkBalance, chargeUpTo, formatCurrency } from '@/lib/payment/service'
+import { reportError } from '@/lib/monitoring'
 import { pluralize } from '@/lib/format'
 
-// Real AI cost is a few cents at most per scene (see cost-tracker.ts's
-// pricing table) — this multiplier is what actually funds hosting, dev
-// time, and Stripe's own cut on top of the raw token cost.
-const MARGIN_MULTIPLIER = 6
+// What funds hosting, dev time, Stripe's cut and the AI work nobody is billed
+// for (the daily world update) on top of the raw token cost. A narrated turn
+// costs about 5 cents, so a solo player pays about 15.
+const MARGIN_MULTIPLIER = 3
 
 // Whole-cent floor so a cheap scene never rounds down to a free one.
 const MIN_CHARGE_CENTS = 5
@@ -39,6 +41,8 @@ export interface BillingResult {
   ok: boolean
   error?: string
   details?: string
+  /** Cents owed that the payers' balances could not cover. Written off. */
+  shortfallCents?: number
   playerCount?: number
   costPerPlayer?: number
 }
@@ -48,8 +52,35 @@ export function meteredChargeCents(rawCostCents: number): number {
   return Math.max(MIN_CHARGE_CENTS, Math.ceil(rawCostCents * MARGIN_MULTIPLIER))
 }
 
-async function sumSceneAICostCents(sceneId: string): Promise<number> {
-  const result = await prisma.aICostEntry.aggregate({
+type Db = Prisma.TransactionClient
+
+/**
+ * The raw AI cost this scene had reached when it was last settled, or null
+ * if it never has been. Every charge stamps that figure on its ledger row,
+ * so the ledger itself is the record of what is already paid for.
+ */
+async function lastSettledRawCents(db: Db, sceneId: string, payerIds: string[]): Promise<number | null> {
+  const last = await db.transaction.findFirst({
+    where: {
+      userId: { in: payerIds },
+      type: 'DEBIT',
+      metadata: { path: ['sceneId'], equals: sceneId },
+    },
+    orderBy: { createdAt: 'desc' },
+    select: { metadata: true },
+  })
+  const raw = (last?.metadata as { rawCostCents?: unknown } | null)?.rawCostCents
+  return typeof raw === 'number' ? raw : null
+}
+
+/** Pure: what is still owed on a scene, given what was already settled. */
+export function amountDueCents(rawCostCents: number, settledRawCents: number | null): number {
+  const settled = settledRawCents === null ? 0 : meteredChargeCents(settledRawCents)
+  return Math.max(0, meteredChargeCents(rawCostCents) - settled)
+}
+
+async function sumSceneAICostCents(sceneId: string, db: Db = prisma): Promise<number> {
+  const result = await db.aICostEntry.aggregate({
     where: { sceneId },
     _sum: { costMicros: true },
   })
@@ -58,13 +89,14 @@ async function sumSceneAICostCents(sceneId: string): Promise<number> {
 
 async function resolvePayerIds(
   sceneId: string,
-  scene: { currentExchange: number | null; participants: unknown }
+  scene: { currentExchange: number | null; participants: unknown },
+  db: Db = prisma
 ): Promise<string[]> {
   const participants = (scene.participants as any) || {}
   let payerIds: string[] = participants.userIds || []
 
   if (payerIds.length === 0) {
-    const actions = await prisma.playerAction.findMany({
+    const actions = await db.playerAction.findMany({
       where: { sceneId, exchangeNumber: scene.currentExchange ?? 0 },
       select: { userId: true },
     })
@@ -124,11 +156,41 @@ export async function preflightSceneBilling(sceneId: string): Promise<BillingRes
   if (payerIds.length === 0) return { ok: true, playerCount: 0 }
 
   const costSoFarCents = await sumSceneAICostCents(sceneId)
-  const estimatedTotalCents = meteredChargeCents(costSoFarCents) + PREFLIGHT_BUFFER_CENTS
+  const settledRawCents = await lastSettledRawCents(prisma, sceneId, payerIds)
+  const estimatedTotalCents = amountDueCents(costSoFarCents, settledRawCents) + PREFLIGHT_BUFFER_CENTS
   const costPerPlayer = Math.ceil(estimatedTotalCents / payerIds.length)
 
   const affordability = await checkPayersCanAfford(payerIds, costPerPlayer)
   if (!affordability.ok) return affordability
+  return { ok: true, playerCount: payerIds.length, costPerPlayer }
+}
+
+/**
+ * Run BEFORE a player's action is saved, since the last action in a round
+ * starts the AI call by itself. Checks only the player acting: someone else
+ * at the table running dry should not silence them.
+ */
+export async function preflightPlayerAction(sceneId: string, userId: string): Promise<BillingResult> {
+  const scene = await prisma.scene.findUnique({
+    where: { id: sceneId },
+    select: { currentExchange: true, participants: true },
+  })
+  if (!scene) return { ok: true, playerCount: 0 }
+
+  const payerIds = Array.from(new Set([...(await resolvePayerIds(sceneId, scene)), userId]))
+  const rawCostCents = await sumSceneAICostCents(sceneId)
+  const settledRawCents = await lastSettledRawCents(prisma, sceneId, payerIds)
+  const dueCents = amountDueCents(rawCostCents, settledRawCents) + PREFLIGHT_BUFFER_CENTS
+  const costPerPlayer = Math.ceil(dueCents / payerIds.length)
+
+  const check = await checkBalance(userId, costPerPlayer)
+  if (!check.sufficient) {
+    return {
+      ok: false,
+      error: 'Insufficient balance',
+      details: `You have ${formatCurrency(check.currentBalance)} and need about ${formatCurrency(costPerPlayer)} to take this turn. Add funds to keep playing.`,
+    }
+  }
   return { ok: true, playerCount: payerIds.length, costPerPlayer }
 }
 
@@ -143,8 +205,8 @@ export async function preflightSceneBilling(sceneId: string): Promise<BillingRes
  * cannot pay for" described an intention, not the code.
  *
  * Deliberately an estimate rather than a charge: the intro's real cost is
- * unknown until it has been generated, and it is billed at scene end along
- * with every other call the scene makes. This only refuses to *begin* work
+ * unknown until it has been generated, and it is billed with the scene's
+ * first turn. This only refuses to *begin* work
  * that visibly cannot be paid for.
  *
  * Returns ok with playerCount 0 when there is nobody to bill — a scene
@@ -193,46 +255,59 @@ export async function preflightSceneStart(
 }
 
 /**
- * Run AFTER the scene's resolution (and any world turn) has completed, so
- * every AI call this scene made — across however many exchanges it took —
- * has a recorded AICostEntry. Charges the real total, split across
- * whoever took part, regardless of whether resolution ultimately
- * succeeded: the AI spend already happened either way.
+ * Charge for the AI work a scene has done since it was last settled, split
+ * across whoever took part. Safe to call repeatedly and concurrently: it
+ * holds a per-scene lock, and charges nothing when nothing new is owed.
+ *
+ * A player who cannot cover their share pays what they have and the rest is
+ * written off. The AI spend already happened, and it is not the other
+ * players' debt.
+ *
+ * Never throws. A billing failure must not fail the resolution job, which
+ * would retry and narrate the same turn twice.
  */
 export async function chargeForSceneResolution(
   campaignId: string,
   sceneId: string
 ): Promise<BillingResult> {
-  const scene = await prisma.scene.findUnique({
-    where: { id: sceneId },
-    select: { sceneNumber: true, currentExchange: true, participants: true },
-  })
-  if (!scene) {
-    return { ok: false, error: 'Scene not found' }
+  try {
+    return await prisma.$transaction(async tx => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`scene-billing:${sceneId}`}))`
+
+      const scene = await tx.scene.findUnique({
+        where: { id: sceneId },
+        select: { sceneNumber: true, currentExchange: true, participants: true },
+      })
+      if (!scene) return { ok: false, error: 'Scene not found' }
+
+      const payerIds = Array.from(new Set(await resolvePayerIds(sceneId, scene, tx))).sort()
+      if (payerIds.length === 0) return { ok: true, playerCount: 0, costPerPlayer: 0 }
+
+      const rawCostCents = await sumSceneAICostCents(sceneId, tx)
+      const settledRawCents = await lastSettledRawCents(tx, sceneId, payerIds)
+      const dueCents = amountDueCents(rawCostCents, settledRawCents)
+      if (dueCents === 0) return { ok: true, playerCount: payerIds.length, costPerPlayer: 0 }
+
+      const costPerPlayer = Math.ceil(dueCents / payerIds.length)
+      const newRawCents = rawCostCents - (settledRawCents ?? 0)
+      let shortfallCents = 0
+      for (const uid of payerIds) {
+        const taken = await chargeUpTo(
+          tx,
+          uid,
+          costPerPlayer,
+          `Scene #${scene.sceneNumber} (${payerIds.length} ${pluralize(payerIds.length, 'player')}, AI cost $${(newRawCents / 100).toFixed(4)})`,
+          { sceneId, campaignId, rawCostCents }
+        )
+        shortfallCents += costPerPlayer - taken
+      }
+      if (shortfallCents > 0) {
+        console.warn(`Scene ${sceneId}: ${shortfallCents} cents not covered by player balances`)
+      }
+      return { ok: true, playerCount: payerIds.length, costPerPlayer, shortfallCents }
+    })
+  } catch (error) {
+    await reportError('scene-billing-failed', error, { campaignId, sceneId }).catch(() => {})
+    return { ok: false, error: 'Billing failed' }
   }
-
-  const payerIds = await resolvePayerIds(sceneId, scene)
-  if (payerIds.length === 0) {
-    // No one to bill (shouldn't happen — resolution requires an action to
-    // trigger it). Let it through rather than block on an impossible charge.
-    return { ok: true, playerCount: 0, costPerPlayer: 0 }
-  }
-
-  const rawCostCents = await sumSceneAICostCents(sceneId)
-  const totalChargeCents = meteredChargeCents(rawCostCents)
-  const costPerPlayer = Math.ceil(totalChargeCents / payerIds.length)
-
-  const affordability = await checkPayersCanAfford(payerIds, costPerPlayer)
-  if (!affordability.ok) return affordability
-
-  for (const uid of payerIds) {
-    await deductFunds(
-      uid,
-      costPerPlayer,
-      `Scene #${scene.sceneNumber} resolution (${payerIds.length} ${pluralize(payerIds.length, 'player')}, metered AI cost $${(rawCostCents / 100).toFixed(4)})`,
-      { sceneId, campaignId, rawCostCents }
-    )
-  }
-
-  return { ok: true, playerCount: payerIds.length, costPerPlayer }
 }

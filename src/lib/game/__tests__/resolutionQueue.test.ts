@@ -20,6 +20,9 @@ vi.mock('../sceneResolver', () => ({
   resolveScene: vi.fn(),
   getCurrentScene: vi.fn(),
 }))
+vi.mock('../resolutionBilling', () => ({
+  chargeForSceneResolution: vi.fn().mockResolvedValue({ ok: true }),
+}))
 vi.mock('../worldTurn', () => ({
   runWorldTurnIfDue: vi.fn().mockResolvedValue({ ran: false }),
 }))
@@ -27,6 +30,7 @@ vi.mock('../worldTurn', () => ({
 import { prisma } from '@/lib/prisma'
 import { resolveScene } from '../sceneResolver'
 import { runWorldTurnIfDue } from '../worldTurn'
+import { chargeForSceneResolution } from '../resolutionBilling'
 import {
   enqueueSceneResolution,
   processResolutionJob,
@@ -115,6 +119,7 @@ describe('processResolutionJob', () => {
       expect.objectContaining({ data: expect.objectContaining({ status: 'COMPLETED' }) })
     )
     expect(result.status).toBe('completed')
+    expect(chargeForSceneResolution).toHaveBeenCalledTimes(1)
   })
 
   it('returns the job to PENDING on failure while attempts remain', async () => {

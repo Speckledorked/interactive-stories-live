@@ -2,15 +2,13 @@
 // Payment and balance management service
 
 import { prisma } from '@/lib/prisma'
-
-// Minimum balance to add (50 cents)
-export const MINIMUM_ADD_AMOUNT = 50
+import type { Prisma } from '@prisma/client'
 
 
 /**
  * Add funds to a user's account
  * @param userId - The user's ID
- * @param amountInCents - Amount to add in cents (must be >= MINIMUM_ADD_AMOUNT)
+ * @param amountInCents - Amount to add in cents (must be positive)
  * @param description - Description of the transaction
  * @returns Updated balance
  */
@@ -19,34 +17,26 @@ export async function addFunds(
   amountInCents: number,
   description: string = 'Funds added'
 ): Promise<{ success: boolean; newBalance: number; error?: string }> {
-  if (amountInCents < MINIMUM_ADD_AMOUNT) {
+  // The minimum purchase is checkout's rule, not the ledger's (see limits.ts).
+  if (!(amountInCents > 0)) {
     return {
       success: false,
       newBalance: 0,
-      error: `Minimum amount to add is $${MINIMUM_ADD_AMOUNT / 100}`
+      error: 'Amount must be positive'
     }
   }
 
   try {
     const result = await prisma.$transaction(async (tx) => {
-      // Get current user balance
-      const user = await tx.user.findUnique({
+      // One atomic increment. Reading the balance and writing back a total
+      // would erase any scene charge that landed in between.
+      const user = await tx.user.update({
         where: { id: userId },
+        data: { balance: { increment: amountInCents } },
         select: { balance: true }
       })
-
-      if (!user) {
-        throw new Error('User not found')
-      }
-
-      const balanceBefore = user.balance
-      const balanceAfter = balanceBefore + amountInCents
-
-      // Update user balance
-      await tx.user.update({
-        where: { id: userId },
-        data: { balance: balanceAfter }
-      })
+      const balanceAfter = user.balance
+      const balanceBefore = balanceAfter - amountInCents
 
       // Create transaction record
       await tx.transaction.create({
@@ -78,75 +68,30 @@ export async function addFunds(
 }
 
 /**
- * Deduct funds from a user's account for AI usage
- * @param userId - The user's ID
- * @param amountInCents - Amount to deduct in cents
- * @param description - Description of the transaction
- * @param metadata - Additional metadata (e.g., sceneId, tokens used)
- * @returns Success status and new balance
+ * Take up to `amountInCents` from a user, never below zero, inside the
+ * caller's transaction. Returns what was actually taken.
  */
-export async function deductFunds(
+export async function chargeUpTo(
+  tx: Prisma.TransactionClient,
   userId: string,
   amountInCents: number,
   description: string,
-  metadata?: Record<string, any>
-): Promise<{ success: boolean; newBalance: number; transactionId?: string; error?: string }> {
-  try {
-    const result = await prisma.$transaction(async (tx) => {
-      // Get current user balance
-      const user = await tx.user.findUnique({
-        where: { id: userId },
-        select: { balance: true }
-      })
+  metadata: Prisma.InputJsonObject
+): Promise<number> {
+  // Locks the row so a second charge waits and then sees the new balance.
+  const rows = await tx.$queryRaw<{ balance: number }[]>`
+    SELECT balance FROM "User" WHERE id = ${userId} FOR UPDATE
+  `
+  const balanceBefore = rows[0]?.balance ?? 0
+  const taken = Math.min(balanceBefore, amountInCents)
+  if (taken <= 0) return 0
 
-      if (!user) {
-        throw new Error('User not found')
-      }
-
-      const balanceBefore = user.balance
-
-      // Check if user has sufficient balance
-      if (balanceBefore < amountInCents) {
-        throw new Error('Insufficient balance')
-      }
-
-      const balanceAfter = balanceBefore - amountInCents
-
-      // Update user balance
-      await tx.user.update({
-        where: { id: userId },
-        data: { balance: balanceAfter }
-      })
-
-      // Create transaction record
-      const transaction = await tx.transaction.create({
-        data: {
-          userId,
-          type: 'DEBIT',
-          amount: -amountInCents,
-          balanceBefore,
-          balanceAfter,
-          description,
-          metadata: metadata || {}
-        }
-      })
-
-      return { newBalance: balanceAfter, transactionId: transaction.id }
-    })
-
-    return {
-      success: true,
-      newBalance: result.newBalance,
-      transactionId: result.transactionId
-    }
-  } catch (error) {
-    console.error('Error deducting funds:', error)
-    return {
-      success: false,
-      newBalance: 0,
-      error: error instanceof Error ? error.message : 'Unknown error'
-    }
-  }
+  const balanceAfter = balanceBefore - taken
+  await tx.user.update({ where: { id: userId }, data: { balance: balanceAfter } })
+  await tx.transaction.create({
+    data: { userId, type: 'DEBIT', amount: -taken, balanceBefore, balanceAfter, description, metadata }
+  })
+  return taken
 }
 
 /**

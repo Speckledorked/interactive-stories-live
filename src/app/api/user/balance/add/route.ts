@@ -6,7 +6,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/auth'
 import { stripe } from '@/lib/stripe'
 import { ErrorResponse } from '@/types/api'
-import { MINIMUM_ADD_AMOUNT, formatCurrency } from '@/lib/payment/service'
+import { formatCurrency } from '@/lib/payment/service'
+import { MINIMUM_TOP_UP_CENTS } from '@/lib/payment/limits'
 import { getAppUrl } from '@/lib/appUrl'
 import { handleRouteErrorWithDetails } from '@/lib/api/errors'
 import { checkRateLimit, rateLimitExceededResponse, BALANCE_CHECKOUT_LIMIT } from '@/lib/rateLimit'
@@ -41,11 +42,11 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    if (body.amountInCents < MINIMUM_ADD_AMOUNT) {
+    if (body.amountInCents < MINIMUM_TOP_UP_CENTS) {
       return NextResponse.json<ErrorResponse>(
         {
-          error: `Minimum amount is ${formatCurrency(MINIMUM_ADD_AMOUNT)}`,
-          details: `You must add at least ${formatCurrency(MINIMUM_ADD_AMOUNT)} to your account`
+          error: `Minimum amount is ${formatCurrency(MINIMUM_TOP_UP_CENTS)}`,
+          details: `You must add at least ${formatCurrency(MINIMUM_TOP_UP_CENTS)} to your account`
         },
         { status: 400 }
       )

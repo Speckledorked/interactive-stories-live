@@ -88,11 +88,24 @@ async function accessToken(creds: FcmCredentials): Promise<string | null> {
   }
 
   const now = Math.floor(Date.now() / 1000)
-  const assertion = jwt.sign(
-    { iss: creds.clientEmail, scope: FCM_SCOPE, aud: TOKEN_URL, iat: now, exp: now + 3600 },
-    creds.privateKey,
-    { algorithm: 'RS256' }
-  )
+
+  // Signing parses the key, so a mis-pasted FCM_PRIVATE_KEY throws here,
+  // before any request is made. Named separately from a failed exchange
+  // because the fix is different: re-paste the key.
+  let assertion: string
+  try {
+    assertion = jwt.sign(
+      { iss: creds.clientEmail, scope: FCM_SCOPE, aud: TOKEN_URL, iat: now, exp: now + 3600 },
+      creds.privateKey,
+      { algorithm: 'RS256' }
+    )
+  } catch (error) {
+    console.error(
+      'FCM_PRIVATE_KEY could not be used to sign; check how it was pasted:',
+      error instanceof Error ? error.message : 'unknown error'
+    )
+    return null
+  }
 
   try {
     const response = await fetch(TOKEN_URL, {

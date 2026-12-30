@@ -8,9 +8,8 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
-vi.mock('jsonwebtoken', () => ({
-  default: { sign: () => 'signed-assertion' },
-}))
+const { sign } = vi.hoisted(() => ({ sign: vi.fn() }))
+vi.mock('jsonwebtoken', () => ({ default: { sign } }))
 
 vi.mock('@/lib/prisma', () => ({
   prisma: {
@@ -63,6 +62,7 @@ const payload = { title: 'The world moved', message: 'Two turns passed while you
 beforeEach(() => {
   vi.clearAllMocks()
   vi.resetModules()
+  sign.mockReset().mockReturnValue('signed-assertion')
   delete process.env.FCM_PROJECT_ID
   delete process.env.FCM_CLIENT_EMAIL
   delete process.env.FCM_PRIVATE_KEY
@@ -168,6 +168,26 @@ describe('sendNativePushToUser', () => {
 
     const { sendNativePushToUser } = await import('../device-push')
     expect(await sendNativePushToUser('u1', payload)).toBe(0)
+  })
+
+  it('returns 0 and names the variable when the private key cannot sign', async () => {
+    configure()
+    const fetchMock = stubFetch()
+    vi.stubGlobal('fetch', fetchMock)
+    vi.mocked(prisma.deviceToken.findMany).mockResolvedValue([device('a')] as never)
+    // The real library, so this pins what an unparseable key actually does.
+    const real = await vi.importActual<typeof import('jsonwebtoken')>('jsonwebtoken')
+    const realSign = (real as unknown as { default?: typeof real }).default?.sign ?? real.sign
+    sign.mockImplementation(realSign as never)
+
+    const { sendNativePushToUser } = await import('../device-push')
+    await expect(sendNativePushToUser('u1', payload)).resolves.toBe(0)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(prisma.deviceToken.deleteMany).not.toHaveBeenCalled()
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining('FCM_PRIVATE_KEY'),
+      expect.any(String)
+    )
   })
 
   it('reuses one access token across sends instead of re-authenticating each time', async () => {

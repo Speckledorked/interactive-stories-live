@@ -107,7 +107,7 @@ const SCENES: Array<{ title: string; request: AIGMRequest }> = [
   {
     title: 'A clean success',
     request: scene([KESS],
-      'The Tidehouse after midnight. One clerk asleep at the front desk, his candle guttering. The ledger room is past him, up a stair that complains.',
+      'The Tidehouse after midnight. One clerk asleep at the front desk, his candle guttering. The ledger room is past him, up a flight of old wooden stairs.',
       [act(KESS, "I go up the wall side of the stairs, find the page for the night of the raid, and read who signed for Ivo.", { move_name: 'Move Unseen', outcome: 'strongHit', outcome_text: 'You do it, cleanly.' })]),
   },
   {

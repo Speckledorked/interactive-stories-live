@@ -9,6 +9,7 @@ import { PLAYER_TEXT_OPEN, PLAYER_TEXT_CLOSE, PLAYER_TEXT_PROMPT_RULE } from '..
 import { describe, it, expect } from 'vitest'
 import { buildSystemPrompt, buildUserPrompt } from '../scenePrompt'
 import { ClockChangeSchema, InventoryItemSchema, TimelineEventSchema } from '../schema'
+import { NO_PERSONIFICATION_RULE } from '../proseRules'
 import type { AIGMRequest } from '../client'
 import type { ActionMechanics } from '@/lib/game/resolution'
 
@@ -269,6 +270,12 @@ describe('buildSystemPrompt — scene ending signal (definitive end-scene)', () 
     const prompt = buildSystemPrompt(makeEndingRequest(true, null))
     const section = prompt.slice(prompt.indexOf('<scene_ending>'), prompt.indexOf('</scene_ending>'))
     expect(section).not.toMatch(/stakes established/i)
+  })
+})
+
+describe('buildSystemPrompt — no personified objects', () => {
+  it('carries the shared rule', () => {
+    expect(buildSystemPrompt(makeRequest([]))).toContain(NO_PERSONIFICATION_RULE)
   })
 })
 

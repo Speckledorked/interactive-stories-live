@@ -9,6 +9,7 @@
 // below produces the exact same text it always did — this is a pure
 // extraction, not a rewrite of any prompt content.
 
+import { NO_PERSONIFICATION_RULE } from './proseRules'
 import type { AIGMRequest } from './client'
 import { delimitPlayerText, PLAYER_TEXT_PROMPT_RULE } from './playerText'
 import { selectPrimaryOutcomeBand, type ActionMechanics } from '@/lib/game/resolution'
@@ -78,6 +79,8 @@ BANNED WRITING PATTERNS - NEVER USE:
 ❌ Poetic language, flowery adjectives, or literary prose
 ❌ "The world seems to...", "Everything feels...", "The moment stretches..."
 
+${NO_PERSONIFICATION_RULE}
+
 REQUIRED WRITING STYLE:
 ✓ Start with WHAT HAPPENED (the outcome)
 ✓ Use CHARACTER DIALOGUE for 30%+ of your response
@@ -96,7 +99,7 @@ BAD EXAMPLE (NEVER DO THIS):
 "Metallic shrieks echo through the air, a cacophony of crumpling steel and splintering circuits. The colossal shadow of the main robot looms over the evaluation area, its mechanical limbs poised like the claws of a predator ready to strike."
 
 GOOD EXAMPLE (ALWAYS DO THIS):
-"The boy's electricity hits the giant robot dead-on. It stumbles, servos whining. 'He got it!' a girl shouts. 'Not for long,' Present Mic's voice booms. The robot's chest cannon lights up, targeting the group."
+"The boy's electricity hits the giant robot dead-on. It stumbles, servos grinding. 'He got it!' a girl shouts. 'Not for long,' Present Mic's voice booms. The robot's chest cannon lights up, targeting the group."
 
 REMEMBER: If you're describing atmosphere instead of showing action and dialogue, you're doing it WRONG.
 </storytelling_principles>`
@@ -1018,6 +1021,7 @@ CRITICAL REMINDERS:
 
 ✓ FOCUS: What happened, how NPCs reacted, what the player now faces
 ✓ ONE BEAT: Reread your ending. If the player would have wanted to act earlier, cut back to that point
+✓ OBJECTS ARE OBJECTS: no feelings, intentions or speech for things and places
 ✓ BREVITY: Cut ruthlessly
 
 Respond with valid JSON matching the schema.

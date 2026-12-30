@@ -3,6 +3,7 @@
 // JSON-schema) AI call that opens a fresh scene after the previous one
 // resolved, moved out of worldState.ts.
 
+import { NO_PERSONIFICATION_RULE } from './proseRules'
 import { reportError } from '@/lib/monitoring'
 import { prisma } from '@/lib/prisma'
 import { callChatCompletion } from '@/lib/ai/chatCompletion'
@@ -329,17 +330,28 @@ Generate an engaging, atmospheric scene introduction that:
 
 ${openingGuidance}
 
+${NO_PERSONIFICATION_RULE}
+
 Write ONLY the scene introduction. No JSON, no meta-commentary, no character sheets.`
 
   try {
-    const result = await callChatCompletion({
+    // Same model order as scene narration, so an outage costs a player a
+    // change of voice at worst, not the canned opening below.
+    const introWith = (model: string) => callChatCompletion({
       apiKey,
-      model: AI_MODELS.FLAGSHIP, // Flagship model for scene intros - first impression shapes the whole session
+      model,
       systemPrompt: 'You are an evocative, atmospheric storyteller and game master. You show, don\'t tell. You create tension through imagery and implication, not explanation.',
       userPrompt: prompt,
       temperature: 0.9, // Higher creativity for more varied, atmospheric openings
       maxTokens: 600, // Shorter, punchier scenes (2-3 paragraphs)
     })
+    let model = AI_MODELS.FLAGSHIP
+    let result = await introWith(model)
+    if (!result.ok && AI_MODELS.BACKUP !== model) {
+      console.error(`Scene intro failed on ${model} (${result.status}); trying ${AI_MODELS.BACKUP}`)
+      model = AI_MODELS.BACKUP
+      result = await introWith(model)
+    }
 
     if (!result.ok) {
       throw new Error(`OpenAI API error: ${result.status}`)
@@ -349,7 +361,7 @@ Write ONLY the scene introduction. No JSON, no meta-commentary, no character she
 
     await recordAICost({
       campaignId,
-      model: AI_MODELS.FLAGSHIP,
+      model: model,
       requestType: 'scene_intro',
       inputTokens: result.usage.prompt_tokens || estimateTokenCount(prompt),
       outputTokens: result.usage.completion_tokens || estimateTokenCount(sceneIntro),

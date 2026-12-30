@@ -11,6 +11,7 @@ beforeEach(() => {
   vi.stubEnv('OPENAI_API_KEY', 'openai-key')
   vi.stubEnv('AI_GATEWAY_API_KEY', '')
   vi.stubEnv('AI_MODEL_FLAGSHIP', '')
+  vi.stubEnv('AI_MODEL_BACKUP', '')
   vi.stubEnv('AI_MODEL_EFFICIENT', '')
 })
 afterEach(() => {
@@ -36,6 +37,7 @@ describe('provider selection', () => {
   it('has a real price for each default gateway model', () => {
     vi.stubEnv('AI_GATEWAY_API_KEY', 'gw-key')
     expect(AI_PRICING[AI_MODELS.FLAGSHIP]).toBeDefined()
+    expect(AI_PRICING[AI_MODELS.BACKUP]).toBeDefined()
     expect(AI_PRICING[AI_MODELS.EFFICIENT]).toBeDefined()
   })
 

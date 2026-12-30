@@ -13,7 +13,7 @@ import { repairUnreportedAdherence } from './outcomeEchoRepair'
 import { validateWorldTurnResponse } from './validation'
 import { circuitBreakerManager } from './circuit-breaker'
 import { AICostTracker, estimateTokenCount, recordAICost } from './cost-tracker'
-import { AI_MODELS } from './models'
+import { AI_MODELS, narrationChain } from './models'
 import { AMBITION_CATEGORY_OPTIONS } from '@/lib/game/tick/ambitionTick'
 import type { SceneProgress } from './schema'
 import { chatApiKey, chatCompletionsUrl } from '@/lib/ai/provider'
@@ -707,7 +707,7 @@ async function attemptAIGM(
         'Authorization': `Bearer ${apiKey}`
       },
       body: JSON.stringify({
-        model, // #116: FLAGSHIP on the primary attempt, EFFICIENT on the one fallback attempt (see callAIGM)
+        model, // #116: whichever model callAIGM is trying
         messages: [
           {
             role: 'system',
@@ -953,13 +953,11 @@ async function attemptAIGM(
 /**
  * Call the OpenAI API with a structured prompt.
  * Phase 15: validation, caching, circuit breaker, and cost tracking.
- * #116: a multi-model fallback chain — AI_MODELS.FLAGSHIP first, then one
- * fallback attempt against AI_MODELS.EFFICIENT if the primary attempt hard-
- * fails OR the circuit breaker is already open for this campaign. Never
- * chained further: a fallback failure surfaces to the caller exactly like
- * today's single-model failure did.
+ * #116: a multi-model fallback chain (narrationChain in models.ts): each
+ * model gets one attempt, in order. An open circuit breaker skips the first.
+ * When the last one fails, its error surfaces to the caller.
  *
- * #230: `request` is reused byte-identical across both attempts — no
+ * #230: `request` is reused byte-identical across all attempts — no
  * model-aware re-trimming happens here, on purpose. See
  * tokenBudget.ts's DEFAULT_TOKEN_BUDGET comment for why that's safe (same-
  * generation mini variants share their flagship's context window).
@@ -984,21 +982,24 @@ export async function callAIGM(
   // cheaper attempt is still worth one try before giving up entirely.
   const circuitOpen = campaignId ? !(await circuitBreakerManager.ensureHydrated(campaignId)).canAttempt() : false
 
-  if (!circuitOpen) {
-    try {
-      const result = await attemptAIGM(request, AI_MODELS.FLAGSHIP, campaignId, sceneId, options)
-      devLog(`✅ Served by ${AI_MODELS.FLAGSHIP}`)
-      return result
-    } catch (primaryError) {
-      console.error(`⚠️ ${AI_MODELS.FLAGSHIP} call failed — falling back to ${AI_MODELS.EFFICIENT}:`, primaryError)
-    }
-  } else {
-    console.error(`🚫 Circuit breaker OPEN for campaign ${campaignId} — skipping ${AI_MODELS.FLAGSHIP}, trying ${AI_MODELS.EFFICIENT} as a fallback`)
+  const [primary, ...fallbacks] = narrationChain()
+  const models = circuitOpen ? fallbacks : [primary, ...fallbacks]
+  if (circuitOpen) {
+    console.error(`🚫 Circuit breaker OPEN for campaign ${campaignId} — skipping ${primary}`)
   }
 
-  const fallbackResult = await attemptAIGM(request, AI_MODELS.EFFICIENT, campaignId, sceneId, options)
-  devLog(`✅ Served by fallback model ${AI_MODELS.EFFICIENT}`)
-  return fallbackResult
+  let lastError: unknown = new Error('No narration model available')
+  for (const model of models) {
+    try {
+      const result = await attemptAIGM(request, model, campaignId, sceneId, options)
+      devLog(`✅ Served by ${model}`)
+      return result
+    } catch (error) {
+      console.error(`⚠️ Narration failed on ${model}:`, error)
+      lastError = error
+    }
+  }
+  throw lastError
 }
 
 // buildSystemPrompt moved to scenePrompt.ts (broken into one function/

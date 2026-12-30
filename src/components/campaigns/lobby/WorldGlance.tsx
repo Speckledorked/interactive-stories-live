@@ -1,11 +1,9 @@
 import Link from 'next/link'
-import { ArrowRight, Castle, Hourglass, MapPin, Scroll, Users } from 'lucide-react'
+import { ArrowRight, Castle, Clock, MapPin, Scroll, Users } from 'lucide-react'
 import { SectionHeader } from '@/components/ui/section-header'
-import { resolveWorldTurnHours } from '@/lib/game/tick/pacing'
-import { describeWorldTurnApproach } from '@/lib/game/entityStats'
 
-// The size of the world at a glance: what the party has met and found, how
-// close the world is to moving, and the way to the map. What is HAPPENING
+// The size of the world at a glance: what the party has met and found, what
+// time it is there, and the way to the map. What is HAPPENING
 // in the world is WorldToday's job.
 //
 // Every tile links somewhere real. Two columns on a phone rather than a
@@ -28,7 +26,7 @@ function GlanceTile({
     >
       <Icon className="h-7 w-7 flex-shrink-0 text-myth-accent" />
       <div className="min-w-0">
-        <p className={`font-display font-semibold leading-tight text-myth-ink ${value.length > 4 ? 'text-base' : 'text-xl'}`}>{value}</p>
+        <p className="font-display text-xl font-semibold leading-tight text-myth-ink">{value}</p>
         <p className="text-xs text-myth-ink-muted">{label}</p>
       </div>
     </Link>
@@ -39,17 +37,15 @@ export function WorldGlance({
   campaignId,
   counts,
   turnNumber,
-  hoursSinceWorldTurn,
-  worldTurnHours,
+  elapsedGameHours,
 }: {
   campaignId: string
   counts: { npcs: number; factions: number; locations: number; threads: number }
   turnNumber: number
-  hoursSinceWorldTurn: number
-  worldTurnHours: number | null
+  elapsedGameHours: number
 }) {
   const worldHref = (type: string) => `/campaigns/${campaignId}/world?type=${type}`
-  const approach = hoursSinceWorldTurn / resolveWorldTurnHours({ worldTurnHours })
+  const hour = Math.floor(Math.max(0, elapsedGameHours) % 24)
 
   return (
     <div className="space-y-3">
@@ -60,9 +56,9 @@ export function WorldGlance({
         <GlanceTile icon={MapPin} value={String(counts.locations)} label="Locations" href={worldHref('LOCATION')} />
         <GlanceTile icon={Scroll} value={String(counts.threads)} label="Active threads" href={worldHref('CLOCK')} />
         <GlanceTile
-          icon={Hourglass}
-          value={describeWorldTurnApproach(approach)}
-          label="The world moves"
+          icon={Clock}
+          value={`${hour}:00`}
+          label="World clock"
           href={`/campaigns/${campaignId}/chronicle`}
         />
         <Link

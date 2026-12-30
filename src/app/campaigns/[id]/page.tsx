@@ -465,8 +465,7 @@ export default function CampaignLobbyPage() {
             threads: activeThreads.length,
           }}
           turnNumber={campaign.worldMeta?.currentTurnNumber || 0}
-          hoursSinceWorldTurn={campaign.worldMeta?.hoursSinceWorldTurn ?? 0}
-          worldTurnHours={campaign.worldMeta?.worldTurnHours ?? null}
+          elapsedGameHours={campaign.worldMeta?.totalElapsedGameHours ?? 0}
         />
 
         <WorldChronicle narration={campaign.worldMeta?.chronicleNarration ?? null} />

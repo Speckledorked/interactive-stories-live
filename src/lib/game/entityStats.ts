@@ -99,17 +99,6 @@ export function describeThread(filled: number): string {
 }
 
 /**
- * How near the next world turn is, given banked in-game hours over the
- * hours it takes. The world moves on fictional time, so this can never be
- * a countdown, and the bank can hold more than one turn's worth.
- */
-export function describeWorldTurnApproach(ratio: number): string {
-  if (ratio < 0.5) return 'Not yet'
-  if (ratio < 1) return 'Soon'
-  return 'Any moment'
-}
-
-/**
  * Tone for a stability meter — low stability is bad, so this inverts
  * relative to a plain progress bar.
  */

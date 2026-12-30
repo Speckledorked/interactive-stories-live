@@ -19,7 +19,7 @@ import { put } from '@vercel/blob'
  * the same contract generateSceneImage has.
  */
 export async function uploadSceneImage(sceneId: string, imageBuffer: Buffer, contentType: string): Promise<string> {
-  const extension = contentType === 'image/png' ? 'png' : 'jpg'
+  const extension = contentType.replace('image/', '').replace('jpeg', 'jpg')
   const blob = await put(`scene-images/${sceneId}.${extension}`, imageBuffer, {
     access: 'public',
     contentType,

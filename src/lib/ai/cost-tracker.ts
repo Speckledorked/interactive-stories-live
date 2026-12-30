@@ -146,6 +146,11 @@ export const AI_PRICING: Record<string, PricingEntry> = {
   // token-count self-check the way chat-completion usage.total_tokens does.
   'gpt-image-1': {
     flatCostPerRequest: 0.04
+  },
+  // Billed by output tokens, but every image we request is the same size;
+  // measured at $0.0131 each on 2026-12-30.
+  'microsoft/mai-image-2.7-flash': {
+    flatCostPerRequest: 0.0131
   }
 }
 

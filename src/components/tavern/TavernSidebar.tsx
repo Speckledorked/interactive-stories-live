@@ -32,18 +32,19 @@ import {
   ScrollText,
   Settings as SettingsIcon,
   LogOut,
+  ChevronsUpDown,
   Swords,
   Landmark,
   Clock,
   Target,
 } from 'lucide-react'
 import { authenticatedFetch, logout } from '@/lib/clientAuth'
+import { CompassMark } from '@/components/ui/compass-mark'
 
 interface CampaignIdentity {
   title: string
-  universe: string | null
   turnNumber: number
-  inGameDate: string | null
+  heroImageUrl: string | null
 }
 
 interface NavLink {
@@ -68,10 +69,7 @@ export function TavernSidebar({
   const campaignHome = campaignId ? `/campaigns/${campaignId}` : null
   const isCampaignHome = campaignHome !== null && pathname === campaignHome
 
-  // Small campaign-identity summary shown below the nav list — the
-  // sidebar otherwise only carries links, never the campaign's own
-  // title/genre/turn/date, unlike the lobby hero which already has all
-  // of it. One lightweight fetch on mount against the existing campaign
+  // The current campaign, pinned below the nav list as the way to switch. One lightweight fetch on mount against the existing campaign
   // GET route (no new endpoint); silently renders nothing on failure,
   // same graceful-degradation convention as the lobby's own widgets.
   const [identity, setIdentity] = useState<CampaignIdentity | null>(null)
@@ -86,9 +84,8 @@ export function TavernSidebar({
         if (!data?.campaign) return
         setIdentity({
           title: data.campaign.title,
-          universe: data.campaign.universe ?? null,
           turnNumber: data.campaign.worldMeta?.currentTurnNumber ?? 0,
-          inGameDate: data.campaign.worldMeta?.currentInGameDate ?? null,
+          heroImageUrl: data.campaign.heroImageStatus === 'READY' ? data.campaign.heroImageUrl : null,
         })
       })
       .catch(() => {})
@@ -214,17 +211,16 @@ export function TavernSidebar({
       <Link
         key={link.href}
         href={link.href}
-        // The gold left-rule is the active marker; the accent tint behind
-        // it is secondary. Inactive items carry a transparent rule of the
-        // same width so nothing shifts horizontally when selection moves.
-        className={`flex min-h-[44px] items-center gap-3 rounded-r-lg border-l-2 px-3 py-2.5 text-sm transition-colors ${
+        // Inactive items carry a transparent rule of the same width so
+        // nothing shifts horizontally when selection moves.
+        className={`flex min-h-[40px] items-center gap-3 rounded-lg border-l-[3px] px-3 py-2 text-[15px] transition-colors ${
           active
-            ? 'border-myth-gold bg-myth-accent/10 text-myth-accent'
+            ? 'border-myth-accent bg-gradient-to-r from-myth-accent/25 to-myth-accent/5 font-medium text-myth-ink'
             : 'border-transparent text-myth-ink-muted hover:bg-myth-surface-sunken hover:text-myth-ink'
         }`}
       >
-        <link.icon className="h-4 w-4 flex-shrink-0" />
-        <span className="truncate uppercase tracking-wide">{link.label}</span>
+        <link.icon className={`h-[18px] w-[18px] flex-shrink-0 ${active ? 'text-myth-accent' : ''}`} />
+        <span className="truncate">{link.label}</span>
       </Link>
     )
   }
@@ -233,30 +229,26 @@ export function TavernSidebar({
     group.length === 0 ? null : (
       <div>
         {label && (
-          <p className="mb-1 px-3 font-mono text-xs uppercase tracking-wider text-myth-ink-faint">{label}</p>
+          <p className="mb-1 px-3 text-sm text-myth-ink-faint">{label}</p>
         )}
-        <div className="space-y-1">{group.map(renderLink)}</div>
+        <div className="space-y-0.5">{group.map(renderLink)}</div>
       </div>
     )
 
   return (
     <aside className="fixed left-0 top-0 bottom-0 z-30 hidden w-64 flex-col border-r border-myth-border bg-myth-surface lg:flex">
-      <div className="flex flex-col items-center gap-3 border-b border-myth-gold/20 px-4 py-5">
-        <div className="flex items-center gap-3">
-          <span aria-hidden className="text-xs tracking-widest text-myth-gold/50">◈──</span>
-          {/* Links home now that `/` is a real page rather than a redirect.
-              It stays an <h1> for the outline; the anchor is inside it. */}
-          <h1 className="font-display text-xl tracking-[0.15em] text-myth-gold">
-            <Link href="/" className="transition-opacity hover:opacity-80">
-              MythOS
-            </Link>
-          </h1>
-          <span aria-hidden className="text-xs tracking-widest text-myth-gold/50">──◈</span>
-        </div>
+      <div className="flex flex-col items-center border-b border-myth-border px-4 pb-4 pt-5 text-myth-gold">
+        <CompassMark className="h-12 w-12" />
+        {/* It stays an <h1> for the outline; the anchor is inside it. */}
+        <h1 className="mt-2 font-display text-2xl tracking-[0.08em]">
+          <Link href="/" className="transition-opacity hover:opacity-80">
+            MythOS
+          </Link>
+        </h1>
         {/* The tagline is context-dependent on purpose: inside a campaign
             this rail is the game-master console, and at account level it's
             the product's own line. */}
-        <p className="-mt-2 text-[11px] tracking-[0.2em] text-myth-gold">
+        <p className="text-[11px] tracking-[0.2em]">
           {campaignHome ? 'GAME MASTER' : 'THE WORLD REMEMBERS.'}
         </p>
       </div>
@@ -266,22 +258,30 @@ export function TavernSidebar({
         {renderSection('World', worldLinks)}
         {renderSection('Campaign', campaignLinks)}
 
-        {identity && (
-          <div className="rounded-lg border border-myth-border bg-myth-surface-raised px-3 py-3">
-            <p className="truncate font-display text-sm font-semibold text-myth-ink">{identity.title}</p>
-            {identity.universe && <p className="mt-0.5 truncate text-xs italic text-myth-ink-faint">{identity.universe}</p>}
-            <p className="mt-2 font-mono text-xs text-myth-ink-muted">
-              Turn {identity.turnNumber}
-              {identity.inGameDate ? ` · ${identity.inGameDate}` : ''}
-            </p>
-          </div>
-        )}
-
         {campaignPrimary.length > 0 && renderSection(null, globalLinks)}
         {renderSection('Account', accountLinks)}
       </nav>
 
-      <div className="border-t border-myth-border p-2">
+      <div className="space-y-1 border-t border-myth-border p-3">
+        {identity && (
+          <Link
+            href="/campaigns"
+            aria-label={`${identity.title}. Switch campaign`}
+            className="flex min-h-[52px] items-center gap-3 rounded-lg border border-myth-accent/50 bg-myth-surface-raised p-2 transition-colors hover:border-myth-accent"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element -- same convention as CampaignHero's banner. */}
+            <img
+              src={identity.heroImageUrl ?? '/images/lobby/default-banner.webp'}
+              alt=""
+              className="h-9 w-9 flex-shrink-0 rounded object-cover"
+            />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-display text-sm font-semibold text-myth-ink">{identity.title}</span>
+              <span className="block text-xs text-myth-ink-muted">Turn {identity.turnNumber}</span>
+            </span>
+            <ChevronsUpDown className="h-4 w-4 flex-shrink-0 text-myth-ink-muted" />
+          </Link>
+        )}
         <button
           onClick={() => logout()}
           className="flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-myth-danger transition-colors hover:bg-myth-danger/10"

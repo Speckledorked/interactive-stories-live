@@ -1,6 +1,6 @@
 # MythOS "myth" design system
 
-The `myth` visual system (parchment/leather aesthetic) lives in
+The `myth` visual system (parchment in light mode, violet near-black in dark) lives in
 `src/app/globals.css` — `--myth-*` CSS custom properties, light + dark via
 `prefers-color-scheme` plus an explicit `[data-theme]` override driven by
 the Light/Dark/System control in Settings — and is mapped into Tailwind via
@@ -73,6 +73,13 @@ background and foreground on the same element. The migration produced two
 of these (`bg-myth-danger` + `text-myth-danger`, i.e. invisible text) by
 dropping the alpha off a tint. Tints are `/10`; solid fills need an `-ink`
 foreground.
+
+### Text over artwork stays dark in both themes
+
+`CampaignHero` and the map tile set `data-theme="dark"` on themselves. The
+token block in `globals.css` applies to any element, so everything inside
+uses the dark palette whatever the page's theme. Do the same for any new
+text laid over an image.
 
 ## Type scale — use `SectionHeader`, don't hand-roll
 

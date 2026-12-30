@@ -90,6 +90,14 @@ export function describeStability(score: number): string {
   return 'Entrenched'
 }
 
+/** Diegetic band for how full a story clock is, 0-100. Same bands as stability. */
+export function describeThread(filled: number): string {
+  if (filled < 25) return 'Stirring'
+  if (filled < 50) return 'Building'
+  if (filled < 75) return 'Coming to a head'
+  return 'Close to breaking'
+}
+
 /**
  * Tone for a stability meter — low stability is bad, so this inverts
  * relative to a plain progress bar.
@@ -105,6 +113,13 @@ export function threatTone(level: number): 'good' | 'warn' | 'danger' {
   if (level >= 4) return 'danger'
   if (level >= 3) return 'warn'
   return 'good'
+}
+
+/** Who is winning a war, in words. Positive momentum favours the attacker. */
+export function describeWar(attacker: string, defender: string, momentum: number): string {
+  if (momentum >= 20) return `${attacker} is gaining ground against ${defender}`
+  if (momentum <= -20) return `${defender} is driving back ${attacker}`
+  return `${attacker} and ${defender} are locked in a stalemate`
 }
 
 /**

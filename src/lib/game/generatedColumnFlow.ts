@@ -180,6 +180,10 @@ export const GENERATED_COLUMN_FLOWS: DataFlow[] = [
       'src/app/api/campaigns/[id]/characters/[characterId]/route.ts': 'deliver',
       'src/components/character/CharacterSheetDisplay.tsx': 'consume',
       'src/components/character/CharacterSnapshotModal.tsx': 'consume',
+      // The campaign GET returns every scalar column, so this page has it
+      // without a select; the roster turns it into a status word.
+      'src/app/campaigns/[id]/page.tsx': 'deliver',
+      'src/components/campaigns/lobby/CharacterRoster.tsx': 'consume',
     },
   },
   {
@@ -301,6 +305,8 @@ export const GENERATED_COLUMN_FLOWS: DataFlow[] = [
       // here.
       'src/app/api/campaigns/[id]/publish/route.ts': 'deliver',
       'src/lib/worlds/worldSnapshot.ts': 'consume',
+      // Season and date on the overview, from the same campaign GET.
+      'src/app/campaigns/[id]/page.tsx': 'consume',
     },
     waived: {
       generate:

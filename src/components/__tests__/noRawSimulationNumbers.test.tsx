@@ -57,8 +57,8 @@ describe('player-facing surfaces render bands, not raw simulation values', () =>
   // the source ("(threat ${...})", "${...}/100") rather than a behaviour
   // that only appears at runtime.
 
-  it('WorldGlance does not print a raw threat integer', () => {
-    const source = read('components/campaigns/lobby/WorldGlance.tsx')
+  it('WorldToday does not print a raw threat integer', () => {
+    const source = read('components/campaigns/lobby/WorldToday.tsx')
     expect(source).not.toMatch(/\(threat \$\{/)
     expect(source).toMatch(/describeThreat\(/)
   })

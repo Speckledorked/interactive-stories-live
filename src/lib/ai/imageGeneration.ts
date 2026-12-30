@@ -12,27 +12,19 @@
 //     for the main narrative call, so this function's only job is "make
 //     the real request or say why it couldn't."
 //
-// NEEDS VERIFICATION AGAINST A REAL OPENAI_API_KEY before enabling
-// sceneImageGenerationEnabled in production — this sandbox has none. In
-// particular: gpt-image-1 always returns base64 image data (no `url`
-// response_format like dall-e-2/3 supported) as of this file's writing;
-// re-confirm against the live API docs if that has changed.
+// Both providers return base64 image data. The gateway path was run against
+// the live endpoint on 2026-12-30.
 
 import OpenAI from 'openai'
 import { AI_MODELS } from './models'
 import { recordAICost } from './cost-tracker'
+import { aiBaseUrl, chatApiKey, usingGateway } from './provider'
 import { truncateWithEllipsis } from '@/lib/format'
 
-// Lazily constructed so importing this module doesn't crash in
-// environments without OPENAI_API_KEY set — matches every other AI
-// integration in this codebase (embeddingService.ts, worldGenerator.ts,
-// etc).
-let openai: OpenAI | null = null
-function getOpenAI(): OpenAI {
-  if (!openai) {
-    openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
-  }
-  return openai
+// Built per call because the provider is chosen from the environment at call
+// time (see provider.ts).
+function imageClient(): OpenAI {
+  return new OpenAI({ apiKey: chatApiKey(), baseURL: aiBaseUrl() })
 }
 
 // Bounded well below OpenAI's own prompt length ceiling — an illustration
@@ -68,21 +60,44 @@ export interface GeneratedImage {
   contentType: string
 }
 
+/** WebP at a tenth of the PNG's weight; the original if conversion fails. */
+async function compress(original: Buffer): Promise<GeneratedImage> {
+  try {
+    const { default: sharp } = await import('sharp')
+    const imageBuffer = await sharp(original).webp({ quality: 80 }).toBuffer()
+    return { imageBuffer, contentType: 'image/webp' }
+  } catch (error) {
+    console.error('Image compression failed, storing the original:', error)
+    return { imageBuffer: original, contentType: 'image/png' }
+  }
+}
+
 /**
- * Calls the image-generation endpoint and returns the raw image bytes.
- * Throws on failure — callers must catch and handle retries themselves,
- * same contract resolveScene's own AI call has.
+ * Makes the real request. Throws on failure — callers own retries and status
+ * bookkeeping. Cost is recorded either way.
  */
-export async function generateSceneImage(campaignId: string, sceneId: string, prompt: string): Promise<GeneratedImage> {
+async function generateImage(
+  prompt: string,
+  tracking: { campaignId: string; requestType: string; sceneId?: string }
+): Promise<GeneratedImage> {
+  const model = AI_MODELS.IMAGE
   const startTime = Date.now()
   let success = false
   try {
-    const response = await getOpenAI().images.generate({
-      model: AI_MODELS.IMAGE,
+    const response = await imageClient().images.generate({
+      model,
       prompt,
-      size: '1024x1024',
       n: 1,
-    })
+      ...(usingGateway()
+        ? {
+            size: '1536x864',
+            response_format: 'b64_json',
+            // Prompts are built from players' stories.
+            providerOptions: { gateway: { disallowPromptTraining: true } },
+          }
+        : { size: '1024x1024' }),
+      // The SDK's types cover only OpenAI's own sizes and options.
+    } as OpenAI.Images.ImageGenerateParams)
 
     const b64 = response.data?.[0]?.b64_json
     if (!b64) {
@@ -90,22 +105,22 @@ export async function generateSceneImage(campaignId: string, sceneId: string, pr
     }
 
     success = true
-    return { imageBuffer: Buffer.from(b64, 'base64'), contentType: 'image/png' }
+    return await compress(Buffer.from(b64, 'base64'))
   } finally {
-    // Fire-and-forget, same convention as embedWithCostTracking — a
-    // cost-tracking failure must never mask (or be masked by) the real
-    // generation result, success or failure.
+    // A cost-tracking failure must never mask the real generation result.
     await recordAICost({
-      campaignId,
-      model: AI_MODELS.IMAGE,
-      requestType: 'scene_image_generation',
+      ...tracking,
+      model,
       inputTokens: 0,
       outputTokens: 0,
       responseTimeMs: Date.now() - startTime,
       success,
-      sceneId,
     }).catch(console.error)
   }
+}
+
+export function generateSceneImage(campaignId: string, sceneId: string, prompt: string): Promise<GeneratedImage> {
+  return generateImage(prompt, { campaignId, requestType: 'scene_image_generation', sceneId })
 }
 
 // --- Campaign lobby hero banner image (generated once per campaign) -------
@@ -118,6 +133,10 @@ export async function generateSceneImage(campaignId: string, sceneId: string, pr
 // job-queue machinery (built for a recurring, latency-sensitive concern
 // this one-shot cosmetic call isn't).
 
+// The lobby sets the campaign's title over the left side of this image.
+const HERO_COMPOSITION =
+  'A landscape, seen from afar, with no people. The main landmark sits right of centre; the left third is dark and uncluttered.'
+
 export interface CampaignHeroPromptInput {
   title: string
   description: string | null
@@ -128,43 +147,11 @@ export interface CampaignHeroPromptInput {
 export function buildCampaignHeroPrompt(input: CampaignHeroPromptInput): string {
   const universeNote = input.universe ? `${input.universe}. ` : ''
   const descriptionNote = input.description ? truncateWithEllipsis(input.description.trim(), PROMPT_MAX_CHARS) : ''
-  const body = `${universeNote}"${input.title}"${descriptionNote ? `: ${descriptionNote}` : ''}`
-  return `Wide cinematic establishing shot. ${body} ${IMAGE_STYLE_SUFFIX}`.trim()
+  // No quotes around the title: some models paint quoted words into the image.
+  const body = `${universeNote}${input.title}${descriptionNote ? `: ${descriptionNote}` : ''}`
+  return `Wide cinematic establishing shot. ${body} ${HERO_COMPOSITION} ${IMAGE_STYLE_SUFFIX}`.trim()
 }
 
-/**
- * Calls the image-generation endpoint for a campaign hero banner. Same
- * throw-on-failure contract as generateSceneImage — the caller
- * (campaignHeroImage.ts) owns retry/status bookkeeping, though unlike
- * scene images this is a one-shot, best-effort call with no retry loop.
- */
-export async function generateHeroImage(campaignId: string, prompt: string): Promise<GeneratedImage> {
-  const startTime = Date.now()
-  let success = false
-  try {
-    const response = await getOpenAI().images.generate({
-      model: AI_MODELS.IMAGE,
-      prompt,
-      size: '1024x1024',
-      n: 1,
-    })
-
-    const b64 = response.data?.[0]?.b64_json
-    if (!b64) {
-      throw new Error('Image generation returned no image data')
-    }
-
-    success = true
-    return { imageBuffer: Buffer.from(b64, 'base64'), contentType: 'image/png' }
-  } finally {
-    await recordAICost({
-      campaignId,
-      model: AI_MODELS.IMAGE,
-      requestType: 'campaign_hero_image',
-      inputTokens: 0,
-      outputTokens: 0,
-      responseTimeMs: Date.now() - startTime,
-      success,
-    }).catch(console.error)
-  }
+export function generateHeroImage(campaignId: string, prompt: string): Promise<GeneratedImage> {
+  return generateImage(prompt, { campaignId, requestType: 'campaign_hero_image' })
 }

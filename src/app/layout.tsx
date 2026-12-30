@@ -43,7 +43,7 @@ export const viewport: Viewport = {
   // These two are --myth-canvas in each theme.
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#f7f3ec' },
-    { media: '(prefers-color-scheme: dark)', color: '#14110d' },
+    { media: '(prefers-color-scheme: dark)', color: '#0b0910' },
   ],
   viewportFit: 'cover',
 }
@@ -106,7 +106,7 @@ export default function RootLayout({
             route allowlist. */}
         <OrientationGate />
         <CommandPaletteProvider>
-          <main className="container mx-auto px-4 py-8">
+          <main className="w-full px-4 py-8">
             {children}
           </main>
         </CommandPaletteProvider>

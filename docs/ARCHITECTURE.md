@@ -798,14 +798,10 @@ Partial implementation exists in the codebase today.
   on the story page) covers a scene already open when the toggle got
   turned on, or one whose one attempt failed, building the prompt from
   the scene's FIRST exchange specifically so it still fits how the scene
-  opened even if it's moved on since. **Not verified**: this sandbox has
-  no `OPENAI_API_KEY` or `BLOB_READ_WRITE_TOKEN`, so the actual
-  image-generation call and Blob upload have only ever been unit-tested
-  with mocks, never run for real — confirm both work against a real
-  account before enabling the toggle in production. `gpt-image-1`'s flat
-  per-image cost also needs re-verifying against OpenAI's live pricing
-  page (`cost-tracker.ts`'s `AI_PRICING`
-  entry is a documented estimate, not a re-confirmed one).
+  opened even if it's moved on since. Images go through the AI Gateway when its key is
+  set, using a model that accepts `disallowPromptTraining`, and are stored
+  as WebP. The generation call has been run against the live gateway;
+  scene illustration as a whole has not been exercised in production.
 - **Campaign lobby "Living Chronicle"** — the lobby overview tab's old
   stat-tile grid (`WorldSummaryPanel`) is replaced by generated in-world
   prose (`generateChronicleNarration`, `WorldChronicle.tsx`), regenerated

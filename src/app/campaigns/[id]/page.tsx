@@ -26,6 +26,8 @@ import { PlayersPanel } from '@/components/campaigns/lobby/PlayersPanel'
 import { WorldChronicle } from '@/components/campaigns/lobby/WorldChronicle'
 import { CurrentObjective } from '@/components/campaigns/lobby/CurrentObjective'
 import { WorldGlance } from '@/components/campaigns/lobby/WorldGlance'
+import { WorldToday } from '@/components/campaigns/lobby/WorldToday'
+import { deriveSeason, formatInGameDate, timeOfDayFromHours } from '@/lib/game/calendar'
 import type { ChronicleGlance } from '@/lib/game/chronicleTypes'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
@@ -33,7 +35,6 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { Tabs } from '@/components/ui/tabs'
 import { Timeline, TimelineItem } from '@/components/ui/timeline'
-import { QuickAccess } from '@/components/campaigns/lobby/QuickAccess'
 import { HEADER_OFFSET_SUBROW } from '@/components/tavern/headerOffset'
 
 interface CampaignData {
@@ -363,6 +364,30 @@ export default function CampaignLobbyPage() {
     (c: any) => c.userId === currentUser?.id
   )
 
+  // An admin's payload includes what the party has not found yet. The
+  // overview shows the world as players know it, for everyone.
+  const known = (rows: any[]) => rows.filter((row) => row.isDiscovered)
+  const activeThreads = campaign.clocks.filter(
+    (c: any) => !c.isHidden && !c.resolvedAt && c.maxTicks > 0 && c.currentTicks < c.maxTicks
+  )
+  const elapsedGameHours = campaign.worldMeta?.totalElapsedGameHours ?? 0
+  const season = deriveSeason(elapsedGameHours, campaign.calendarConfig ?? null)
+  const hero = (
+    <CampaignHero
+      campaignId={campaignId}
+      title={campaign.title}
+      description={campaign.description}
+      universe={campaign.universe}
+      turnNumber={campaign.worldMeta?.currentTurnNumber || 0}
+      // Whole days only: the hour has its own World clock tile.
+      inGameDate={formatInGameDate(Math.floor(elapsedGameHours / 24) * 24, campaign.calendarConfig ?? null).display}
+      heroImageUrl={campaign.heroImageStatus === 'READY' ? campaign.heroImageUrl : null}
+      heroImageStatus={campaign.heroImageStatus}
+      isAdmin={userRole === 'ADMIN'}
+      hasCharacter={userCharacters.length > 0}
+      onCreateCharacter={() => setShowCreateCharacter(true)}
+    />
+  )
 
   return (
     <TavernPage>
@@ -394,7 +419,7 @@ export default function CampaignLobbyPage() {
         }
       />
 
-      <main className={`max-w-6xl mx-auto px-4 ${HEADER_OFFSET_SUBROW} pb-28`}>
+      <main className={`max-w-6xl 2xl:max-w-[96rem] mx-auto px-4 ${HEADER_OFFSET_SUBROW} pb-28`}>
         {/* World-seeding lock: canon lore is still being imported and the
             world rebuilt from it — play opens when this clears. */}
         {worldSeeding && (
@@ -411,43 +436,44 @@ export default function CampaignLobbyPage() {
           </div>
         )}
 
-        <CampaignHero
-          campaignId={campaignId}
-          title={campaign.title}
-          description={campaign.description}
-          universe={campaign.universe}
-          turnNumber={campaign.worldMeta?.currentTurnNumber || 0}
-          inGameDate={campaign.worldMeta?.currentInGameDate || 'Day 1'}
-          heroImageUrl={campaign.heroImageStatus === 'READY' ? campaign.heroImageUrl : null}
-          heroImageStatus={campaign.heroImageStatus}
-          isAdmin={userRole === 'ADMIN'}
-          hasCharacter={userCharacters.length > 0}
-          onCreateCharacter={() => setShowCreateCharacter(true)}
-        />
+        {activeTab !== 'overview' && <div className="mb-8">{hero}</div>}
 
       {/* Overview Tab.
-          Vertical order at 390px is chosen by what a returning player
-          needs first: what should I do (Current Objective) -> what
-          changed (Glance, Chronicle, Timeline) -> where do I go (Quick
-          Access) -> who's here (roster). The roster and player list are
-          reference content and sit below the world state rather than
-          above it, which is the opposite of the pre-redesign order. */}
+          Source order is phone order, chosen by what a returning player
+          needs first: what should I do (banner, objective) -> what is
+          happening (World Today) -> how the world stands -> who's here.
+          From xl: World Today becomes a rail beside the banner; the 1fr
+          second row lets it run past the banner without stretching it. */}
       {activeTab === 'overview' && (
-      <div className="space-y-6">
-        <CurrentObjective campaignId={campaignId} />
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_19rem] xl:grid-rows-[auto_1fr]">
+        <div className="min-w-0 space-y-6">
+          {hero}
+          <CurrentObjective campaignId={campaignId} />
+        </div>
 
+        <WorldToday
+          className="min-w-0 self-start xl:col-start-2 xl:row-span-2 xl:row-start-1"
+          campaignId={campaignId}
+          events={campaign.timeline}
+          glance={(campaign.worldMeta?.chronicleGlance as ChronicleGlance | null) ?? null}
+          threads={activeThreads}
+          moment={`${season.charAt(0).toUpperCase()}${season.slice(1)} ${timeOfDayFromHours(elapsedGameHours)}`}
+        />
+
+        <div className="min-w-0 space-y-8">
         <WorldGlance
           campaignId={campaignId}
-          glance={(campaign.worldMeta?.chronicleGlance as ChronicleGlance | null) ?? null}
+          counts={{
+            npcs: known(campaign.npcs).length,
+            factions: known(campaign.factions).length,
+            locations: known(campaign.locations).length,
+            threads: activeThreads.length,
+          }}
           turnNumber={campaign.worldMeta?.currentTurnNumber || 0}
+          elapsedGameHours={elapsedGameHours}
         />
 
-        <WorldChronicle
-          campaignId={campaignId}
-          narration={campaign.worldMeta?.chronicleNarration ?? null}
-          hoursSinceWorldTurn={campaign.worldMeta?.hoursSinceWorldTurn ?? null}
-          worldTurnHours={campaign.worldMeta?.worldTurnHours ?? null}
-        />
+        <WorldChronicle narration={campaign.worldMeta?.chronicleNarration ?? null} />
 
         {/* World Timeline — offscreen world-turn fallout the player missed
             since they last opened this lobby, on the shared dotted rail so
@@ -530,8 +556,6 @@ export default function CampaignLobbyPage() {
           </div>
         )}
 
-        <QuickAccess campaignId={campaignId} />
-
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <div className="lg:col-span-2">
             <CharacterRoster
@@ -539,6 +563,7 @@ export default function CampaignLobbyPage() {
               currentUserId={currentUser?.id}
               campaignId={campaignId}
               activePlayerCount={campaign.memberships.length}
+              harmTheme={campaign.harmTheme}
               onCreateCharacter={() => setShowCreateCharacter(true)}
               onDeleteCharacter={(characterId) => setDeletingCharacterId(characterId)}
             />
@@ -559,6 +584,7 @@ export default function CampaignLobbyPage() {
         <p className="pt-2 text-center text-sm italic text-myth-ink-faint">
           The world does not wait. It lives, it breathes, it remembers.
         </p>
+        </div>
       </div>
       )}
 

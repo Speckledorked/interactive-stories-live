@@ -14,10 +14,6 @@
 // same reason every other "do real work after this request returns" path
 // in this codebase (lore import, scene images) goes through a self-fetch
 // kick to an internal route instead of trusting a detached promise.
-//
-// NEEDS VERIFICATION AGAINST REAL OPENAI_API_KEY/BLOB_READ_WRITE_TOKEN
-// before relying on this in production — this sandbox has neither, same
-// gap #96's scene illustration flagged.
 
 import { prisma } from '@/lib/prisma'
 import { buildCampaignHeroPrompt, generateHeroImage } from '@/lib/ai/imageGeneration'

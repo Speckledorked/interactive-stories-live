@@ -3,7 +3,7 @@
 // the real API call + cost-tracking wrapper, mocked the same way
 // embeddingService.test.ts mocks its OpenAI client.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 const mockImagesGenerate = vi.fn()
 
@@ -17,12 +17,19 @@ vi.mock('../cost-tracker', () => ({
   recordAICost: vi.fn().mockResolvedValue(undefined),
 }))
 
+import OpenAI from 'openai'
+import sharp from 'sharp'
+import { AI_MODELS } from '../models'
 import { recordAICost } from '../cost-tracker'
 import { buildScenePrompt, generateSceneImage, buildCampaignHeroPrompt, generateHeroImage } from '../imageGeneration'
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.stubEnv('AI_GATEWAY_API_KEY', '')
+  vi.stubEnv('OPENAI_API_KEY', 'openai-key')
+  vi.stubEnv('AI_MODEL_IMAGE', '')
 })
+afterEach(() => vi.unstubAllEnvs())
 
 describe('buildScenePrompt', () => {
   // framing and location are gone from these fixtures deliberately: both were
@@ -73,7 +80,7 @@ describe('buildScenePrompt', () => {
 })
 
 describe('generateSceneImage', () => {
-  it('returns the decoded image buffer on success', async () => {
+  it('returns the original bytes when they cannot be compressed', async () => {
     const fakeBase64 = Buffer.from('fake-png-bytes').toString('base64')
     mockImagesGenerate.mockResolvedValue({ data: [{ b64_json: fakeBase64 }] })
 
@@ -109,6 +116,50 @@ describe('generateSceneImage', () => {
 
     await expect(generateSceneImage('camp1', 'scene1', 'prompt')).rejects.toThrow('rate limited')
     expect(recordAICost).toHaveBeenCalledWith(expect.objectContaining({ success: false }))
+  })
+})
+
+describe('provider choice', () => {
+  it('uses the gateway, a wide size and no prompt training when a gateway key is set', async () => {
+    vi.stubEnv('AI_GATEWAY_API_KEY', 'gateway-key')
+    mockImagesGenerate.mockResolvedValue({ data: [{ b64_json: 'eA==' }] })
+
+    await generateHeroImage('camp1', 'prompt')
+
+    expect(OpenAI).toHaveBeenCalledWith({ apiKey: 'gateway-key', baseURL: 'https://ai-gateway.vercel.sh/v1' })
+    expect(mockImagesGenerate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        model: 'microsoft/mai-image-2.7-flash',
+        size: '1536x864',
+        providerOptions: { gateway: { disallowPromptTraining: true } },
+      })
+    )
+  })
+
+  it('stays on OpenAI without one, sending no gateway-only options', async () => {
+    mockImagesGenerate.mockResolvedValue({ data: [{ b64_json: 'eA==' }] })
+
+    await generateHeroImage('camp1', 'prompt')
+
+    expect(OpenAI).toHaveBeenCalledWith({ apiKey: 'openai-key', baseURL: 'https://api.openai.com/v1' })
+    expect(mockImagesGenerate).toHaveBeenCalledWith({ model: 'gpt-image-1', prompt: 'prompt', n: 1, size: '1024x1024' })
+  })
+
+  it('stores a real image as webp', async () => {
+    const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: 'purple' } }).png().toBuffer()
+    mockImagesGenerate.mockResolvedValue({ data: [{ b64_json: png.toString('base64') }] })
+
+    const result = await generateHeroImage('camp1', 'prompt')
+
+    expect(result.contentType).toBe('image/webp')
+    expect((await sharp(result.imageBuffer).metadata()).format).toBe('webp')
+  })
+
+  it('has a price for every image model it can pick', async () => {
+    const { AI_PRICING } = await vi.importActual<typeof import('../cost-tracker')>('../cost-tracker')
+    expect(AI_PRICING[AI_MODELS.IMAGE]).toBeDefined()
+    vi.stubEnv('AI_GATEWAY_API_KEY', 'gateway-key')
+    expect(AI_PRICING[AI_MODELS.IMAGE]).toBeDefined()
   })
 })
 
@@ -148,7 +199,7 @@ describe('buildCampaignHeroPrompt', () => {
 })
 
 describe('generateHeroImage', () => {
-  it('returns the decoded image buffer on success', async () => {
+  it('returns the original bytes when they cannot be compressed', async () => {
     const fakeBase64 = Buffer.from('fake-hero-bytes').toString('base64')
     mockImagesGenerate.mockResolvedValue({ data: [{ b64_json: fakeBase64 }] })
 

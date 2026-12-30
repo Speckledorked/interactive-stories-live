@@ -161,6 +161,8 @@ describe('deriveChronicleGlance', () => {
       recentEventCount: 0,
       rumorCount: 0,
       worldEventCount: 0,
+      latestRumor: null,
+      conflicts: [],
     })
   })
 
@@ -169,7 +171,7 @@ describe('deriveChronicleGlance', () => {
       ...baseInput,
       weather: { locationName: 'Greenstone', condition: 'RAIN', severity: 3 },
     })
-    expect(result.weatherLabel).toBe('RAIN in Greenstone')
+    expect(result.weatherLabel).toBe('Rain in Greenstone')
     expect(result.weatherLocationName).toBe('Greenstone')
   })
 
@@ -177,11 +179,11 @@ describe('deriveChronicleGlance', () => {
     const result = deriveChronicleGlance({
       ...baseInput,
       factionSignals: [
-        { name: 'The Ashen Court', archetype: 'cabal', goal: 'seize the throne', stability: 40, threatLevel: 80, currentPlan: null },
+        { name: 'The Ashen Court', archetype: 'cabal', goal: 'seize the throne', stability: 40, threatLevel: 80, currentPlan: 'Bribing the city guard' },
         { name: 'Free Traders', archetype: 'guild', goal: 'profit', stability: 70, threatLevel: 20, currentPlan: null },
       ],
     })
-    expect(result.topFaction).toEqual({ name: 'The Ashen Court', threatLevel: 80 })
+    expect(result.topFaction).toEqual({ name: 'The Ashen Court', threatLevel: 80, plan: 'Bribing the city guard' })
   })
 
   it('counts active wars and recent events directly from their array lengths', () => {
@@ -196,6 +198,7 @@ describe('deriveChronicleGlance', () => {
       ],
     })
     expect(result.activeConflictCount).toBe(1)
+    expect(result.conflicts).toEqual(['A and B are locked in a stalemate'])
     expect(result.recentEventCount).toBe(2)
   })
 
@@ -211,6 +214,7 @@ describe('deriveChronicleGlance', () => {
       ],
     })
     expect(result.rumorCount).toBe(2)
+    expect(result.latestRumor).toBe('Whispers')
     expect(result.worldEventCount).toBe(1)
     expect((result.rumorCount ?? 0) + (result.worldEventCount ?? 0)).toBe(result.recentEventCount)
   })

@@ -12,7 +12,7 @@ import { put } from '@vercel/blob'
  * setting Campaign.heroImageStatus to FAILED.
  */
 export async function uploadCampaignHeroImage(campaignId: string, imageBuffer: Buffer, contentType: string): Promise<string> {
-  const extension = contentType === 'image/png' ? 'png' : 'jpg'
+  const extension = contentType.replace('image/', '').replace('jpeg', 'jpg')
   const blob = await put(`campaign-hero/${campaignId}.${extension}`, imageBuffer, {
     access: 'public',
     contentType,

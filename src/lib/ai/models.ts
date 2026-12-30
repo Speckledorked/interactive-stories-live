@@ -52,13 +52,12 @@ export const AI_MODELS = {
   get EFFICIENT(): string {
     return tier('EFFICIENT')
   },
-  // #96: scene illustration. Image generation is branded separately from
-  // the chat-completion lineup above (OpenAI's own naming, not this file's
-  // convention) — verify this is still the current model before enabling
-  // sceneImageGenerationEnabled in production; image models roll over
-  // independently of the gpt-5.4 series. Always OpenAI direct, never the
-  // gateway.
-  IMAGE: 'gpt-image-1',
+  // Banners and scene illustrations. The gateway model was picked from a
+  // side-by-side of the ones that accept `disallowPromptTraining`
+  // (2026-12-30); cheaper Flux models exist but may train on prompts.
+  get IMAGE(): string {
+    return process.env.AI_MODEL_IMAGE || (usingGateway() ? 'microsoft/mai-image-2.7-flash' : 'gpt-image-1')
+  },
 } as const
 
 /** Narration models in the order to try them, without repeats. */

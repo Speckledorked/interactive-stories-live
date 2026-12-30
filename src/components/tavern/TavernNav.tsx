@@ -117,7 +117,7 @@ function NavBar({ items }: { items: NavItem[] }) {
           const content = (
             <div className={itemClass(item.isActive, item.href !== null)}>
               <item.icon className="w-5 h-5" />
-              <span className="uppercase tracking-wide">{item.label}</span>
+              <span>{item.label}</span>
             </div>
           )
           return item.href ? (
@@ -138,7 +138,7 @@ function NavBar({ items }: { items: NavItem[] }) {
         <button type="button" onClick={openMobileMenu} aria-label="More navigation">
           <div className={itemClass(false, true)}>
             <Menu className="w-5 h-5" />
-            <span className="uppercase tracking-wide">More</span>
+            <span>More</span>
           </div>
         </button>
       </div>

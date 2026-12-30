@@ -10,8 +10,8 @@
 // Everything here is read at CALL time, not import time, so tests and
 // scripts can change the environment without re-importing modules.
 //
-// NOT routed through here: moderation.ts and imageGeneration.ts. Both use
-// OpenAI-specific endpoints and still need OPENAI_API_KEY.
+// NOT routed through here: moderation.ts, which uses an OpenAI-only endpoint
+// and still needs OPENAI_API_KEY.
 
 const OPENAI_BASE_URL = 'https://api.openai.com/v1'
 const GATEWAY_BASE_URL = 'https://ai-gateway.vercel.sh/v1'
@@ -20,7 +20,7 @@ export function usingGateway(): boolean {
   return !!process.env.AI_GATEWAY_API_KEY
 }
 
-/** Key for chat and embedding calls; undefined when nothing is configured. */
+/** Key for chat, embedding and image calls; undefined when nothing is configured. */
 export function chatApiKey(): string | undefined {
   return process.env.AI_GATEWAY_API_KEY || process.env.OPENAI_API_KEY
 }

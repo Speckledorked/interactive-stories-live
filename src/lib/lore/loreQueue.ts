@@ -11,9 +11,10 @@
 // polling job status.
 
 import { prisma } from '@/lib/prisma'
-import type { LoreImportJobStatus } from '@prisma/client'
+import type { LoreImportJob, LoreImportJobStatus } from '@prisma/client'
 import { reportError } from '@/lib/monitoring'
 import { runLoreImport } from './loreImportService'
+import { WIKI_PAGES_BEFORE_RESEED } from './limits'
 import { clearPendingWorldSeed } from './reseedWorld'
 import { kickReseedJob } from './reseedQueue'
 import { alertStuckJobs } from '@/lib/jobs/stuckJobAlert'
@@ -25,6 +26,9 @@ export const MAX_ATTEMPTS = 3
 // this is presumed dead rather than just slow.
 export const RUNNING_STALE_MS = 8 * 60 * 1000
 export const PENDING_STALE_MS = 45 * 1000
+// How long one worker run keeps starting new batches. The route allows 300s;
+// the gap is room for a slow last batch.
+export const STAGE_BUDGET_MS = 180 * 1000
 
 /**
  * Kick off (or reuse) the import job's worker invocation. Callers create
@@ -42,7 +46,7 @@ export async function kickLoreImportJob(jobId: string): Promise<void> {
 }
 
 export interface ProcessResult {
-  status: 'completed' | 'failed' | 'retry_scheduled' | 'skipped'
+  status: 'completed' | 'continued' | 'failed' | 'retry_scheduled' | 'skipped'
   error?: string
 }
 
@@ -63,50 +67,36 @@ export async function processLoreImportJob(jobId: string): Promise<ProcessResult
   const job = await prisma.loreImportJob.findUnique({ where: { id: jobId } })
   if (!job) return { status: 'skipped' }
 
-  // A retry re-runs the whole source from scratch (chunk boundaries/page
-  // lists aren't stable enough to resume mid-way) — clear whatever this
-  // job stored on its previous, failed attempt so it doesn't duplicate.
-  if (job.attempts > 1) {
+  // A retry with no saved page list re-runs the source from scratch, so
+  // clear whatever the failed attempt stored. A wiki crawl that got as far
+  // as choosing its pages resumes from pagesDone and keeps everything.
+  if (job.attempts > 1 && !(job.plannedPages?.length > 0)) {
     await prisma.loreEntry.deleteMany({ where: { jobId } })
   }
 
   try {
-    await runLoreImport(job)
+    const outcome = await runLoreImport(job, Date.now() + STAGE_BUDGET_MS)
+
+    if (outcome.status === 'more') {
+      if (needsReseed(job) && outcome.pagesDone >= WIKI_PAGES_BEFORE_RESEED) {
+        await startAutoReseed(job)
+      }
+      // attempts counts failures in a row, and this run succeeded.
+      await prisma.loreImportJob.update({
+        where: { id: jobId },
+        data: { status: 'PENDING', attempts: 0, lastError: null },
+      })
+      await kickNextStage(jobId)
+      return { status: 'continued' }
+    }
+
     await prisma.loreImportJob.update({
       where: { id: jobId },
-      data: { status: 'COMPLETED', finishedAt: new Date(), lastError: null },
+      data: { status: 'COMPLETED', finishedAt: new Date(), lastError: null, plannedPages: [] },
     })
     console.log(`✅ Lore import job ${jobId} completed`)
 
-    // Campaigns created WITH a lore source finish becoming their canon
-    // world here: the import that was still crawling when the campaign was
-    // born now reseeds the provisional generated world (fresh-mode replace
-    // while no characters exist — see lib/lore/reseedWorld.ts). Runs as its
-    // own ReseedJob (lib/lore/reseedQueue.ts) rather than inline: it makes
-    // up to two more sequential AI calls on top of whatever budget this
-    // import invocation already spent crawling, real timeout risk for a
-    // large source. releasesPlayLock: true means that job's own completion
-    // (success, clean failure, or exhausted retries) takes the lock off —
-    // never held hostage by a stuck reseed, and the campaign continues on
-    // whichever world it has in the meantime.
-    if (job.autoReseedOnComplete) {
-      try {
-        const reseedJob = await prisma.reseedJob.create({
-          data: { campaignId: job.campaignId, releasesPlayLock: true },
-        })
-        await kickReseedJob(reseedJob.id)
-      } catch (reseedError) {
-        console.error(`❌ Failed to start auto-reseed after lore import ${jobId}:`, reseedError)
-        await reportError('lore-auto-reseed-failed', reseedError, {
-          jobId, campaignId: job.campaignId,
-        })
-        // No ReseedJob exists to own releasing the lock — do it directly
-        // so a failed kick can't strand the campaign locked forever.
-        await clearPendingWorldSeed(job.campaignId).catch(e =>
-          console.error('Failed to clear pendingWorldSeed:', e)
-        )
-      }
-    }
+    if (needsReseed(job)) await startAutoReseed(job)
 
     return { status: 'completed' }
   } catch (error) {
@@ -127,7 +117,7 @@ export async function processLoreImportJob(jobId: string): Promise<ProcessResult
       })
       // A permanently failed creation-time import unlocks the campaign on
       // its provisional world rather than holding players hostage.
-      if (job.autoReseedOnComplete) {
+      if (needsReseed(job)) {
         await clearPendingWorldSeed(job.campaignId).catch(e =>
           console.error('Failed to clear pendingWorldSeed after failed import:', e)
         )
@@ -135,6 +125,58 @@ export async function processLoreImportJob(jobId: string): Promise<ProcessResult
     }
     return retryable ? { status: 'retry_scheduled', error: message } : { status: 'failed', error: message }
   }
+}
+
+type ReseedFlags = Pick<LoreImportJob, 'autoReseedOnComplete' | 'reseedStartedAt'>
+
+/** Is this import still the one responsible for the campaign's play lock? */
+function needsReseed(job: ReseedFlags): boolean {
+  return job.autoReseedOnComplete && !job.reseedStartedAt
+}
+
+/**
+ * Campaigns created WITH a lore source become their canon world here: the
+ * imported lore replaces the provisional generated world (see
+ * lib/lore/reseedWorld.ts). Runs as its own ReseedJob rather than inline,
+ * because its AI calls don't fit in whatever time this run has left.
+ * releasesPlayLock means that job's own ending, good or bad, unlocks the
+ * campaign.
+ */
+async function startAutoReseed(job: LoreImportJob): Promise<void> {
+  try {
+    // Marked first: if the next step fails, the lock is released below and
+    // later runs of this crawl must not keep stopping to try again.
+    await prisma.loreImportJob.update({ where: { id: job.id }, data: { reseedStartedAt: new Date() } })
+    const reseedJob = await prisma.reseedJob.create({
+      data: { campaignId: job.campaignId, releasesPlayLock: true },
+    })
+    await kickReseedJob(reseedJob.id)
+  } catch (reseedError) {
+    console.error(`❌ Failed to start auto-reseed for lore import ${job.id}:`, reseedError)
+    await reportError('lore-auto-reseed-failed', reseedError, {
+      jobId: job.id, campaignId: job.campaignId,
+    })
+    // Release the lock directly so a failed kick can't strand the campaign.
+    await clearPendingWorldSeed(job.campaignId).catch(e =>
+      console.error('Failed to clear pendingWorldSeed:', e)
+    )
+  }
+}
+
+const STAGE_KICK_RETRY_MS = 2000
+
+/**
+ * Hand the rest of a crawl to a fresh worker run. Unlike kickLoreImportJob
+ * there is no inline fallback: this run has already spent its time. One
+ * retry, then the job waits as PENDING for recoverStaleLoreJobs.
+ */
+async function kickNextStage(jobId: string): Promise<void> {
+  const kick = (onFailed?: () => Promise<unknown>) =>
+    kickInternalWorker('/api/internal/process-lore-import', { jobId }, onFailed)
+  await kick(async () => {
+    await new Promise(resolve => setTimeout(resolve, STAGE_KICK_RETRY_MS))
+    await kick()
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -166,17 +208,17 @@ export function classifyStaleLoreJob(job: JobForRecovery, nowMs: number): Recove
  * is the retry loop). Never throws.
  */
 export async function recoverStaleLoreJobs(campaignId: string): Promise<void> {
-  await runStaleJobRecovery<JobForRecovery & { autoReseedOnComplete: boolean }>(campaignId, {
+  await runStaleJobRecovery<JobForRecovery & ReseedFlags>(campaignId, {
     model: prisma.loreImportJob,
     thresholds: { pendingStaleMs: PENDING_STALE_MS, runningStaleMs: RUNNING_STALE_MS, maxAttempts: MAX_ATTEMPTS },
     label: 'Lore import job',
     abandonContext: 'lore-import-job-abandoned',
     kick: kickLoreImportJob,
-    extraSelect: { autoReseedOnComplete: true },
+    extraSelect: { autoReseedOnComplete: true, reseedStartedAt: true },
     // An abandoned creation-time job must release the play lock, or
     // the campaign stays unplayable with nothing left running.
     onAbandon: async (job) => {
-      if (job.autoReseedOnComplete) await clearPendingWorldSeed(campaignId)
+      if (needsReseed(job)) await clearPendingWorldSeed(campaignId)
     },
   })
 }

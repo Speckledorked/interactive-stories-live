@@ -14,47 +14,30 @@ import type { LoreImportJob } from '@prisma/client'
 import { embedBatchWithCostTracking, embedWithCostTracking } from '@/lib/ai/embeddingService'
 import { chunkText, type TextChunk } from './textChunker'
 import { extractFromHtml } from './htmlExtractor'
-import { detectApiBase, listAllPages, rankPagesByLength, fetchCategoryMembers, fetchExtracts, fetchPageViaParse, pageTitleFromUrl } from './mediaWikiClient'
+import { detectApiBase, listAllPages, listPagesInCategories, fetchCategoryMembers, fetchExtracts, fetchPageViaParse, pageTitleFromUrl } from './mediaWikiClient'
+import { WIKI_CANDIDATE_CEILING, WIKI_MAX_PAGES, WIKI_PAGES_BEFORE_RESEED } from './limits'
 
-// A wiki crawl runs inside a single worker invocation (see the internal
-// route's maxDuration) — capped well short of "the whole internet" so one
-// job reliably finishes instead of timing out mid-crawl and leaving a job
-// stuck RUNNING until stale-recovery resets it (which would re-crawl from
-// scratch, not resume). Big wikis get their most-substantial N pages by
-// content length (see rankPagesByLength) — listAllPages' own native order
-// is alphabetical by title, which would otherwise make the pages actually
-// imported an arbitrary function of the alphabet, not of what's actually
-// the meat of the wiki's lore.
-//
-// Raised from 150 alongside batching storeLoreChunks' embed calls
-// (EMBED_BATCH_SIZE below): live timing against a real wiki found the old
-// one-chunk-at-a-time embedding loop, not the MediaWiki API calls, was
-// the real ceiling on how many pages fit in one worker invocation —
-// batching that loop frees enough headroom to raise this safely. The
-// exact new number is an estimate from real API timing plus an assumed
-// (unconfirmed — no OPENAI_API_KEY available to measure directly)
-// embedding latency; verify against a real key before trusting it fully.
-export const WIKI_MAX_PAGES = 400
-// How many candidate titles to consider ranking before selecting the top
-// WIKI_MAX_PAGES by length — bigger than WIKI_MAX_PAGES so a large wiki's
-// alphabetically-early pages don't win by default just for being listed
-// first, but bounded so the extra prop=info ranking calls can't run away
-// on an enormous wiki.
-const WIKI_RANKING_CANDIDATE_CEILING = 2500
 const WIKI_EXTRACT_BATCH_SIZE = 20
 
+/** 'more' = progress is saved and another worker run should carry on. */
+export type ImportOutcome = { status: 'done' } | { status: 'more'; pagesDone: number }
+
 /**
- * Fetch, chunk, embed, and store one job's source material. Throws on
- * unrecoverable failure — the caller (loreQueue) handles retry bookkeeping.
+ * Fetch, chunk, embed, and store one job's source material. A wiki crawl
+ * stops between batches once `deadlineMs` passes and reports 'more';
+ * everything else finishes in one go. Throws on unrecoverable failure — the
+ * caller (loreQueue) handles retry bookkeeping.
  */
-export async function runLoreImport(job: LoreImportJob): Promise<void> {
+export async function runLoreImport(job: LoreImportJob, deadlineMs = Infinity): Promise<ImportOutcome> {
   switch (job.sourceType) {
     case 'PASTE':
-      return importPaste(job)
+      await importPaste(job)
+      return { status: 'done' }
     case 'URL':
-      return importUrl(job)
+      await importUrl(job)
+      return { status: 'done' }
     case 'WIKI':
-      return importWiki(job)
+      return importWiki(job, deadlineMs)
     default:
       throw new Error(`Unknown lore source type: ${job.sourceType}`)
   }
@@ -85,7 +68,7 @@ async function importUrl(job: LoreImportJob): Promise<void> {
   if (!page.text.trim()) throw new Error('No readable text found at that URL')
 
   const chunks = chunkText(page.text, job.sourceTitle || page.title)
-  const stored = await storeLoreChunks(job.campaignId, job.id, chunks, url)
+  const stored = await storeLoreChunks(job.campaignId, job.id, chunks.map(c => ({ ...c, sourceUrl: url })))
 
   await prisma.loreImportJob.update({
     where: { id: job.id },
@@ -123,7 +106,7 @@ async function fetchSinglePage(url: string, sourceTitle?: string | null): Promis
   return extractFromHtml(html, sourceTitle || url)
 }
 
-async function importWiki(job: LoreImportJob): Promise<void> {
+async function importWiki(job: LoreImportJob, deadlineMs: number): Promise<ImportOutcome> {
   const baseUrl = job.sourceUrl
   if (!baseUrl) throw new Error('No wiki URL to import')
 
@@ -132,69 +115,113 @@ async function importWiki(job: LoreImportJob): Promise<void> {
     throw new Error('That URL does not look like a MediaWiki-based wiki (no api.php found) — try importing it as a single page instead')
   }
 
-  let candidates = await listAllPages(apiBase, WIKI_RANKING_CANDIDATE_CEILING)
-  if (candidates.length === 0) throw new Error('No pages found on that wiki')
-
-  // Drop anything in an admin-excluded category (e.g. "Characters") before
-  // ranking or fetching ever touches it — the whole point is to skip the
-  // fetch/embed cost on unwanted pages, not just hide them from the
-  // digest afterward. Best-effort per category: one category's lookup
-  // failing doesn't block the others or the import as a whole.
-  const excludeCategories = Array.isArray(job.excludeCategories) ? job.excludeCategories : []
-  if (excludeCategories.length > 0) {
-    const excludedTitles = new Set<string>()
-    for (const category of excludeCategories) {
-      try {
-        const members = await fetchCategoryMembers(apiBase, category)
-        for (const title of members) excludedTitles.add(title)
-      } catch (err) {
-        console.error(`Failed to resolve excluded category "${category}" — its pages will still be crawled:`, err)
-      }
-    }
-    if (excludedTitles.size > 0) {
-      candidates = candidates.filter(p => !excludedTitles.has(p.title))
-    }
-  }
-
-  // Rank by real content length so the hard WIKI_MAX_PAGES cap selects the
-  // wiki's most substantial pages rather than whatever sorts first
-  // alphabetically. Fails open to the unranked (alphabetical) order if
-  // ranking itself errors — a worse-ranked-but-successful import beats a
-  // failed one.
-  let ranked = candidates
-  try {
-    ranked = await rankPagesByLength(apiBase, candidates)
-  } catch (err) {
-    console.error('Wiki page length ranking failed — falling back to alphabetical order:', err)
-  }
-  const pages = ranked.slice(0, WIKI_MAX_PAGES)
-
-  // #243: pagesAvailable is the real candidate count BEFORE the
-  // WIKI_MAX_PAGES cut — equal to pagesFound whenever nothing was
-  // actually truncated, and strictly greater when it was. The admin UI
-  // uses the gap between the two to surface "Imported 400 of 612 pages"
-  // instead of leaving a large wiki's truncation completely silent.
-  await prisma.loreImportJob.update({
-    where: { id: job.id },
-    data: { pagesFound: pages.length, pagesAvailable: ranked.length },
-  })
-
-  for (let i = 0; i < pages.length; i += WIKI_EXTRACT_BATCH_SIZE) {
-    const batch = pages.slice(i, i + WIKI_EXTRACT_BATCH_SIZE)
-    const extracts = await fetchExtracts(apiBase, batch.map(p => p.title))
-
-    let batchEntries = 0
-    for (const p of batch) {
-      const text = extracts.get(p.title)
-      if (!text || !text.trim()) continue
-      const chunks = chunkText(text, p.title)
-      batchEntries += await storeLoreChunks(job.campaignId, job.id, chunks, pageUrl(baseUrl, p.title))
-    }
-
+  // The page list is chosen once and saved. Later runs of the same job read
+  // it back, so a wiki edited mid-import can't shift pages under the cursor.
+  let pages = job.plannedPages
+  let pagesDone = job.pagesDone
+  if (pages.length === 0) {
+    const plan = await planWikiPages(job, apiBase)
+    pages = plan.titles
+    pagesDone = 0
     await prisma.loreImportJob.update({
       where: { id: job.id },
-      data: { pagesDone: { increment: batch.length }, entriesCreated: { increment: batchEntries } },
+      data: {
+        plannedPages: pages,
+        pagesFound: pages.length,
+        // #243: the count BEFORE the WIKI_MAX_PAGES cut, so the admin UI can
+        // say how many were left behind.
+        pagesAvailable: plan.available,
+        pagesSkipped: plan.skipped,
+        pagesDone: 0,
+      },
     })
+  }
+
+  const awaitingReseed = job.autoReseedOnComplete && !job.reseedStartedAt
+
+  while (pagesDone < pages.length) {
+    if (Date.now() >= deadlineMs) return { status: 'more', pagesDone }
+
+    const batch = pages.slice(pagesDone, pagesDone + WIKI_EXTRACT_BATCH_SIZE)
+    const extracts = await fetchExtracts(apiBase, batch)
+    const chunks = batch.flatMap(title =>
+      chunkText(extracts.get(title) ?? '', title).map(c => ({ ...c, sourceUrl: pageUrl(apiBase, title) }))
+    )
+    await storeLoreChunks(job.campaignId, job.id, chunks)
+
+    pagesDone += batch.length
+    await prisma.loreImportJob.update({
+      where: { id: job.id },
+      data: {
+        pagesDone,
+        // Counted, not incremented: a run killed mid-batch has stored rows
+        // it never got to report.
+        entriesCreated: await prisma.loreEntry.count({ where: { jobId: job.id } }),
+      },
+    })
+
+    if (awaitingReseed && pagesDone >= WIKI_PAGES_BEFORE_RESEED && pagesDone < pages.length) {
+      return { status: 'more', pagesDone }
+    }
+  }
+  return { status: 'done' }
+}
+
+/** Choose which pages this import brings in, longest first. */
+async function planWikiPages(
+  job: LoreImportJob,
+  apiBase: string
+): Promise<{ titles: string[]; available: number; skipped: number }> {
+  const { includeCategories, excludeCategories } = job
+  let candidates = includeCategories.length > 0
+    ? await listPagesInCategories(apiBase, includeCategories, excludeCategories, WIKI_CANDIDATE_CEILING)
+    : await listAllPages(apiBase, WIKI_CANDIDATE_CEILING)
+  if (candidates.length === 0) {
+    throw new Error(includeCategories.length > 0 ? 'No pages found in those categories' : 'No pages found on that wiki')
+  }
+
+  // Best-effort per category: one lookup failing doesn't block the others
+  // or the import as a whole.
+  const excludedTitles = new Set<string>()
+  for (const category of excludeCategories) {
+    try {
+      for (const title of await fetchCategoryMembers(apiBase, category)) excludedTitles.add(title)
+    } catch (err) {
+      console.error(`Failed to resolve excluded category "${category}" — its pages will still be crawled:`, err)
+    }
+  }
+  candidates = candidates.filter(p => !excludedTitles.has(p.title))
+
+  const owned = await ownedWikiPages(job.campaignId)
+  const fresh = candidates.filter(p => !owned.has(wikiPageKey(pageUrl(apiBase, p.title)) ?? ''))
+
+  fresh.sort((a, b) => b.length - a.length)
+  return {
+    titles: fresh.slice(0, WIKI_MAX_PAGES).map(p => p.title),
+    available: fresh.length,
+    skipped: candidates.length - fresh.length,
+  }
+}
+
+/** Pages this campaign already holds, from any earlier import. */
+async function ownedWikiPages(campaignId: string): Promise<Set<string>> {
+  const rows = await prisma.loreEntry.findMany({
+    where: { campaignId, sourceUrl: { not: null } },
+    select: { sourceUrl: true },
+    distinct: ['sourceUrl'],
+  })
+  const keys = rows.map(r => wikiPageKey(r.sourceUrl!)).filter((k): k is string => k !== null)
+  return new Set(keys)
+}
+
+/** Host + title, so the same page matches however its URL was written. */
+function wikiPageKey(url: string): string | null {
+  const title = pageTitleFromUrl(url)
+  if (!title) return null
+  try {
+    return `${new URL(url).host}|${title}`
+  } catch {
+    return null
   }
 }
 
@@ -240,18 +267,18 @@ function chunkContentHash(content: string): string {
 async function storeLoreChunks(
   campaignId: string,
   jobId: string,
-  chunks: TextChunk[],
-  sourceUrl?: string
+  chunks: (TextChunk & { sourceUrl?: string })[]
 ): Promise<number> {
+  if (chunks.length === 0) return 0
   let stored = 0
+  let saved = 0
 
+  const withHash = chunks.map(chunk => ({ chunk, hash: chunkContentHash(chunk.content) }))
   const existing = await prisma.loreEntry.findMany({
-    where: { jobId },
+    where: { jobId, contentHash: { in: withHash.map(c => c.hash) } },
     select: { contentHash: true },
   })
   const alreadyStored = new Set(existing.map(e => e.contentHash))
-
-  const withHash = chunks.map(chunk => ({ chunk, hash: chunkContentHash(chunk.content) }))
   const toStore = withHash.filter(c => !alreadyStored.has(c.hash))
   const skipped = withHash.length - toStore.length
   if (skipped > 0) {
@@ -277,10 +304,9 @@ async function storeLoreChunks(
       )
     }
 
-    for (let j = 0; j < batch.length; j++) {
+    await Promise.all(batch.map(async ({ chunk, hash }, j) => {
       const embeddingString = vectors[j]
-      if (!embeddingString) continue
-      const { chunk, hash } = batch[j]
+      if (!embeddingString) return
       try {
         const inserted = await prisma.$executeRaw`
           INSERT INTO lore_entries (
@@ -290,7 +316,7 @@ async function storeLoreChunks(
             ${campaignId},
             ${jobId},
             ${chunk.title},
-            ${sourceUrl ?? null},
+            ${chunk.sourceUrl ?? null},
             ${chunk.content},
             ${embeddingString}::vector,
             ARRAY[]::text[],
@@ -299,11 +325,18 @@ async function storeLoreChunks(
           )
           ON CONFLICT ("jobId", "contentHash") DO NOTHING
         `
+        saved++
         if (inserted > 0) stored++
       } catch (error) {
         console.error(`Failed to store lore chunk "${chunk.title}":`, error)
       }
-    }
+    }))
+  }
+
+  // Every single one failing is an outage (or an empty provider balance),
+  // not a flaky call. Finishing anyway would report an import that holds nothing.
+  if (toStore.length > 0 && saved === 0) {
+    throw new Error('Could not index any of the imported text')
   }
   return stored
 }

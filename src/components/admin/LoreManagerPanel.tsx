@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Tabs } from '@/components/ui/tabs'
+import { WIKI_CANDIDATE_CEILING, WIKI_MAX_PAGES } from '@/lib/lore/limits'
 
 type SourceType = 'PASTE' | 'URL' | 'WIKI'
 type JobStatus = 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED'
@@ -30,10 +31,17 @@ interface LoreJob {
   pagesAvailable: number
   pagesDone: number
   entriesCreated: number
+  pagesSkipped: number
+  includeCategories: string[]
   excludeCategories: string[]
   createdAt: string
   finishedAt: string | null
 }
+
+type CategoryMode = 'include' | 'exclude'
+
+// Enough to scroll; the filter box finds the rest.
+const MAX_CATEGORY_ROWS = 200
 
 interface WikiCategory {
   title: string
@@ -121,7 +129,7 @@ export default function LoreManagerPanel({ campaignId }: { campaignId: string })
   const [formError, setFormError] = useState<string | null>(null)
 
   // WIKI-only: the real category list read from the wiki itself, so the
-  // admin picks what to exclude from an actual dropdown instead of typing
+  // admin picks what to import or skip from an actual list instead of typing
   // names blind. Cleared whenever the URL changes, since a stale category
   // list from a previously-checked wiki could otherwise get submitted
   // against a different one.
@@ -129,7 +137,11 @@ export default function LoreManagerPanel({ campaignId }: { campaignId: string })
   const [categoriesLoading, setCategoriesLoading] = useState(false)
   const [categoriesError, setCategoriesError] = useState<string | null>(null)
   const [categoryFilter, setCategoryFilter] = useState('')
-  const [excludedCategories, setExcludedCategories] = useState<Set<string>>(new Set())
+  const [categoryMode, setCategoryMode] = useState<CategoryMode>('include')
+  // One choice per category, so nothing can be both imported and skipped.
+  const [categoryChoices, setCategoryChoices] = useState<Map<string, CategoryMode>>(new Map())
+  const chosen = (mode: CategoryMode) =>
+    Array.from(categoryChoices).filter(([, m]) => m === mode).map(([title]) => title)
 
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
@@ -203,14 +215,14 @@ export default function LoreManagerPanel({ campaignId }: { campaignId: string })
 
   // Any URL edit invalidates a previously-fetched category list — it
   // belonged to whatever wiki was in the field before, and submitting
-  // exclusions from the wrong wiki against a new URL would silently
-  // exclude nothing (or the wrong pages) with no error to explain why.
+  // choices from the wrong wiki against a new URL would silently match
+  // nothing (or the wrong pages) with no error to explain why.
   const handleUrlChange = (value: string) => {
     setUrl(value)
     setWikiCategories(null)
     setCategoriesError(null)
     setCategoryFilter('')
-    setExcludedCategories(new Set())
+    setCategoryChoices(new Map())
   }
 
   const handleFindCategories = async () => {
@@ -235,11 +247,11 @@ export default function LoreManagerPanel({ campaignId }: { campaignId: string })
     }
   }
 
-  const toggleExcludedCategory = (title: string) => {
-    setExcludedCategories(prev => {
-      const next = new Set(prev)
-      if (next.has(title)) next.delete(title)
-      else next.add(title)
+  const toggleCategory = (title: string) => {
+    setCategoryChoices(prev => {
+      const next = new Map(prev)
+      if (next.get(title) === categoryMode) next.delete(title)
+      else next.set(title, categoryMode)
       return next
     })
   }
@@ -266,8 +278,8 @@ export default function LoreManagerPanel({ campaignId }: { campaignId: string })
           sourceType,
           sourceTitle: title.trim() || undefined,
           ...(sourceType === 'PASTE' ? { rawText: text } : { sourceUrl: url.trim() }),
-          ...(sourceType === 'WIKI' && excludedCategories.size > 0
-            ? { excludeCategories: Array.from(excludedCategories) }
+          ...(sourceType === 'WIKI'
+            ? { includeCategories: chosen('include'), excludeCategories: chosen('exclude') }
             : {}),
         }),
       })
@@ -279,7 +291,7 @@ export default function LoreManagerPanel({ campaignId }: { campaignId: string })
       setUrl('')
       setWikiCategories(null)
       setCategoryFilter('')
-      setExcludedCategories(new Set())
+      setCategoryChoices(new Map())
       await fetchJobs()
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Failed to start import')
@@ -336,6 +348,9 @@ export default function LoreManagerPanel({ campaignId }: { campaignId: string })
       setError('Failed to delete lore source')
     }
   }
+
+  const visibleCategories = (wikiCategories ?? [])
+    .filter(c => c.title.toLowerCase().includes(categoryFilter.trim().toLowerCase()))
 
   return (
     <div className="space-y-6">
@@ -404,8 +419,9 @@ export default function LoreManagerPanel({ campaignId }: { campaignId: string })
               </div>
               {sourceType === 'WIKI' && (
                 <p className="mt-1 text-xs text-myth-ink-faint">
-                  Optional — reads the wiki&apos;s own categories so you can exclude some (e.g. a named cast you
-                  don&apos;t want) from the crawl instead of importing everything.
+                  Brings in up to {WIKI_MAX_PAGES.toLocaleString()} pages, longest first. On a big wiki, find its
+                  categories and pick the ones you want, like Locations or History. Importing the same wiki again
+                  adds pages you don&apos;t have yet.
                 </p>
               )}
             </div>
@@ -417,24 +433,37 @@ export default function LoreManagerPanel({ campaignId }: { campaignId: string })
 
           {sourceType === 'WIKI' && wikiCategories && (
             <div className="rounded-md border border-myth-border p-3">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <label className="text-sm font-medium text-myth-ink-muted">
-                  Exclude categories ({excludedCategories.size} selected)
-                </label>
-                {excludedCategories.size > 0 && (
-                  <Button
-                    variant="ghost" size="sm"
-                    type="button"
-                    onClick={() => setExcludedCategories(new Set())}
-                  >
-                    Clear
-                  </Button>
-                )}
-              </div>
               {wikiCategories.length === 0 ? (
-                <p className="text-xs text-myth-ink-muted">This wiki has no categories to exclude.</p>
+                <p className="text-xs text-myth-ink-muted">This wiki has no categories to choose from.</p>
               ) : (
                 <>
+                  <Tabs
+                    variant="pill"
+                    aria-label="Category choice"
+                    value={categoryMode}
+                    onChange={setCategoryMode}
+                    className="mb-2"
+                    items={[
+                      { key: 'include', label: 'Import only', count: chosen('include').length },
+                      { key: 'exclude', label: 'Leave out', count: chosen('exclude').length },
+                    ]}
+                  />
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <p className="text-xs text-myth-ink-faint">
+                      {categoryMode === 'include'
+                        ? 'Tick categories to import just those and their subcategories. Tick none to import from the whole wiki.'
+                        : 'Pages listed directly in a ticked category are skipped.'}
+                    </p>
+                    {categoryChoices.size > 0 && (
+                      <Button
+                        variant="ghost" size="sm"
+                        type="button"
+                        onClick={() => setCategoryChoices(new Map())}
+                      >
+                        Clear
+                      </Button>
+                    )}
+                  </div>
                   <Input
                     wrapperClassName="mb-2 w-full"
                     type="text"
@@ -443,19 +472,22 @@ export default function LoreManagerPanel({ campaignId }: { campaignId: string })
                     placeholder="Filter categories…"
                   />
                   <div className="max-h-56 space-y-1 overflow-y-auto">
-                    {wikiCategories
-                      .filter(c => c.title.toLowerCase().includes(categoryFilter.trim().toLowerCase()))
-                      .map(c => (
-                        <label key={c.title} className="flex items-center gap-2 text-sm text-myth-ink-muted hover:text-myth-ink">
-                          <Checkbox
-                            checked={excludedCategories.has(c.title)}
-                            onChange={() => toggleExcludedCategory(c.title)}
-                          />
-                          <span className="flex-1 truncate">{c.title}</span>
-                          <span className="text-xs text-myth-ink-faint">{c.pageCount} pages</span>
-                        </label>
-                      ))}
+                    {visibleCategories.slice(0, MAX_CATEGORY_ROWS).map(c => (
+                      <label key={c.title} className="flex items-center gap-2 text-sm text-myth-ink-muted hover:text-myth-ink">
+                        <Checkbox
+                          checked={categoryChoices.get(c.title) === categoryMode}
+                          onChange={() => toggleCategory(c.title)}
+                        />
+                        <span className="flex-1 truncate">{c.title}</span>
+                        <span className="text-xs text-myth-ink-faint">{c.pageCount} pages</span>
+                      </label>
+                    ))}
                   </div>
+                  {visibleCategories.length > MAX_CATEGORY_ROWS && (
+                    <p className="mt-2 text-xs text-myth-ink-faint">
+                      Showing the {MAX_CATEGORY_ROWS} biggest of {visibleCategories.length.toLocaleString()}. Type above to find others.
+                    </p>
+                  )}
                 </>
               )}
             </div>
@@ -559,17 +591,32 @@ function LoreJobRow({ job, onDelete }: { job: LoreJob; onDelete: () => void }) {
             {job.pagesFound > 1 ? ` from ${job.pagesFound} pages` : ''}
           </p>
         )}
-        {/* #243: pagesAvailable > pagesFound means WIKI_MAX_PAGES actually
-            truncated this crawl — surface that instead of leaving a large
-            wiki's dropped content completely silent. */}
+        {job.pagesSkipped > 0 && (
+          <p className="mt-1 text-xs text-myth-ink-muted">
+            Skipped {job.pagesSkipped.toLocaleString()} {job.pagesSkipped === 1 ? 'page' : 'pages'} you already had
+            {job.status === 'COMPLETED' && job.pagesFound === 0 ? '. Nothing new to add.' : '.'}
+          </p>
+        )}
+        {/* #243: say so when the page limit left some of the wiki behind. */}
         {job.status === 'COMPLETED' && job.pagesAvailable > job.pagesFound && (
           <p className="mt-1 text-xs text-myth-warn">
-            This wiki had {job.pagesAvailable} pages — only the {job.pagesFound} most
-            substantial were imported (per-campaign lore limit). The rest were skipped.
+            {job.pagesAvailable + job.pagesSkipped >= WIKI_CANDIDATE_CEILING
+              ? 'This wiki is too big to look through in full. Pick categories to get the parts you want.'
+              : `Took the ${job.pagesFound.toLocaleString()} longest of ${job.pagesAvailable.toLocaleString()} pages. Import this wiki again to add more.`}
           </p>
         )}
         {job.status === 'FAILED' && job.lastError && (
           <p className="mt-1 text-xs text-myth-danger">{job.lastError}</p>
+        )}
+        {job.status === 'FAILED' && job.sourceType === 'WIKI' && job.pagesDone > 0 && (
+          <p className="mt-1 text-xs text-myth-ink-muted">
+            The {job.pagesDone.toLocaleString()} pages it got through are saved. Import this wiki again to carry on.
+          </p>
+        )}
+        {job.sourceType === 'WIKI' && job.includeCategories?.length > 0 && (
+          <p className="mt-1 text-xs text-myth-ink-faint">
+            Only: {job.includeCategories.join(', ')}
+          </p>
         )}
         {job.sourceType === 'WIKI' && job.excludeCategories?.length > 0 && (
           <p className="mt-1 text-xs text-myth-ink-faint">

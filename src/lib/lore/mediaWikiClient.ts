@@ -10,9 +10,81 @@
 import { extractFromHtml } from './htmlExtractor'
 
 export interface WikiPageSummary {
-  pageId: number
   title: string
+  /** Page size in bytes — the proxy for "how substantial is this page". */
+  length: number
 }
+
+/** The wiki is refusing or failing requests right now; trying again later may work. */
+export class WikiUnavailableError extends Error {}
+
+const REQUEST_TIMEOUT_MS = 15_000
+const RETRY_DELAYS_MS = [1000, 3000]
+const MAX_RETRY_AFTER_MS = 10_000
+const RETRYABLE_STATUS = new Set([429, 502, 503, 504])
+const RETRYABLE_API_ERRORS = new Set(['ratelimited', 'maxlag', 'readonly'])
+
+/**
+ * One GET against the wiki's API. Returns null when the wiki answered but
+ * the request is no good (404, a bad parameter); throws WikiUnavailableError
+ * when it is throttling or unreachable even after waiting. Callers that page
+ * through a list must not confuse the two: a list cut short by throttling
+ * looks exactly like a small wiki.
+ */
+async function wikiGet(apiBase: string, params: Record<string, string>): Promise<any | null> {
+  const url = `${apiBase}?${new URLSearchParams({ ...params, format: 'json' }).toString()}`
+  let problem = ''
+
+  for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
+    let waitMs = RETRY_DELAYS_MS[attempt] ?? 0
+    try {
+      const res = await fetch(url, {
+        headers: { 'User-Agent': 'MythOS-LoreImport/1.0' },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      })
+      if (res.ok) {
+        const data = await res.json()
+        const code = data?.error?.code
+        if (!RETRYABLE_API_ERRORS.has(code)) return code ? null : data
+        problem = code
+      } else {
+        if (!RETRYABLE_STATUS.has(res.status)) return null
+        problem = `HTTP ${res.status}`
+        const retryAfter = Number(res.headers?.get('retry-after'))
+        if (retryAfter > 0) waitMs = Math.min(retryAfter * 1000, MAX_RETRY_AFTER_MS)
+      }
+    } catch (error) {
+      problem = error instanceof Error ? error.message : String(error)
+    }
+    if (attempt < RETRY_DELAYS_MS.length) await new Promise(resolve => setTimeout(resolve, waitMs))
+  }
+  throw new WikiUnavailableError(`The wiki stopped responding (${problem})`)
+}
+
+/**
+ * Follow a paginated query to its end. `onBatch` returns false to stop
+ * early. An empty batch is not the end — some wikis return one with a
+ * `continue` still attached — so only a missing `continue` is.
+ */
+async function wikiGetAll(
+  apiBase: string,
+  params: Record<string, string>,
+  onBatch: (query: any) => boolean
+): Promise<void> {
+  let cursor: Record<string, string> = {}
+  for (let request = 0; request < MAX_LIST_REQUESTS; request++) {
+    const data = await wikiGet(apiBase, { ...params, ...cursor })
+    if (!data) {
+      if (request === 0) return
+      throw new WikiUnavailableError('The wiki stopped partway through listing its pages')
+    }
+    if (!onBatch(data.query ?? {})) return
+    if (!data.continue) return
+    cursor = data.continue
+  }
+}
+
+const MAX_LIST_REQUESTS = 500
 
 export interface WikiCategorySummary {
   /** Bare category name, e.g. "Characters" — no "Category:" prefix. */
@@ -123,43 +195,95 @@ export async function detectApiBase(inputUrl: string): Promise<string | null> {
 }
 
 /**
- * List every content page on the wiki, paginating through `apcontinue`
- * until exhausted or `maxPages` is reached. Namespace 0 = main/article
- * namespace only (skips Talk:, User:, Category:, File:, etc.).
+ * Every article on the wiki with its length, up to `maxPages`. Lengths come
+ * back in the same request as the titles, which is what makes looking at a
+ * whole wiki affordable. Namespace 0 = articles only (no Talk:, User:, File:);
+ * redirects are left out, since they'd import the same text again under
+ * another name.
  */
-export async function listAllPages(apiBase: string, maxPages = 500): Promise<WikiPageSummary[]> {
+export async function listAllPages(apiBase: string, maxPages: number): Promise<WikiPageSummary[]> {
   const pages: WikiPageSummary[] = []
-  let apcontinue: string | undefined
-
-  while (pages.length < maxPages) {
-    const params = new URLSearchParams({
+  await wikiGetAll(
+    apiBase,
+    {
       action: 'query',
-      list: 'allpages',
-      aplimit: '500',
-      apnamespace: '0',
-      format: 'json',
-    })
-    if (apcontinue) params.set('apcontinue', apcontinue)
-
-    const res = await fetch(`${apiBase}?${params.toString()}`, {
-      headers: { 'User-Agent': 'MythOS-LoreImport/1.0' },
-    })
-    if (!res.ok) break
-    const data = await res.json()
-
-    const batch = data?.query?.allpages
-    if (!Array.isArray(batch) || batch.length === 0) break
-    for (const p of batch) {
-      if (p?.pageid != null && p?.title) {
-        pages.push({ pageId: p.pageid, title: p.title })
+      generator: 'allpages',
+      gaplimit: '500',
+      gapnamespace: '0',
+      gapfilterredir: 'nonredirects',
+      prop: 'info',
+    },
+    query => {
+      for (const p of Object.values(query.pages ?? {}) as any[]) {
+        if (p?.title) pages.push({ title: p.title, length: p.length ?? 0 })
       }
+      return pages.length < maxPages
     }
-
-    apcontinue = data?.continue?.apcontinue
-    if (!apcontinue) break
-  }
-
+  )
   return pages.slice(0, maxPages)
+}
+
+const CATEGORY_DEPTH = 3
+const MAX_CATEGORIES_WALKED = 300
+const CATEGORY_CONCURRENCY = 4
+
+function categoryKey(title: string): string {
+  return title.replace(/^Category:/i, '').replace(/_/g, ' ').trim()
+}
+
+/**
+ * Articles in the given categories and their subcategories. Wikis file most
+ * pages under a subcategory ("Locations" holds "Cities", which holds the
+ * pages), so a category's direct members alone would miss most of it. Never
+ * descends into `excluded`. Depth and count are capped because category
+ * trees loop and wander off topic.
+ */
+export async function listPagesInCategories(
+  apiBase: string,
+  categories: string[],
+  excluded: string[],
+  maxPages: number
+): Promise<WikiPageSummary[]> {
+  const pages = new Map<string, WikiPageSummary>()
+  const seen = new Set(excluded.map(categoryKey))
+  let level: string[] = []
+  const enqueue = (title: string, into: string[]) => {
+    const key = categoryKey(title)
+    if (!key || seen.has(key)) return
+    seen.add(key)
+    into.push(key)
+  }
+  categories.forEach(c => enqueue(c, level))
+  let walked = 0
+
+  for (let depth = 0; depth <= CATEGORY_DEPTH && level.length > 0; depth++) {
+    const next: string[] = []
+    for (let i = 0; i < level.length && walked < MAX_CATEGORIES_WALKED && pages.size < maxPages; i += CATEGORY_CONCURRENCY) {
+      const group = level.slice(i, i + CATEGORY_CONCURRENCY)
+      walked += group.length
+      await Promise.all(group.map(category => wikiGetAll(
+        apiBase,
+        {
+          action: 'query',
+          generator: 'categorymembers',
+          gcmtitle: `Category:${category}`,
+          gcmnamespace: '0|14',
+          gcmlimit: '500',
+          prop: 'info',
+        },
+        query => {
+          for (const p of Object.values(query.pages ?? {}) as any[]) {
+            if (!p?.title) continue
+            if (p.ns === 14) enqueue(p.title, next)
+            else if (p.redirect === undefined) pages.set(p.title, { title: p.title, length: p.length ?? 0 })
+          }
+          return pages.size < maxPages
+        }
+      )))
+    }
+    level = next
+  }
+  return Array.from(pages.values()).slice(0, maxPages)
 }
 
 /**
@@ -182,111 +306,40 @@ export async function fetchExtracts(apiBase: string, titles: string[]): Promise<
   const result = new Map<string, string>()
   if (titles.length === 0) return result
 
-  const params = new URLSearchParams({
-    action: 'query',
-    prop: 'extracts',
-    explaintext: '1',
-    titles: titles.join('|'),
-    format: 'json',
-  })
-
+  let unavailable: WikiUnavailableError | null = null
   try {
-    const res = await fetch(`${apiBase}?${params.toString()}`, {
-      headers: { 'User-Agent': 'MythOS-LoreImport/1.0' },
+    const data = await wikiGet(apiBase, {
+      action: 'query',
+      prop: 'extracts',
+      explaintext: '1',
+      titles: titles.join('|'),
     })
-    if (res.ok) {
-      const data = await res.json()
-      const pages = data?.query?.pages
-      if (pages && typeof pages === 'object') {
-        for (const page of Object.values(pages) as any[]) {
-          if (page?.title && typeof page.extract === 'string' && page.extract.trim()) {
-            result.set(page.title, page.extract)
-          }
-        }
+    for (const page of Object.values(data?.query?.pages ?? {}) as any[]) {
+      if (page?.title && typeof page.extract === 'string' && page.extract.trim()) {
+        result.set(page.title, page.extract)
       }
     }
-  } catch {
+  } catch (error) {
     // Falls through to the per-title fallback below for every title.
+    if (!(error instanceof WikiUnavailableError)) throw error
   }
 
   const missing = titles.filter(title => !result.has(title))
-  if (missing.length > 0) {
-    const fallbacks = await Promise.all(missing.map(title => fetchPageViaParse(apiBase, title)))
-    fallbacks.forEach((text, i) => {
-      if (text && text.trim()) result.set(missing[i], text)
-    })
-  }
-
-  return result
-}
-
-/**
- * Fetch each candidate title's page length (bytes) via the core prop=info
- * action, batched the same way fetchExtracts batches prop=extracts.
- * prop=info needs no extension — unlike MediaWiki's actual "most linked"
- * mechanism (list=querypage&qppage=Mostlinked), which depends on the
- * QueryPage extension's periodically-rebuilt maintenance cache and is
- * frequently stale or disabled on Fandom specifically (the primary host
- * this import path targets, per fetchExtracts' own comment above) — page
- * length is a reliable, universally-supported proxy for "how substantial
- * is this page" with no such dependency.
- */
-async function fetchPageLengths(apiBase: string, titles: string[]): Promise<Map<string, number>> {
-  const result = new Map<string, number>()
-  if (titles.length === 0) return result
-
-  const params = new URLSearchParams({
-    action: 'query',
-    prop: 'info',
-    titles: titles.join('|'),
-    format: 'json',
-  })
-
-  try {
-    const res = await fetch(`${apiBase}?${params.toString()}`, {
-      headers: { 'User-Agent': 'MythOS-LoreImport/1.0' },
-    })
-    if (res.ok) {
-      const data = await res.json()
-      const pages = data?.query?.pages
-      if (pages && typeof pages === 'object') {
-        for (const page of Object.values(pages) as any[]) {
-          if (page?.title && typeof page.length === 'number') {
-            result.set(page.title, page.length)
-          }
-        }
-      }
+  await Promise.all(missing.map(async title => {
+    try {
+      const text = await parsePage(apiBase, title)
+      if (text?.trim()) result.set(title, text)
+    } catch (error) {
+      if (!(error instanceof WikiUnavailableError)) throw error
+      unavailable = error
     }
-  } catch {
-    // Titles that don't get a length just sort to the back below — fail
-    // open, don't let a length-lookup error abort ranking entirely.
-  }
+  }))
+
+  // Nothing at all came back and the wiki was refusing us: stop here so the
+  // import resumes from this batch later, instead of counting it as done.
+  if (result.size === 0 && unavailable) throw unavailable
 
   return result
-}
-
-/**
- * Rank candidate pages by real content length (descending) instead of the
- * alphabetical order listAllPages returns them in, so a hard cap on how
- * many pages get imported (WIKI_MAX_PAGES) selects the most substantial
- * pages rather than whatever happens to sort first by title. A candidate
- * whose length couldn't be fetched sorts to the back rather than being
- * dropped, so a partial length-lookup failure degrades ranking quality
- * instead of losing pages outright.
- */
-export async function rankPagesByLength(
-  apiBase: string,
-  candidates: WikiPageSummary[],
-  batchSize = 20
-): Promise<WikiPageSummary[]> {
-  const lengths = new Map<string, number>()
-  for (let i = 0; i < candidates.length; i += batchSize) {
-    const batch = candidates.slice(i, i + batchSize)
-    const batchLengths = await fetchPageLengths(apiBase, batch.map(p => p.title))
-    for (const [title, length] of batchLengths) lengths.set(title, length)
-  }
-
-  return [...candidates].sort((a, b) => (lengths.get(b.title) ?? -1) - (lengths.get(a.title) ?? -1))
 }
 
 /**
@@ -320,104 +373,69 @@ export function pageTitleFromUrl(url: string): string | null {
  * is built on.
  */
 export async function fetchPageViaParse(apiBase: string, title: string): Promise<string | null> {
-  const params = new URLSearchParams({ action: 'parse', page: title, prop: 'text', format: 'json' })
   try {
-    const res = await fetch(`${apiBase}?${params.toString()}`, {
-      headers: { 'User-Agent': 'MythOS-LoreImport/1.0' },
-    })
-    if (!res.ok) return null
-    const data = await res.json()
-    const html = data?.parse?.text?.['*']
-    if (typeof html !== 'string' || !html.trim()) return null
-    const { text } = extractFromHtml(html, title)
-    return text
+    return await parsePage(apiBase, title)
   } catch {
     return null
   }
 }
 
+async function parsePage(apiBase: string, title: string): Promise<string | null> {
+  const data = await wikiGet(apiBase, { action: 'parse', page: title, prop: 'text' })
+  const html = data?.parse?.text?.['*']
+  if (typeof html !== 'string' || !html.trim()) return null
+  return extractFromHtml(html, title).text
+}
+
 /**
  * List every real content category on the wiki (namespace 14, i.e.
  * "Category:" pages), with member-article counts, so an admin can pick
- * ones to exclude from a crawl before it runs — e.g. skip "Characters"
- * on a wiki whose named cast the GM doesn't want, without typing names.
- * Paginates via list=allcategories the same way listAllPages does.
+ * which to import or leave out from the real list instead of typing names.
+ * The API returns them alphabetically, so the ceiling is high enough that
+ * the big ones aren't cut off by their first letter.
  */
-export async function listCategories(apiBase: string, maxCategories = 500): Promise<WikiCategorySummary[]> {
+export async function listCategories(apiBase: string, maxCategories = 10_000): Promise<WikiCategorySummary[]> {
   const categories: WikiCategorySummary[] = []
-  let accontinue: string | undefined
-
-  while (categories.length < maxCategories) {
-    const params = new URLSearchParams({
-      action: 'query',
-      list: 'allcategories',
-      aclimit: '500',
-      acprop: 'size',
-      format: 'json',
-    })
-    if (accontinue) params.set('accontinue', accontinue)
-
-    const res = await fetch(`${apiBase}?${params.toString()}`, {
-      headers: { 'User-Agent': 'MythOS-LoreImport/1.0' },
-    })
-    if (!res.ok) break
-    const data = await res.json()
-
-    const batch = data?.query?.allcategories
-    if (!Array.isArray(batch) || batch.length === 0) break
-    for (const c of batch) {
-      if (c?.['*']) categories.push({ title: c['*'], pageCount: typeof c.pages === 'number' ? c.pages : 0 })
+  await wikiGetAll(
+    apiBase,
+    { action: 'query', list: 'allcategories', aclimit: '500', acprop: 'size' },
+    query => {
+      for (const c of query.allcategories ?? []) {
+        if (c?.['*']) categories.push({ title: c['*'], pageCount: typeof c.pages === 'number' ? c.pages : 0 })
+      }
+      return categories.length < maxCategories
     }
-
-    accontinue = data?.continue?.accontinue
-    if (!accontinue) break
-  }
-
+  )
   return categories.slice(0, maxCategories)
 }
 
 /**
  * Resolve a bare category name (no "Category:" prefix — matches what
- * listCategories above returns) to its member article titles, via
- * list=categorymembers. Used at crawl time to turn an admin's excluded
- * category selections into the actual page titles to skip — namespace 0
- * only, matching listAllPages, so subcategory/file members don't leak in.
+ * listCategories above returns) to its direct member article titles. Used
+ * at crawl time to turn an admin's excluded categories into the actual page
+ * titles to skip — namespace 0 only, so subcategory/file members don't leak in.
  */
 export async function fetchCategoryMembers(
   apiBase: string,
   categoryTitle: string,
-  maxMembers = 2000
+  maxMembers = 50_000
 ): Promise<string[]> {
   const members: string[] = []
-  let cmcontinue: string | undefined
-  const fullTitle = categoryTitle.startsWith('Category:') ? categoryTitle : `Category:${categoryTitle}`
-
-  while (members.length < maxMembers) {
-    const params = new URLSearchParams({
+  await wikiGetAll(
+    apiBase,
+    {
       action: 'query',
       list: 'categorymembers',
-      cmtitle: fullTitle,
+      cmtitle: `Category:${categoryKey(categoryTitle)}`,
       cmnamespace: '0',
       cmlimit: '500',
-      format: 'json',
-    })
-    if (cmcontinue) params.set('cmcontinue', cmcontinue)
-
-    const res = await fetch(`${apiBase}?${params.toString()}`, {
-      headers: { 'User-Agent': 'MythOS-LoreImport/1.0' },
-    })
-    if (!res.ok) break
-    const data = await res.json()
-
-    const batch = data?.query?.categorymembers
-    if (!Array.isArray(batch) || batch.length === 0) break
-    for (const m of batch) {
-      if (m?.title) members.push(m.title)
+    },
+    query => {
+      for (const m of query.categorymembers ?? []) {
+        if (m?.title) members.push(m.title)
+      }
+      return members.length < maxMembers
     }
-
-    cmcontinue = data?.continue?.cmcontinue
-    if (!cmcontinue) break
-  }
-
+  )
   return members.slice(0, maxMembers)
 }

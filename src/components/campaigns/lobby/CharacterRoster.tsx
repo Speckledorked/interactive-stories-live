@@ -123,13 +123,13 @@ export function CharacterRoster({
                       ))}
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex shrink-0 flex-col items-end gap-1 lg:flex-row lg:items-center lg:gap-2">
                   <span className={`text-xs ${character.isAlive ? HEALTH_TONE[status] : 'text-myth-ink-faint'}`}>
                     {character.isAlive ? harmStatusLabel(status, harmThemeFor(harmTheme)) : 'Dead'}
                   </span>
                   {isMine && (
                     <Button
-                      variant="ghost" size="sm" className="opacity-0 hover:text-myth-danger group-hover:opacity-100"
+                      variant="ghost" size="sm" className="-mr-3 hover:text-myth-danger focus-visible:opacity-100 lg:opacity-0 lg:group-hover:opacity-100"
                       type="button"
                       onClick={(e) => {
                         e.preventDefault()

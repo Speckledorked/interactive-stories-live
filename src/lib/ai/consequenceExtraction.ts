@@ -9,6 +9,7 @@ import { openaiFetch } from '@/lib/ai/openaiCompat'
 
 import { AI_MODELS } from './models'
 import { recordAICost, estimateTokenCount } from './cost-tracker'
+import { chatApiKey, chatCompletionsUrl } from '@/lib/ai/provider'
 
 export const CONSEQUENCE_ACTIONS = [
   'SPARED',
@@ -61,7 +62,7 @@ export async function extractConsequences(
   knownFactions: KnownEntity[],
   campaignId?: string
 ): Promise<ExtractedConsequence[]> {
-  const apiKey = process.env.OPENAI_API_KEY
+  const apiKey = chatApiKey()
   if (!apiKey) return []
   const startTime = Date.now()
 
@@ -108,7 +109,7 @@ Rules:
 - Returning an empty consequences array is the normal, expected result for most scenes`
 
   try {
-    const response = await openaiFetch('https://api.openai.com/v1/chat/completions', {
+    const response = await openaiFetch(chatCompletionsUrl(), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

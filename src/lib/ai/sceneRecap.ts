@@ -6,6 +6,7 @@
 import { AI_MODELS } from './models'
 import { recordAICost, estimateTokenCount } from './cost-tracker'
 import { callChatCompletion } from '@/lib/ai/chatCompletion'
+import { chatApiKey } from '@/lib/ai/provider'
 
 /**
  * Retroactively summarize a scene's resolution text for the Story Log.
@@ -19,9 +20,9 @@ import { callChatCompletion } from '@/lib/ai/chatCompletion'
  * risking a circular import, so callers are expected to catch and skip.
  */
 export async function summarizeSceneForLog(campaignId: string, sceneText: string): Promise<{ summary: string; highlights: string[] }> {
-  const apiKey = process.env.OPENAI_API_KEY
+  const apiKey = chatApiKey()
   if (!apiKey) {
-    throw new Error('OPENAI_API_KEY not configured')
+    throw new Error('No AI provider key configured (set AI_GATEWAY_API_KEY or OPENAI_API_KEY)')
   }
 
   const startTime = Date.now()
@@ -87,9 +88,9 @@ The summary must be complete sentences that stand alone without the original tex
  * everything that happened.
  */
 export async function generateMilestoneRecap(campaignId: string, sceneSummaries: string[]): Promise<string> {
-  const apiKey = process.env.OPENAI_API_KEY
+  const apiKey = chatApiKey()
   if (!apiKey) {
-    throw new Error('OPENAI_API_KEY not configured')
+    throw new Error('No AI provider key configured (set AI_GATEWAY_API_KEY or OPENAI_API_KEY)')
   }
 
   const startTime = Date.now()

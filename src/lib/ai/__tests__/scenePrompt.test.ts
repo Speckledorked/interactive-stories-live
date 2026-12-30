@@ -8,6 +8,8 @@
 import { PLAYER_TEXT_OPEN, PLAYER_TEXT_CLOSE, PLAYER_TEXT_PROMPT_RULE } from '../playerText'
 import { describe, it, expect } from 'vitest'
 import { buildSystemPrompt, buildUserPrompt } from '../scenePrompt'
+import { ClockChangeSchema, InventoryItemSchema, TimelineEventSchema } from '../schema'
+import { NO_PERSONIFICATION_RULE } from '../proseRules'
 import type { AIGMRequest } from '../client'
 import type { ActionMechanics } from '@/lib/game/resolution'
 
@@ -48,6 +50,26 @@ describe('buildSystemPrompt — <mechanical_outcomes> GM move menu', () => {
     const prompt = buildSystemPrompt(makeRequest([]))
     const section = prompt.slice(prompt.indexOf('<mechanical_outcomes>'), prompt.indexOf('</mechanical_outcomes>'))
     expect(section).toContain('NEVER mention dice, rolls, moves, hits, or misses in scene_text')
+  })
+})
+
+describe('buildSystemPrompt — response format examples', () => {
+  // A literal "[...]" tells the model nothing, so it invents a shape, fails
+  // schema validation and costs a repair call. The examples must be real.
+  const prompt = buildSystemPrompt(makeRequest([]))
+  const example = (key: string) => JSON.parse(prompt.match(new RegExp(`"${key}": (\\[\\{.*?\\}\\])`))![1])[0]
+
+  it('has no elided arrays', () => {
+    expect(prompt).not.toContain('[...]')
+  })
+
+  it('shows timeline events, clocks and items the schema accepts', () => {
+    const event = example('new_timeline_events')
+    for (const visibility of event.visibility.split(' | ')) {
+      expect(TimelineEventSchema.safeParse({ ...event, visibility }).success).toBe(true)
+    }
+    expect(ClockChangeSchema.safeParse(example('clock_changes')).success).toBe(true)
+    expect(InventoryItemSchema.safeParse(example('items_add')).success).toBe(true)
   })
 })
 
@@ -248,6 +270,30 @@ describe('buildSystemPrompt — scene ending signal (definitive end-scene)', () 
     const prompt = buildSystemPrompt(makeEndingRequest(true, null))
     const section = prompt.slice(prompt.indexOf('<scene_ending>'), prompt.indexOf('</scene_ending>'))
     expect(section).not.toMatch(/stakes established/i)
+  })
+})
+
+describe('buildSystemPrompt — no personified objects', () => {
+  it('carries the shared rule', () => {
+    expect(buildSystemPrompt(makeRequest([]))).toContain(NO_PERSONIFICATION_RULE)
+  })
+})
+
+describe('buildSystemPrompt — one beat per action', () => {
+  it('stops at the first moment the player would respond', () => {
+    const prompt = buildSystemPrompt(makeRequest([]))
+    expect(prompt).toContain('<turn_scope>')
+    expect(prompt).toMatch(/ONE SUBMITTED ACTION BUYS ONE BEAT/)
+  })
+
+  it('drops the rule on the final exchange, which must conclude the scene', () => {
+    const request = { ...makeRequest([]), is_scene_ending: true } as AIGMRequest
+    expect(buildSystemPrompt(request)).not.toContain('<turn_scope>')
+  })
+
+  it('no longer asks for enough prose to need several beats', () => {
+    const request = makeRequest([])
+    expect(buildSystemPrompt(request)).not.toMatch(/200-400 words/)
   })
 })
 

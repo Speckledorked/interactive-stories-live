@@ -6,6 +6,8 @@
 //
 // The moderation endpoint is free, so this adds latency but no cost.
 
+import { usingGateway } from './provider'
+
 const MODERATION_URL = 'https://api.openai.com/v1/moderations'
 const MAX_MODERATION_INPUT = 8000
 
@@ -51,6 +53,11 @@ export function applyModerationLevel(result: ModerationResult, level: Moderation
 
 export async function moderatePlayerText(text: string, level: ModerationLevel = 'standard'): Promise<ModerationResult> {
   const apiKey = process.env.OPENAI_API_KEY
+  // Moderation always goes to OpenAI, so a gateway deployment without this
+  // key accepts players' text unmoderated. Say so rather than look healthy.
+  if (!apiKey && usingGateway()) {
+    console.error('OPENAI_API_KEY is not set: player text is NOT being moderated')
+  }
   if (!apiKey || !text.trim()) return CLEAN
 
   try {

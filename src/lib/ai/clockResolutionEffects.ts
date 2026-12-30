@@ -32,6 +32,7 @@ import {
   MAX_THREAT_LEVEL_DELTA,
   MAX_LOCATION_CONDITION_DELTA,
 } from '@/lib/game/tick/clockResolutionTypes'
+import { chatApiKey } from '@/lib/ai/provider'
 
 const EFFECT_TYPES: ClockResolutionEffectType[] = ['SPAWN_CLOCK', 'LOCATION_EFFECT', 'FACTION_EFFECT']
 
@@ -184,7 +185,7 @@ export async function generateClockResolutionEffects(
   campaignId: string,
   context: ClockResolutionContext
 ): Promise<ClockResolutionEffect[] | null> {
-  const apiKey = process.env.OPENAI_API_KEY
+  const apiKey = chatApiKey()
   if (!apiKey) return null
 
   const startTime = Date.now()

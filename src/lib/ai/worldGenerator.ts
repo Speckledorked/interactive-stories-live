@@ -9,6 +9,7 @@
 
 import { AI_MODELS } from './models'
 import { callChatCompletion } from './chatCompletion'
+import { chatApiKey } from '@/lib/ai/provider'
 
 interface GeneratedFaction {
   name: string
@@ -171,7 +172,7 @@ export async function generateWorldFromTemplate(
   existingWorldSeed?: string,
   loreDigest?: string
 ): Promise<GeneratedWorld | null> {
-  const apiKey = process.env.OPENAI_API_KEY
+  const apiKey = chatApiKey()
   if (!apiKey) return null
 
   const genreHint = (templateId && GENRE_HINTS[templateId])

@@ -29,8 +29,10 @@ import { parseAdvancementTrack, tierProgress } from '@/lib/game/advancementTrack
 // scene, period" rather than "resolve the central obstacle"), instead of
 // trusting one more round of the same pacing text to finally land. Well
 // above PACING_URGENT_THRESHOLD (15, scenePrompt.ts) so a scene gets a
-// real chance to close on its own first.
-export const SCENE_RUNAWAY_EXCHANGE_CEILING = 25
+// real chance to close on its own first. Raised from 25 to 40 when
+// <turn_scope> cut each exchange to a single beat, so the same amount of
+// story takes more of them.
+export const SCENE_RUNAWAY_EXCHANGE_CEILING = 40
 
 /**
  * Pure so the ceiling logic is testable without standing up this file's

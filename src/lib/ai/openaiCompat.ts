@@ -21,6 +21,7 @@
 // have to know about rate limits to be correct. See openaiThrottle.ts for
 // what those do and, just as importantly, what they do not.
 
+import { isGatewayUrl, toGatewayPayload, unwrapJson } from './provider'
 import { withConcurrencyLimit, backoffDelayMs, isRetryableStatus, THROTTLE_LIMITS } from './openaiThrottle'
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -47,7 +48,7 @@ async function fetchWithBackoff(url: string, init: RequestInit): Promise<Respons
 
       const delay = backoffDelayMs(response, attempt)
       console.warn(
-        `OpenAI ${response.status}; retrying in ${delay}ms (attempt ${attempt + 1}/${THROTTLE_LIMITS.MAX_RATE_LIMIT_RETRIES})`
+        `AI provider ${response.status}; retrying in ${delay}ms (attempt ${attempt + 1}/${THROTTLE_LIMITS.MAX_RATE_LIMIT_RETRIES})`
       )
       await sleep(delay)
       response = await fetch(url, init)
@@ -59,13 +60,41 @@ async function fetchWithBackoff(url: string, init: RequestInit): Promise<Respons
     // reads as "the writing got worse" rather than as an error, so it is
     // worth saying loudly.
     if (isRetryableStatus(response.status)) {
-      console.error(`OpenAI ${response.status} after ${THROTTLE_LIMITS.MAX_RATE_LIMIT_RETRIES} retries — falling back`)
+      console.error(`AI provider ${response.status} after ${THROTTLE_LIMITS.MAX_RATE_LIMIT_RETRIES} retries — falling back`)
     }
     return response
   })
 }
 
+/**
+ * Gateway calls: adapt the body to the target vendor, and unwrap JSON that
+ * came back fenced so call sites' JSON.parse sees what OpenAI would send.
+ */
+async function gatewayFetch(url: string, init: RequestInit & { body: string }): Promise<Response> {
+  const payload = JSON.parse(init.body)
+  const jsonRequested = !!payload.response_format
+  const response = await fetchWithCompatRetry(url, { ...init, body: JSON.stringify(toGatewayPayload(payload)) })
+  if (!response.ok) return response
+
+  const data = await response.json()
+  const choice = data.choices?.[0]
+  if (choice?.finish_reason === 'length') {
+    console.warn(`${payload.model} hit its output cap; the reply is truncated`)
+  }
+  if (typeof choice?.message?.content === 'string') {
+    choice.message.content = unwrapJson(choice.message.content, jsonRequested)
+  }
+  return new Response(JSON.stringify(data), { status: response.status, headers: { 'Content-Type': 'application/json' } })
+}
+
 export async function openaiFetch(url: string, init: RequestInit): Promise<Response> {
+  if (isGatewayUrl(url) && typeof init.body === 'string') {
+    return gatewayFetch(url, { ...init, body: init.body })
+  }
+  return fetchWithCompatRetry(url, init)
+}
+
+async function fetchWithCompatRetry(url: string, init: RequestInit): Promise<Response> {
   const response = await fetchWithBackoff(url, init)
   if (response.status !== 400 || typeof init.body !== 'string') {
     return response
@@ -93,7 +122,10 @@ export async function openaiFetch(url: string, init: RequestInit): Promise<Respo
   // than failing the whole scene resolution over a cost optimization.
   const dropCacheParams = (errorText.includes('prompt_cache_key') || errorText.includes('prompt_cache_retention'))
     && (payload.prompt_cache_key !== undefined || payload.prompt_cache_retention !== undefined)
-  if (!swapMaxTokens && !dropTemperature && !dropCacheParams) {
+  // Not every gateway vendor takes json_object. The prompts already ask for
+  // JSON in words, so losing the constraint beats losing the call.
+  const dropResponseFormat = errorText.includes('response_format') && payload.response_format !== undefined && isGatewayUrl(url)
+  if (!swapMaxTokens && !dropTemperature && !dropCacheParams && !dropResponseFormat) {
     return passthrough()
   }
 
@@ -109,8 +141,12 @@ export async function openaiFetch(url: string, init: RequestInit): Promise<Respo
     delete payload.prompt_cache_retention
   }
 
+  if (dropResponseFormat) {
+    delete payload.response_format
+  }
+
   console.warn(
-    `OpenAI compat retry: ${[swapMaxTokens && 'max_tokens→max_completion_tokens', dropTemperature && 'temperature→default', dropCacheParams && 'dropped prompt cache params']
+    `OpenAI compat retry: ${[swapMaxTokens && 'max_tokens→max_completion_tokens', dropTemperature && 'temperature→default', dropCacheParams && 'dropped prompt cache params', dropResponseFormat && 'dropped response_format']
       .filter(Boolean)
       .join(', ')}`
   )

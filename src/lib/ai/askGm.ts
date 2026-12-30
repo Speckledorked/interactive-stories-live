@@ -31,6 +31,7 @@ import { AI_MODELS } from './models'
 import { recordAICost, estimateTokenCount } from './cost-tracker'
 import { buildWorldSummaryForAI } from './worldState'
 import { retrieveRelevantLore, type RetrievedLoreEntry } from './loreRetrieval'
+import { chatApiKey } from '@/lib/ai/provider'
 
 export const MAX_QUESTION_CHARS = 500
 const MAX_ANSWER_TOKENS = 300
@@ -97,7 +98,7 @@ export interface AskGmOptions {
  * treats that as "try again," never as a fabricated answer.
  */
 export async function generateGmAnswer(campaignId: string, opts: AskGmOptions): Promise<string | null> {
-  const apiKey = process.env.OPENAI_API_KEY
+  const apiKey = chatApiKey()
   if (!apiKey) return null
 
   const { worldSummary } = await buildWorldSummaryForAI(campaignId)

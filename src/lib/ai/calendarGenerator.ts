@@ -21,6 +21,7 @@
 import { callChatCompletion } from './chatCompletion'
 import { AI_MODELS } from './models'
 import type { GeneratedCalendar } from '@/lib/game/calendar'
+import { chatApiKey } from '@/lib/ai/provider'
 
 const MIN_MONTHS = 4
 const MAX_MONTHS = 16
@@ -77,7 +78,7 @@ export async function generateCalendar(
   campaignDescription: string,
   universe: string
 ): Promise<GeneratedCalendar | null> {
-  const apiKey = process.env.OPENAI_API_KEY
+  const apiKey = chatApiKey()
   if (!apiKey) return null
 
   const prompt = `Invent an in-fiction calendar for a tabletop RPG campaign — something that feels like it belongs to this specific world, not a real-world calendar.

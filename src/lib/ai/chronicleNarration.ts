@@ -20,6 +20,7 @@ import { callChatCompletion } from './chatCompletion'
 import { AI_MODELS } from './models'
 import { recordAICost, estimateTokenCount } from './cost-tracker'
 import type { ChronicleNarrationInput } from '@/lib/game/chronicleTypes'
+import { chatApiKey } from '@/lib/ai/provider'
 
 const MIN_CHARS = 60
 const MAX_CHARS = 1400
@@ -98,7 +99,7 @@ export async function generateChronicleNarration(
   campaignId: string,
   input: ChronicleNarrationInput
 ): Promise<string | null> {
-  const apiKey = process.env.OPENAI_API_KEY
+  const apiKey = chatApiKey()
   if (!apiKey) return null
 
   const startTime = Date.now()

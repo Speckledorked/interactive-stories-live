@@ -1,8 +1,8 @@
 // src/lib/ai/__tests__/client.test.ts
 //
-// #116: multi-model fallback chain — AI_MODELS.FLAGSHIP first, one fallback
-// attempt against AI_MODELS.EFFICIENT on a hard failure or an already-open
-// circuit breaker, never chained further.
+// #116: multi-model fallback chain — each model in narrationChain() gets one
+// attempt; an already-open circuit breaker skips the first. Without a gateway
+// key the chain is FLAGSHIP then EFFICIENT.
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 
@@ -100,6 +100,21 @@ describe('callAIGM — multi-model fallback (#116)', () => {
     // Exactly one primary attempt and exactly one fallback attempt — never
     // chained further than that.
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('tries the backup narrator before the background model on the gateway', async () => {
+    vi.stubEnv('AI_GATEWAY_API_KEY', 'gw')
+    const tried: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      tried.push(JSON.parse(init.body as string).model)
+      return tried.length < 3
+        ? new Response('down', { status: 500 })
+        : new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(validContent) } }] }))
+    }))
+
+    await callAIGM(makeRequest(), 'campaign-three-tier')
+    expect(tried).toEqual([AI_MODELS.FLAGSHIP, AI_MODELS.BACKUP, AI_MODELS.EFFICIENT])
+    expect(new Set(tried).size).toBe(3)
   })
 
   // #287: AI_DEBUG_MODE dumps the full raw prompt (including GM-only

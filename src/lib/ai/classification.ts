@@ -52,6 +52,7 @@ export interface ClassificationProvider {
 
 import { openaiFetch } from '@/lib/ai/openaiCompat'
 import { AI_MODELS } from '@/lib/ai/models'
+import { chatApiKey, chatCompletionsUrl } from '@/lib/ai/provider'
 
 /** Shared by both providers — the classifier's entire job in one line. */
 export const CLASSIFICATION_SYSTEM_PROMPT = 'You classify RPG actions to game moves. JSON only.'
@@ -63,12 +64,12 @@ export const openaiClassificationProvider: ClassificationProvider = {
   name: 'openai',
 
   isConfigured(): boolean {
-    return !!process.env.OPENAI_API_KEY
+    return !!chatApiKey()
   },
 
   async classify(prompt: string): Promise<ClassificationResult> {
-    const apiKey = process.env.OPENAI_API_KEY
-    const response = await openaiFetch('https://api.openai.com/v1/chat/completions', {
+    const apiKey = chatApiKey()
+    const response = await openaiFetch(chatCompletionsUrl(), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

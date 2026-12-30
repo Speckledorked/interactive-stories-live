@@ -42,11 +42,17 @@ const BASE_BACKOFF_MS = 1_000
 /** Never wait longer than this for one attempt, whatever Retry-After says. */
 const MAX_BACKOFF_MS = 20_000
 
+// Read per call so scripts/compare-models.ts can raise it for a one-off
+// batch. Leave it unset in a deployment.
+function maxConcurrentCalls(): number {
+  return Number(process.env.AI_MAX_CONCURRENT_CALLS) || MAX_CONCURRENT_CALLS
+}
+
 let inFlight = 0
 const waiting: Array<() => void> = []
 
 async function acquire(): Promise<void> {
-  if (inFlight < MAX_CONCURRENT_CALLS) {
+  if (inFlight < maxConcurrentCalls()) {
     inFlight++
     return
   }

@@ -19,6 +19,7 @@ import { callChatCompletion } from './chatCompletion'
 import { AI_MODELS } from './models'
 import { BASIC_MOVES } from '@/lib/pbta-moves'
 import type { GeneratedStatLabels } from './worldGenerator'
+import { chatApiKey } from '@/lib/ai/provider'
 
 export interface GeneratedMoveFlavor {
   baseMoveKey: string
@@ -47,7 +48,7 @@ export async function generateMoveFlavor(
   // flavor should read like this canon's own vocabulary for these actions.
   loreDigest?: string
 ): Promise<GeneratedMoveFlavor[] | null> {
-  const apiKey = process.env.OPENAI_API_KEY
+  const apiKey = chatApiKey()
   if (!apiKey) return null
 
   const statLine = statLabels

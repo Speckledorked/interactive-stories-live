@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     loreImportJob: { update: vi.fn().mockResolvedValue(undefined) },
-    loreEntry: { findMany: vi.fn().mockResolvedValue([]) },
+    loreEntry: { findMany: vi.fn().mockResolvedValue([]), count: vi.fn().mockResolvedValue(7) },
     // Real inserts return the affected-row count; default to "a new row
     // was actually inserted" so every existing test's stored-count math
     // stays correct without each one needing to know about this.
@@ -22,17 +22,18 @@ vi.mock('@/lib/ai/embeddingService', () => ({
 vi.mock('../mediaWikiClient', () => ({
   detectApiBase: vi.fn(),
   listAllPages: vi.fn(),
-  rankPagesByLength: vi.fn(),
+  listPagesInCategories: vi.fn(),
   fetchCategoryMembers: vi.fn(),
   fetchExtracts: vi.fn(),
   fetchPageViaParse: vi.fn(),
-  pageTitleFromUrl: vi.fn(),
+  pageTitleFromUrl: vi.fn((url: string) => decodeURIComponent(url.split('/wiki/')[1] ?? '').replace(/_/g, ' ') || null),
 }))
 
 import { prisma } from '@/lib/prisma'
 import { embedBatchWithCostTracking, embedWithCostTracking } from '@/lib/ai/embeddingService'
-import { detectApiBase, listAllPages, rankPagesByLength, fetchCategoryMembers, fetchExtracts, fetchPageViaParse, pageTitleFromUrl } from '../mediaWikiClient'
-import { runLoreImport, WIKI_MAX_PAGES } from '../loreImportService'
+import { detectApiBase, listAllPages, listPagesInCategories, fetchCategoryMembers, fetchExtracts, fetchPageViaParse, pageTitleFromUrl } from '../mediaWikiClient'
+import { runLoreImport } from '../loreImportService'
+import { WIKI_MAX_PAGES, WIKI_PAGES_BEFORE_RESEED } from '../limits'
 
 function makeJob(overrides: Partial<any> = {}) {
   return {
@@ -45,7 +46,11 @@ function makeJob(overrides: Partial<any> = {}) {
     status: 'RUNNING',
     attempts: 1,
     lastError: null,
+    includeCategories: [],
     excludeCategories: [],
+    plannedPages: [],
+    autoReseedOnComplete: false,
+    reseedStartedAt: null,
     pagesFound: 0,
     pagesDone: 0,
     entriesCreated: 0,
@@ -60,9 +65,6 @@ function makeJob(overrides: Partial<any> = {}) {
 describe('runLoreImport', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    // Identity by default — most tests aren't exercising ranking itself,
-    // just need the WIKI path to keep working with it in place.
-    vi.mocked(rankPagesByLength).mockImplementation(async (_apiBase, candidates) => candidates)
   })
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -106,7 +108,7 @@ describe('runLoreImport', () => {
       const job = makeJob({ sourceType: 'PASTE', rawText: longText, sourceTitle: 'Long Lore' })
       vi.mocked(embedBatchWithCostTracking).mockRejectedValueOnce(new Error('batch embed API down'))
 
-      await expect(runLoreImport(job as any)).resolves.toBeUndefined()
+      await expect(runLoreImport(job as any)).resolves.toEqual({ status: 'done' })
 
       // Every chunk still got embedded (via the one-at-a-time fallback)
       // and stored — a batch-level failure degrades gracefully rather
@@ -154,7 +156,7 @@ describe('runLoreImport', () => {
       const fetchSpy = vi.fn()
       vi.stubGlobal('fetch', fetchSpy)
       vi.mocked(detectApiBase).mockResolvedValue('https://example.fandom.com/api.php')
-      vi.mocked(pageTitleFromUrl).mockReturnValue('Category:Characters')
+      vi.mocked(pageTitleFromUrl).mockReturnValueOnce('Category:Characters')
       vi.mocked(fetchPageViaParse).mockResolvedValue('Full page text from the wiki API.')
 
       const job = makeJob({ sourceType: 'URL', sourceUrl: 'https://example.fandom.com/wiki/Category:Characters' })
@@ -172,7 +174,7 @@ describe('runLoreImport', () => {
       })
       vi.stubGlobal('fetch', fetchSpy)
       vi.mocked(detectApiBase).mockResolvedValue('https://example.fandom.com/api.php')
-      vi.mocked(pageTitleFromUrl).mockReturnValue('Some Page')
+      vi.mocked(pageTitleFromUrl).mockReturnValueOnce('Some Page')
       vi.mocked(fetchPageViaParse).mockResolvedValue(null)
 
       const job = makeJob({ sourceType: 'URL', sourceUrl: 'https://example.fandom.com/wiki/Some_Page' })
@@ -199,189 +201,120 @@ describe('runLoreImport', () => {
   })
 
   describe('WIKI', () => {
-    it('crawls all pages via the MediaWiki API and stores each as chunks', async () => {
-      vi.mocked(detectApiBase).mockResolvedValue('https://example.fandom.com/api.php')
-      vi.mocked(listAllPages).mockResolvedValue([
-        { pageId: 1, title: 'Essence Magic' },
-        { pageId: 2, title: 'The Unbound' },
-      ])
-      vi.mocked(fetchExtracts).mockResolvedValue(new Map([
-        ['Essence Magic', 'Magic drawn from world essence.'],
-        ['The Unbound', 'A faction of rogue essence users.'],
-      ]))
+    const API = 'https://example.fandom.com/api.php'
+    const wikiJob = (overrides: Partial<any> = {}) =>
+      makeJob({ sourceType: 'WIKI', sourceUrl: 'https://example.fandom.com/wiki/Main_Page', ...overrides }) as any
+    const pages = (n: number) => Array.from({ length: n }, (_, i) => ({ title: `Page ${i}`, length: n - i }))
+    const updates = () => vi.mocked(prisma.loreImportJob.update).mock.calls.map(c => c[0].data as any)
+    const fetched = () => vi.mocked(fetchExtracts).mock.calls.flatMap(c => c[1])
 
-      const job = makeJob({ sourceType: 'WIKI', sourceUrl: 'https://example.fandom.com/wiki/Main_Page' })
-      await runLoreImport(job as any)
+    beforeEach(() => {
+      vi.mocked(detectApiBase).mockResolvedValue(API)
+      vi.mocked(fetchExtracts).mockImplementation(async (_api, titles) => new Map(titles.map(t => [t, `Lore of ${t}.`])))
+      vi.mocked(prisma.loreEntry.findMany).mockResolvedValue([])
+    })
 
-      expect(prisma.loreImportJob.update).toHaveBeenCalledWith({
-        where: { id: 'job-1' },
-        data: { pagesFound: 2, pagesAvailable: 2 },
-      })
+    it('imports the longest pages first and records progress', async () => {
+      vi.mocked(listAllPages).mockResolvedValue([{ title: 'Stub', length: 5 }, { title: 'The Real Lore', length: 9000 }])
+      expect(await runLoreImport(wikiJob())).toEqual({ status: 'done' })
+
+      expect(updates()[0]).toMatchObject({ plannedPages: ['The Real Lore', 'Stub'], pagesFound: 2, pagesAvailable: 2, pagesSkipped: 0 })
+      expect(updates()[1]).toEqual({ pagesDone: 2, entriesCreated: 7 })
       expect(prisma.$executeRaw).toHaveBeenCalledTimes(2)
-      expect(prisma.loreImportJob.update).toHaveBeenCalledWith({
-        where: { id: 'job-1' },
-        data: { pagesDone: { increment: 2 }, entriesCreated: { increment: 2 } },
-      })
     })
 
-    it('throws when the site is not a MediaWiki wiki', async () => {
-      vi.mocked(detectApiBase).mockResolvedValue(null)
-      const job = makeJob({ sourceType: 'WIKI', sourceUrl: 'https://example.com' })
-      await expect(runLoreImport(job as any)).rejects.toThrow('does not look like a MediaWiki')
+    it('embeds a batch of pages together, not one call per page', async () => {
+      vi.mocked(listAllPages).mockResolvedValue(pages(20))
+      await runLoreImport(wikiJob())
+      expect(embedBatchWithCostTracking).toHaveBeenCalledTimes(1)
     })
 
-    it('throws when no pages are found', async () => {
-      vi.mocked(detectApiBase).mockResolvedValue('https://example.com/api.php')
-      vi.mocked(listAllPages).mockResolvedValue([])
-      const job = makeJob({ sourceType: 'WIKI', sourceUrl: 'https://example.com' })
-      await expect(runLoreImport(job as any)).rejects.toThrow('No pages found')
+    it('caps the import and says how many pages there were', async () => {
+      vi.mocked(listAllPages).mockResolvedValue(pages(WIKI_MAX_PAGES + 50))
+      await runLoreImport(wikiJob(), 0)
+      expect(updates()[0]).toMatchObject({ pagesFound: WIKI_MAX_PAGES, pagesAvailable: WIKI_MAX_PAGES + 50 })
     })
 
-    it('skips pages with empty extracts without failing the job', async () => {
-      vi.mocked(detectApiBase).mockResolvedValue('https://example.com/api.php')
-      vi.mocked(listAllPages).mockResolvedValue([{ pageId: 1, title: 'Empty Page' }])
-      vi.mocked(fetchExtracts).mockResolvedValue(new Map())
+    it('stops at the deadline and asks for another run', async () => {
+      vi.mocked(listAllPages).mockResolvedValue(pages(30))
+      expect(await runLoreImport(wikiJob(), 0)).toEqual({ status: 'more', pagesDone: 0 })
+      expect(fetchExtracts).not.toHaveBeenCalled()
+    })
 
-      const job = makeJob({ sourceType: 'WIKI', sourceUrl: 'https://example.com' })
-      await expect(runLoreImport(job as any)).resolves.toBeUndefined()
+    it('resumes from the saved list without choosing pages again', async () => {
+      const plannedPages = pages(30).map(p => p.title)
+      await runLoreImport(wikiJob({ plannedPages, pagesDone: 20 }))
+      expect(listAllPages).not.toHaveBeenCalled()
+      expect(fetched()).toEqual(plannedPages.slice(20))
+      expect(updates()).toEqual([{ pagesDone: 30, entriesCreated: 7 }])
+    })
+
+    it('pauses a creation-time import so the world can be seeded, but only once', async () => {
+      vi.mocked(listAllPages).mockResolvedValue(pages(WIKI_PAGES_BEFORE_RESEED + 40))
+      expect(await runLoreImport(wikiJob({ autoReseedOnComplete: true })))
+        .toEqual({ status: 'more', pagesDone: WIKI_PAGES_BEFORE_RESEED })
+      expect(await runLoreImport(wikiJob({ autoReseedOnComplete: true, reseedStartedAt: new Date() })))
+        .toEqual({ status: 'done' })
+    })
+
+    it('skips pages the campaign already has', async () => {
+      vi.mocked(listAllPages).mockResolvedValue([{ title: 'Old Town', length: 9 }, { title: 'New Town', length: 5 }])
+      vi.mocked(prisma.loreEntry.findMany).mockResolvedValueOnce([
+        { sourceUrl: 'https://example.fandom.com/wiki/Old_Town' },
+        { sourceUrl: 'https://other.fandom.com/wiki/New_Town' },
+      ] as any)
+      await runLoreImport(wikiJob())
+      expect(updates()[0]).toMatchObject({ plannedPages: ['New Town'], pagesAvailable: 1, pagesSkipped: 1 })
+    })
+
+    it('finishes cleanly when there is nothing new', async () => {
+      vi.mocked(listAllPages).mockResolvedValue([{ title: 'Old Town', length: 9 }])
+      vi.mocked(prisma.loreEntry.findMany).mockResolvedValueOnce([{ sourceUrl: 'https://example.fandom.com/wiki/Old_Town' }] as any)
+      expect(await runLoreImport(wikiJob())).toEqual({ status: 'done' })
+      expect(updates()[0]).toMatchObject({ pagesFound: 0, pagesSkipped: 1 })
+    })
+
+    it('draws only from included categories when any are chosen', async () => {
+      vi.mocked(listPagesInCategories).mockResolvedValue([{ title: 'Greenstone', length: 5 }])
+      await runLoreImport(wikiJob({ includeCategories: ['Locations'], excludeCategories: ['Episodes'] }))
+      expect(listPagesInCategories).toHaveBeenCalledWith(API, ['Locations'], ['Episodes'], expect.any(Number))
+      expect(listAllPages).not.toHaveBeenCalled()
+      expect(fetched()).toEqual(['Greenstone'])
+    })
+
+    it('leaves out pages in every excluded category', async () => {
+      vi.mocked(listAllPages).mockResolvedValue(['Jason Asano', 'Team Biscuit', 'Essence Magic'].map(title => ({ title, length: 1 })))
+      vi.mocked(fetchCategoryMembers).mockImplementation(async (_api, c) => c === 'Characters' ? ['Jason Asano'] : ['Team Biscuit'])
+      await runLoreImport(wikiJob({ excludeCategories: ['Characters', 'Teams'] }))
+      expect(fetched()).toEqual(['Essence Magic'])
+    })
+
+    it('still imports when an excluded category cannot be looked up', async () => {
+      vi.mocked(listAllPages).mockResolvedValue(pages(1))
+      vi.mocked(fetchCategoryMembers).mockRejectedValueOnce(new Error('down'))
+      expect(await runLoreImport(wikiJob({ excludeCategories: ['Characters'] }))).toEqual({ status: 'done' })
+    })
+
+    it('does not move past a batch it could not index', async () => {
+      vi.mocked(listAllPages).mockResolvedValue(pages(1))
+      vi.mocked(embedBatchWithCostTracking).mockRejectedValueOnce(new Error('out of credit'))
+      vi.mocked(embedWithCostTracking).mockRejectedValueOnce(new Error('out of credit'))
+      await expect(runLoreImport(wikiJob())).rejects.toThrow('Could not index')
+      expect(updates().some(d => d.pagesDone === 1)).toBe(false)
+    })
+
+    it('skips pages with no text without failing', async () => {
+      vi.mocked(listAllPages).mockResolvedValue(pages(1))
+      vi.mocked(fetchExtracts).mockResolvedValueOnce(new Map())
+      expect(await runLoreImport(wikiJob())).toEqual({ status: 'done' })
       expect(prisma.$executeRaw).not.toHaveBeenCalled()
     })
 
-    it('lists a larger candidate pool than WIKI_MAX_PAGES so ranking has real breadth to choose from', async () => {
-      vi.mocked(detectApiBase).mockResolvedValue('https://example.com/api.php')
-      vi.mocked(listAllPages).mockResolvedValue([{ pageId: 1, title: 'Essence Magic' }])
-      vi.mocked(fetchExtracts).mockResolvedValue(new Map([['Essence Magic', 'Some lore.']]))
-
-      const job = makeJob({ sourceType: 'WIKI', sourceUrl: 'https://example.com' })
-      await runLoreImport(job as any)
-
-      const [, maxPagesArg] = vi.mocked(listAllPages).mock.calls[0]
-      expect(maxPagesArg).toBeGreaterThan(WIKI_MAX_PAGES)
-    })
-
-    it('ranks candidates by length and imports only the top WIKI_MAX_PAGES-worth', async () => {
-      vi.mocked(detectApiBase).mockResolvedValue('https://example.com/api.php')
-      const candidates = [
-        { pageId: 1, title: 'Stub Page' },
-        { pageId: 2, title: 'The Real Lore' },
-      ]
-      vi.mocked(listAllPages).mockResolvedValue(candidates)
-      // Ranking reverses the alphabetical/discovery order — the substantial
-      // page should end up imported first, the stub second.
-      vi.mocked(rankPagesByLength).mockResolvedValue([candidates[1], candidates[0]])
-      vi.mocked(fetchExtracts).mockResolvedValue(new Map([
-        ['The Real Lore', 'Substantial lore content.'],
-        ['Stub Page', 'Short.'],
-      ]))
-
-      const job = makeJob({ sourceType: 'WIKI', sourceUrl: 'https://example.com' })
-      await runLoreImport(job as any)
-
-      expect(rankPagesByLength).toHaveBeenCalledWith('https://example.com/api.php', candidates)
-      expect(prisma.loreImportJob.update).toHaveBeenCalledWith({
-        where: { id: 'job-1' },
-        data: { pagesFound: 2, pagesAvailable: 2 },
-      })
-    })
-
-    // #243 (adversarial audit): a large wiki used to lose content past
-    // WIKI_MAX_PAGES with no signal anywhere that anything was dropped.
-    // pagesAvailable is what lets the admin UI show "N of M pages."
-    it('records pagesAvailable as the real pre-truncation candidate count when WIKI_MAX_PAGES actually cuts the crawl short', async () => {
-      vi.mocked(detectApiBase).mockResolvedValue('https://example.com/api.php')
-      const bigCandidateList = Array.from({ length: WIKI_MAX_PAGES + 50 }, (_, i) => ({ pageId: i, title: `Page ${i}` }))
-      vi.mocked(listAllPages).mockResolvedValue(bigCandidateList)
-      vi.mocked(rankPagesByLength).mockResolvedValue(bigCandidateList)
-      vi.mocked(fetchExtracts).mockResolvedValue(new Map())
-
-      const job = makeJob({ sourceType: 'WIKI', sourceUrl: 'https://example.com' })
-      await runLoreImport(job as any)
-
-      expect(prisma.loreImportJob.update).toHaveBeenCalledWith({
-        where: { id: 'job-1' },
-        data: { pagesFound: WIKI_MAX_PAGES, pagesAvailable: WIKI_MAX_PAGES + 50 },
-      })
-    })
-
-    it('falls back to the unranked (alphabetical) order if ranking itself throws, instead of failing the import', async () => {
-      vi.mocked(detectApiBase).mockResolvedValue('https://example.com/api.php')
-      vi.mocked(listAllPages).mockResolvedValue([{ pageId: 1, title: 'Essence Magic' }])
-      vi.mocked(rankPagesByLength).mockRejectedValue(new Error('ranking API down'))
-      vi.mocked(fetchExtracts).mockResolvedValue(new Map([['Essence Magic', 'Some lore.']]))
-
-      const job = makeJob({ sourceType: 'WIKI', sourceUrl: 'https://example.com' })
-      await expect(runLoreImport(job as any)).resolves.toBeUndefined()
-      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1)
-    })
-
-    describe('excludeCategories', () => {
-      it('drops pages belonging to an excluded category before ranking or fetching ever sees them', async () => {
-        vi.mocked(detectApiBase).mockResolvedValue('https://example.com/api.php')
-        vi.mocked(listAllPages).mockResolvedValue([
-          { pageId: 1, title: 'Jason Asano' },
-          { pageId: 2, title: 'Essence Magic' },
-        ])
-        vi.mocked(fetchCategoryMembers).mockResolvedValue(['Jason Asano'])
-        vi.mocked(fetchExtracts).mockResolvedValue(new Map([['Essence Magic', 'Some lore.']]))
-
-        const job = makeJob({ sourceType: 'WIKI', sourceUrl: 'https://example.com', excludeCategories: ['Characters'] })
-        await runLoreImport(job as any)
-
-        expect(fetchCategoryMembers).toHaveBeenCalledWith('https://example.com/api.php', 'Characters')
-        // rankPagesByLength (and everything after it) never even sees the excluded page.
-        const [, rankedCandidates] = vi.mocked(rankPagesByLength).mock.calls[0]
-        expect(rankedCandidates.map((p: any) => p.title)).toEqual(['Essence Magic'])
-        expect(prisma.loreImportJob.update).toHaveBeenCalledWith({
-          where: { id: 'job-1' },
-          data: { pagesFound: 1, pagesAvailable: 1 },
-        })
-      })
-
-      it('resolves multiple excluded categories and unions their pages', async () => {
-        vi.mocked(detectApiBase).mockResolvedValue('https://example.com/api.php')
-        vi.mocked(listAllPages).mockResolvedValue([
-          { pageId: 1, title: 'Jason Asano' },
-          { pageId: 2, title: 'Team Biscuit' },
-          { pageId: 3, title: 'Essence Magic' },
-        ])
-        vi.mocked(fetchCategoryMembers).mockImplementation(async (_apiBase, category) =>
-          category === 'Characters' ? ['Jason Asano'] : category === 'Teams' ? ['Team Biscuit'] : []
-        )
-        vi.mocked(fetchExtracts).mockResolvedValue(new Map([['Essence Magic', 'Some lore.']]))
-
-        const job = makeJob({
-          sourceType: 'WIKI',
-          sourceUrl: 'https://example.com',
-          excludeCategories: ['Characters', 'Teams'],
-        })
-        await runLoreImport(job as any)
-
-        expect(fetchCategoryMembers).toHaveBeenCalledTimes(2)
-        const [, rankedCandidates] = vi.mocked(rankPagesByLength).mock.calls[0]
-        expect(rankedCandidates.map((p: any) => p.title)).toEqual(['Essence Magic'])
-      })
-
-      it('does not call fetchCategoryMembers at all when no categories are excluded', async () => {
-        vi.mocked(detectApiBase).mockResolvedValue('https://example.com/api.php')
-        vi.mocked(listAllPages).mockResolvedValue([{ pageId: 1, title: 'Essence Magic' }])
-        vi.mocked(fetchExtracts).mockResolvedValue(new Map([['Essence Magic', 'Some lore.']]))
-
-        const job = makeJob({ sourceType: 'WIKI', sourceUrl: 'https://example.com' })
-        await runLoreImport(job as any)
-
-        expect(fetchCategoryMembers).not.toHaveBeenCalled()
-      })
-
-      it('still imports everything (fails open) when resolving an excluded category itself fails', async () => {
-        vi.mocked(detectApiBase).mockResolvedValue('https://example.com/api.php')
-        vi.mocked(listAllPages).mockResolvedValue([{ pageId: 1, title: 'Jason Asano' }])
-        vi.mocked(fetchCategoryMembers).mockRejectedValue(new Error('categorymembers API down'))
-        vi.mocked(fetchExtracts).mockResolvedValue(new Map([['Jason Asano', 'Some lore.']]))
-
-        const job = makeJob({ sourceType: 'WIKI', sourceUrl: 'https://example.com', excludeCategories: ['Characters'] })
-        await expect(runLoreImport(job as any)).resolves.toBeUndefined()
-        expect(prisma.$executeRaw).toHaveBeenCalledTimes(1)
-      })
+    it('throws when the site is not a wiki, or has no pages', async () => {
+      vi.mocked(listAllPages).mockResolvedValue([])
+      await expect(runLoreImport(wikiJob())).rejects.toThrow('No pages found')
+      vi.mocked(detectApiBase).mockResolvedValueOnce(null)
+      await expect(runLoreImport(wikiJob())).rejects.toThrow('does not look like a MediaWiki')
     })
   })
 
@@ -420,7 +353,7 @@ describe('runLoreImport', () => {
       await runLoreImport(job as any)
 
       expect(prisma.loreEntry.findMany).toHaveBeenCalledWith({
-        where: { jobId: 'job-1' },
+        where: { jobId: 'job-1', contentHash: { in: [expect.any(String)] } },
         select: { contentHash: true },
       })
       expect(embedBatchWithCostTracking).toHaveBeenCalled()

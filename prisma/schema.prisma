@@ -3386,6 +3386,19 @@ model LoreImportJob {
   // world-building content instead.
   excludeCategories String[] @default([])
 
+  // WIKI only: when set, ONLY pages in these categories (and their
+  // subcategories) are candidates.
+  includeCategories String[] @default([])
+
+  // WIKI only: the page titles chosen for this import, in crawl order. A
+  // large wiki takes several worker runs; pagesDone is the position in this
+  // list the next run resumes from. Emptied on completion.
+  plannedPages String[] @default([])
+
+  // When a creation-time import handed off to its ReseedJob, which can be
+  // before the crawl finishes. Set = the ReseedJob owns the play lock now.
+  reseedStartedAt DateTime?
+
   // Progress, shown to the admin while a wiki crawl is running.
   pagesFound     Int @default(0)
   pagesDone      Int @default(0)
@@ -3398,6 +3411,8 @@ model LoreImportJob {
   // 0 for PASTE/URL sources (never truncated) and for a WIKI job that
   // predates this field.
   pagesAvailable Int @default(0)
+  // Pages left out because the campaign already had them from an earlier import.
+  pagesSkipped   Int @default(0)
 
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt

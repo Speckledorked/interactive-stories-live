@@ -1,6 +1,6 @@
 // src/lib/lore/__tests__/mediaWikiClient.test.ts
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { detectApiBase, listAllPages, rankPagesByLength, listCategories, fetchCategoryMembers, fetchExtracts, fetchPageViaParse, pageTitleFromUrl, urlUnwrapCandidates } from '../mediaWikiClient'
+import { detectApiBase, listAllPages, listPagesInCategories, WikiUnavailableError, listCategories, fetchCategoryMembers, fetchExtracts, fetchPageViaParse, pageTitleFromUrl, urlUnwrapCandidates } from '../mediaWikiClient'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -115,112 +115,79 @@ describe('pageTitleFromUrl with wrapped URLs', () => {
   })
 })
 
-describe('listAllPages', () => {
-  it('paginates via apcontinue until exhausted', async () => {
-    const fetchSpy = vi.fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          query: { allpages: [{ pageid: 1, title: 'Essence Magic' }] },
-          continue: { apcontinue: 'Faction' },
-        }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          query: { allpages: [{ pageid: 2, title: 'Faction: The Unbound' }] },
-        }),
-      })
-    vi.stubGlobal('fetch', fetchSpy)
+const ok = (body: unknown) => ({ ok: true, json: async () => body })
 
-    const result = await listAllPages('https://example.org/api.php')
-    expect(result).toEqual([
-      { pageId: 1, title: 'Essence Magic' },
-      { pageId: 2, title: 'Faction: The Unbound' },
+/** Answers each request from its own query params. */
+function stubWiki(answer: (q: URLSearchParams) => unknown) {
+  const spy = vi.fn(async (url: string) => ok(answer(new URL(url).searchParams)))
+  vi.stubGlobal('fetch', spy)
+  return spy
+}
+
+describe('listAllPages', () => {
+  it('follows the cursor to the end, past an empty batch, and returns lengths', async () => {
+    const spy = stubWiki(q => {
+      if (!q.get('gapcontinue')) return { query: { pages: { 1: { title: 'Aa', length: 10 } } }, continue: { gapcontinue: 'M' } }
+      if (q.get('gapcontinue') === 'M') return { continue: { gapcontinue: 'Z' } }
+      return { query: { pages: { 2: { title: 'Zz', length: 900 } } } }
+    })
+    expect(await listAllPages('https://example.org/api.php', 100)).toEqual([
+      { title: 'Aa', length: 10 },
+      { title: 'Zz', length: 900 },
     ])
-    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(spy).toHaveBeenCalledTimes(3)
+    expect(spy.mock.calls[0][0]).toContain('gapfilterredir=nonredirects')
   })
 
   it('stops at maxPages', async () => {
-    const fetchSpy = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        query: { allpages: [{ pageid: 1, title: 'A' }, { pageid: 2, title: 'B' }] },
-        continue: { apcontinue: 'next' },
-      }),
-    })
-    vi.stubGlobal('fetch', fetchSpy)
+    stubWiki(() => ({ query: { pages: { 1: { title: 'A' }, 2: { title: 'B' } } }, continue: { gapcontinue: 'x' } }))
+    expect(await listAllPages('https://example.org/api.php', 1)).toHaveLength(1)
+  })
 
-    const result = await listAllPages('https://example.org/api.php', 1)
-    expect(result).toHaveLength(1)
+  it('waits and retries when throttled', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('fetch', vi.fn()
+        .mockResolvedValueOnce({ ok: false, status: 429, headers: new Headers({ 'retry-after': '2' }) })
+        .mockResolvedValueOnce(ok({ query: { pages: { 1: { title: 'A', length: 1 } } } })))
+      const result = listAllPages('https://example.org/api.php', 10)
+      await vi.runAllTimersAsync()
+      expect(await result).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('fails rather than passing off half a list as the whole wiki', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(ok({ query: { pages: { 1: { title: 'A' } } }, continue: { gapcontinue: 'B' } }))
+      .mockResolvedValue({ ok: false, status: 500 }))
+    await expect(listAllPages('https://example.org/api.php', 10)).rejects.toThrow(WikiUnavailableError)
   })
 })
 
-describe('rankPagesByLength', () => {
-  it('sorts candidates by real content length, descending, not their input order', async () => {
-    const fetchSpy = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        query: {
-          pages: {
-            '1': { title: 'Stub Page', length: 40 },
-            '2': { title: 'The Real Lore', length: 4000 },
-            '3': { title: 'Medium Page', length: 800 },
-          },
-        },
-      }),
-    })
-    vi.stubGlobal('fetch', fetchSpy)
-
-    const candidates = [
-      { pageId: 1, title: 'Stub Page' },
-      { pageId: 2, title: 'The Real Lore' },
-      { pageId: 3, title: 'Medium Page' },
-    ]
-    const ranked = await rankPagesByLength('https://example.org/api.php', candidates)
-    expect(ranked.map(p => p.title)).toEqual(['The Real Lore', 'Medium Page', 'Stub Page'])
+describe('listPagesInCategories', () => {
+  it('walks subcategories, survives a loop, and drops redirects and duplicates', async () => {
+    const tree: Record<string, any[]> = {
+      'Category:Locations': [{ ns: 0, title: 'Map', length: 5 }, { ns: 14, title: 'Category:Cities' }],
+      'Category:Cities': [
+        { ns: 0, title: 'Greenstone', length: 50 },
+        { ns: 0, title: 'Map', length: 5 },
+        { ns: 0, title: 'Old Name', length: 1, redirect: '' },
+        { ns: 14, title: 'Category:Locations' },
+      ],
+    }
+    const spy = stubWiki(q => ({ query: { pages: tree[q.get('gcmtitle')!] } }))
+    const pages = await listPagesInCategories('https://example.org/api.php', ['Locations'], [], 100)
+    expect(pages.map(p => p.title).sort()).toEqual(['Greenstone', 'Map'])
+    expect(spy).toHaveBeenCalledTimes(2)
   })
 
-  it('batches length lookups instead of one request per candidate', async () => {
-    const fetchSpy = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ query: { pages: {} } }),
-    })
-    vi.stubGlobal('fetch', fetchSpy)
-
-    const candidates = Array.from({ length: 45 }, (_, i) => ({ pageId: i, title: `Page ${i}` }))
-    await rankPagesByLength('https://example.org/api.php', candidates, 20)
-    // 45 candidates at a batch size of 20 → 3 requests (20 + 20 + 5), not 45.
-    expect(fetchSpy).toHaveBeenCalledTimes(3)
-  })
-
-  it('sorts a candidate whose length lookup failed to the back rather than dropping it', async () => {
-    const fetchSpy = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        query: {
-          pages: {
-            '1': { title: 'Has Length', length: 500 },
-            // 'No Length' is simply absent from the response.
-          },
-        },
-      }),
-    })
-    vi.stubGlobal('fetch', fetchSpy)
-
-    const candidates = [
-      { pageId: 1, title: 'No Length' },
-      { pageId: 2, title: 'Has Length' },
-    ]
-    const ranked = await rankPagesByLength('https://example.org/api.php', candidates)
-    expect(ranked.map(p => p.title)).toEqual(['Has Length', 'No Length'])
-  })
-
-  it('does not throw when the length-lookup call itself fails — length lookups just come back empty', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500 }))
-    const candidates = [{ pageId: 1, title: 'A' }, { pageId: 2, title: 'B' }]
-    const ranked = await rankPagesByLength('https://example.org/api.php', candidates)
-    expect(ranked).toHaveLength(2)
+  it('never descends into an excluded category', async () => {
+    stubWiki(q => ({ query: { pages: q.get('gcmtitle') === 'Category:Locations'
+      ? [{ ns: 14, title: 'Category:Episode locations' }]
+      : [{ ns: 0, title: 'Filler' }] } }))
+    expect(await listPagesInCategories('https://example.org/api.php', ['Locations'], ['Episode_locations'], 100)).toEqual([])
   })
 })
 
@@ -406,6 +373,20 @@ describe('fetchExtracts', () => {
   })
 })
 
+describe('fetchExtracts when the wiki refuses everything', () => {
+  it('throws, so the batch is retried later instead of counted as done', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 429 }))
+      const result = expect(fetchExtracts('https://example.org/api.php', ['A', 'B'])).rejects.toThrow(WikiUnavailableError)
+      await vi.runAllTimersAsync()
+      await result
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('pageTitleFromUrl', () => {
   it('extracts and decodes a title from a canonical wiki URL', () => {
     expect(pageTitleFromUrl('https://licanius.fandom.com/wiki/Category:Characters')).toBe('Category:Characters')
@@ -450,7 +431,14 @@ describe('fetchPageViaParse', () => {
   })
 
   it('returns null when fetch throws', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network down')))
-    expect(await fetchPageViaParse('https://example.org/api.php', 'X')).toBeNull()
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network down')))
+      const result = fetchPageViaParse('https://example.org/api.php', 'T')
+      await vi.runAllTimersAsync()
+      expect(await result).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

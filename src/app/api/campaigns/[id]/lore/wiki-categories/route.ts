@@ -9,6 +9,9 @@ import { getUser } from '@/lib/auth'
 import { requireCampaignAdmin } from '@/lib/db/campaignAccess'
 import { detectApiBase, listCategories } from '@/lib/lore/mediaWikiClient'
 
+// Biggest first, so what's cut is categories holding a page or two.
+const MAX_CATEGORIES_RETURNED = 2000
+
 export async function GET(
   request: NextRequest,
   { params }: { params: { id: string } }
@@ -42,12 +45,10 @@ export async function GET(
     }
 
     const categories = await listCategories(apiBase)
-    // Most-populous first — the categories worth knowing about (and most
-    // likely to be worth excluding, like a large "Characters" category)
-    // sort to the top instead of getting lost among one-page categories.
+    // Most-populous first — the categories worth knowing about sort to the top instead of getting lost among one-page categories.
     categories.sort((a, b) => b.pageCount - a.pageCount)
 
-    return NextResponse.json({ categories })
+    return NextResponse.json({ categories: categories.slice(0, MAX_CATEGORIES_RETURNED) })
   } catch (error) {
     console.error('List wiki categories error:', error)
     return NextResponse.json({ error: 'Failed to read categories from that wiki' }, { status: 500 })

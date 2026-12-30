@@ -34,6 +34,7 @@ export async function GET(
         pagesFound: true,
         pagesAvailable: true,
         pagesDone: true,
+        pagesSkipped: true,
         entriesCreated: true,
         createdAt: true,
         finishedAt: true,

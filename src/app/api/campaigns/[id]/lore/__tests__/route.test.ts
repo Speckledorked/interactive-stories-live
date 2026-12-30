@@ -114,9 +114,9 @@ describe('POST', () => {
   })
 
   it('honors excludeCategories for a WIKI source', async () => {
-    await POST(postRequest({ sourceType: 'WIKI', sourceUrl: 'https://example.com/wiki', excludeCategories: ['Characters', 42, '  Locations  '] }), { params: { id: 'camp1' } })
+    await POST(postRequest({ sourceType: 'WIKI', sourceUrl: 'https://example.com/wiki', includeCategories: ['History'], excludeCategories: ['Characters', 42, '  Locations  '] }), { params: { id: 'camp1' } })
     expect(db.loreImportJob.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ excludeCategories: ['Characters', 'Locations'] }),
+      data: expect.objectContaining({ includeCategories: ['History'], excludeCategories: ['Characters', 'Locations'] }),
     }))
   })
 

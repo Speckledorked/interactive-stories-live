@@ -8,8 +8,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { processLoreImportJob, sweepGloballyStuckLoreJobs } from '@/lib/lore/loreQueue'
 import { internalJobSecret } from '@/lib/game/resolutionQueue'
 
-// A wiki crawl (up to WIKI_MAX_PAGES) needs real headroom — same ceiling
-// as scene resolution's worker route.
+// One stage of a wiki crawl needs real headroom — same ceiling as scene
+// resolution's worker route. loreQueue's STAGE_BUDGET_MS must stay well under it.
 export const maxDuration = 300
 
 export async function POST(request: NextRequest) {

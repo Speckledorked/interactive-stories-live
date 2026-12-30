@@ -10,6 +10,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getUser } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { visibleTo } from '@/lib/api/visibility'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
 
 export async function GET(
@@ -42,7 +43,22 @@ export async function GET(
       orderBy: { updatedAt: 'desc' }
     })
 
-    return NextResponse.json({ quests })
+    // A giver the viewer has not discovered stays a name.
+    const giverIds = quests.map((q) => q.givenByNpcId).filter((id): id is string => !!id)
+    const givers = giverIds.length
+      ? await prisma.nPC.findMany({
+          where: { campaignId, id: { in: giverIds }, ...visibleTo('npc', membership.role) },
+          select: { id: true, portraitUrl: true },
+        })
+      : []
+    const portraitById = new Map(givers.map((g) => [g.id, g.portraitUrl]))
+
+    return NextResponse.json({
+      quests: quests.map((q) => ({
+        ...q,
+        giverPortraitUrl: (q.givenByNpcId && portraitById.get(q.givenByNpcId)) || null,
+      })),
+    })
   } catch (error) {
     console.error('Error fetching quests:', error)
     return NextResponse.json({ error: 'Failed to fetch quests' }, { status: 500 })

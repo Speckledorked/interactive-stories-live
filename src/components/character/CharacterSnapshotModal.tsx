@@ -30,6 +30,7 @@ interface CharacterData {
   id: string
   name: string
   pronouns?: string
+  portraitUrl?: string | null
   concept?: string
   description?: string
   appearance?: string
@@ -152,7 +153,7 @@ export default function CharacterSnapshotModal({
         <div className="p-4 border-b border-myth-border bg-myth-surface-sunken">
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-center gap-3 flex-1">
-              {character && <CharacterAvatar name={character.name} size="md" />}
+              {character && <CharacterAvatar name={character.name} imageUrl={character.portraitUrl} size="md" />}
               <div>
                 <h2 className="font-display text-xl text-myth-ink">
                   {character?.name || 'Loading...'}

@@ -7,6 +7,7 @@ import { getCampaignMembership } from '@/lib/db/campaignAccess'
 import { summarizeNpcRelationship, type NpcRelationshipValues } from '@/lib/game/npcRelationship'
 import { deriveConditionTags } from '@/lib/game/tick/locationConditionTick'
 import { factionStatsFor, locationStatsFor, type EntityStats } from '@/lib/game/entityStats'
+import { portraitState } from '@/lib/game/portraitTypes'
 import { TIE_INCLUDE, npcTies } from '@/lib/game/tieGraph'
 import {
   npcConnectionsFor,
@@ -466,6 +467,27 @@ async function attachEntityConnections<T extends { entryType: string; name: stri
   })
 }
 
+/**
+ * Puts each NPC's portrait on their entry. Runs after fog of war, and matches
+ * by name because WikiEntry has no foreign key to the NPC.
+ */
+async function attachPortraits<T extends { entryType: string; name: string; imageUrl: string | null }>(
+  campaignId: string,
+  role: UserRole,
+  entries: T[]
+) {
+  if (!entries.some((e) => e.entryType === 'NPC')) return entries
+  const npcs = await prisma.nPC.findMany({
+    where: { campaignId, ...visibleTo('npc', role) },
+    select: { id: true, name: true, portraitUrl: true, portraitStatus: true, portraitRequestedAt: true },
+  })
+  const byName = new Map(npcs.map((n) => [n.name.toLowerCase(), n]))
+  return entries.map((entry) => {
+    const npc = entry.entryType === 'NPC' ? byName.get(entry.name.toLowerCase()) : undefined
+    return npc ? { ...entry, portrait: { npcId: npc.id, ...portraitState(npc) } } : entry
+  })
+}
+
 // GET /api/campaigns/[id]/wiki - Get wiki entries
 export async function GET(
   request: NextRequest,
@@ -531,7 +553,10 @@ export async function GET(
     // that already survived fog of war.
     const withConnections = await attachEntityConnections(campaignId, isAdmin, withStats)
 
-    return NextResponse.json({ entries: withConnections })
+    const withPortraits = await attachPortraits(campaignId, membership.role, withConnections)
+
+    // canPaint: only an admin may ask for an NPC's portrait.
+    return NextResponse.json({ entries: withPortraits, canPaint: isAdmin })
   } catch (error) {
     console.error('Error fetching wiki entries:', error)
     return NextResponse.json({ error: 'Failed to fetch wiki entries' }, { status: 500 })

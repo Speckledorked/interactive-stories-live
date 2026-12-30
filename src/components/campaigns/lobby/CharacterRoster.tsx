@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Tabs } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
+import CharacterAvatar from '@/components/character/CharacterAvatar'
 import { clampHarm, getHarmStatus, harmStatusLabel, harmThemeFor } from '@/lib/game/harm'
 
 interface RosterCharacter {
@@ -13,6 +14,7 @@ interface RosterCharacter {
   concept?: string
   currentLocation?: string
   isAlive: boolean
+  portraitUrl?: string | null
   harm?: number
   conditions?: unknown
   userId: string
@@ -96,6 +98,7 @@ export function CharacterRoster({
                 href={`/campaigns/${campaignId}/characters/${character.id}`}
                 className="group flex items-start justify-between gap-3 rounded-md border border-transparent p-3 transition-colors hover:border-myth-border hover:bg-myth-surface-sunken"
               >
+                <CharacterAvatar name={character.name} imageUrl={character.portraitUrl} />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium text-myth-ink">{character.name}</span>

@@ -7,6 +7,7 @@
 import { prisma } from '@/lib/prisma'
 import { callAIForWorldTurn } from '@/lib/ai/client'
 import { buildWorldSummaryForAI } from '@/lib/ai/worldState'
+import { roomForSecrets } from './secrets'
 import { applyWorldUpdates } from './stateUpdater'
 import { createCampaignMemory, memoryDedupeKey } from '@/lib/ai/memoryCreation'
 import { EventVisibility, FactionGoal } from '@prisma/client'
@@ -50,6 +51,8 @@ export async function generateOffscreenEvents(
       recentAmbitionNames = recentAmbitionClocks.map((c) => c.name)
     }
 
+    const secretsWanted = await roomForSecrets(campaignId)
+
     // Call AI to generate offscreen events
     const aiResult = await callAIForWorldTurn(
       campaign.universe || 'Generic Fantasy',
@@ -59,7 +62,8 @@ export async function generateOffscreenEvents(
       campaignId,
       completedGoalNpcs,
       pendingAmbitions.map((a) => ({ factionId: a.factionId, factionName: a.factionName, goal: a.goal, archetype: a.archetype, targetFactionName: a.targetFactionName })),
-      recentAmbitionNames
+      recentAmbitionNames,
+      secretsWanted
     )
 
     // Turn each pending ambition into a real Clock — the tick already decided
@@ -136,7 +140,8 @@ export async function generateOffscreenEvents(
     const hasWorldUpdates =
       (aiResult.world_updates?.npc_changes?.length || 0) > 0 ||
       (aiResult.world_updates?.faction_changes?.length || 0) > 0 ||
-      (aiResult.world_updates?.location_changes?.length || 0) > 0
+      (aiResult.world_updates?.location_changes?.length || 0) > 0 ||
+      (aiResult.world_updates?.secret_changes?.length || 0) > 0
 
     if (hasWorldUpdates) {
       // #437: applyWorldUpdates' third argument is the SCENE counter, and
@@ -159,6 +164,7 @@ export async function generateOffscreenEvents(
             npc_changes: aiResult.world_updates?.npc_changes,
             faction_changes: aiResult.world_updates?.faction_changes,
             location_changes: aiResult.world_updates?.location_changes,
+            secret_changes: aiResult.world_updates?.secret_changes?.slice(0, secretsWanted.count),
           },
         },
         sceneTurn(sceneMeta?.currentTurnNumber ?? 0),

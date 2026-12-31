@@ -607,6 +607,20 @@ export const BargainOfferSchema = z.object({
   offer: z.string()
 })
 
+// Who knows what (lib/game/secrets.ts).
+export const SecretChangeSchema = z.object({
+  action: z.enum(['new', 'learn', 'suspect', 'expose']),
+  id: z.string().max(SHORT_TEXT).optional(),
+  about: z.string().max(SHORT_TEXT).optional(),
+  secret: z.string().max(MEDIUM_TEXT).optional(),
+  true_identity: z.string().max(SHORT_TEXT).optional(),
+  known_by: z.array(z.string().max(SHORT_TEXT)).optional(),
+  weight: z.enum(['minor', 'serious', 'ruinous']).optional(),
+  who: z.array(z.string().max(SHORT_TEXT)).optional(),
+  how: z.string().max(MEDIUM_TEXT).optional(),
+  subject_aware: z.boolean().optional(),
+})
+
 // World updates schema
 export const WorldUpdatesSchema = z.object({
   new_timeline_events: z.array(TimelineEventSchema).optional(),
@@ -617,6 +631,7 @@ export const WorldUpdatesSchema = z.object({
   location_changes: z.array(LocationChangesSchema).optional(),
   quest_changes: z.array(QuestChangeSchema).optional(),
   bargain_offers: z.array(BargainOfferSchema).optional(),
+  secret_changes: z.array(SecretChangeSchema).optional(),
   organic_advancement: z.array(OrganicAdvancementSchema).optional(),
   notes_for_gm: z.string().optional()
 })
@@ -768,7 +783,8 @@ export const WorldTurnUpdatesSchema = z.object({
   // #385: the offscreen variant — no lethal fields. See its own comment.
   npc_changes: z.array(OffscreenNPCChangesSchema).optional(),
   faction_changes: z.array(FactionChangesSchema).optional(),
-  location_changes: z.array(LocationChangesSchema).optional()
+  location_changes: z.array(LocationChangesSchema).optional(),
+  secret_changes: z.array(SecretChangeSchema).optional()
 })
 
 export const WorldTurnResponseSchema = z.object({

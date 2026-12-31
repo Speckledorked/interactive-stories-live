@@ -31,6 +31,7 @@ import { AI_MODELS } from './models'
 import { recordAICost, estimateTokenCount } from './cost-tracker'
 import { buildWorldSummaryForAI } from './worldState'
 import { retrieveRelevantLore, type RetrievedLoreEntry } from './loreRetrieval'
+import { secretsKnownTo } from '@/lib/game/secrets'
 import { chatApiKey } from '@/lib/ai/provider'
 
 export const MAX_QUESTION_CHARS = 500
@@ -103,6 +104,7 @@ export async function generateGmAnswer(campaignId: string, opts: AskGmOptions): 
 
   const { worldSummary } = await buildWorldSummaryForAI(campaignId)
   const characterSummary = (worldSummary.characters as any[]).find(c => c.id === opts.characterId) || null
+  const known = await secretsKnownTo(opts.characterId)
   const question = opts.question.slice(0, MAX_QUESTION_CHARS)
 
   // retrieveRelevantLore already fails open to [] on any embedding/DB
@@ -114,7 +116,8 @@ export async function generateGmAnswer(campaignId: string, opts: AskGmOptions): 
     campaignTitle: opts.campaignTitle,
     universe: opts.universe,
     characterName: opts.characterName,
-    characterSummary,
+    // Only what this character has found out. Nobody else's.
+    characterSummary: known.length > 0 ? { ...characterSummary, secrets_they_know: known } : characterSummary,
     sceneText: opts.sceneText,
     question,
     relevantLore,

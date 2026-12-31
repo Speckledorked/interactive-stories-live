@@ -250,6 +250,9 @@ const PHRASINGS: Record<string, Phrasing> = {
   'character.promiseKept': { kind: 'people', flat: (n) => `${n} kept their word.` },
   'character.promiseFailed': { kind: 'people', flat: (n) => `${n} could not keep a promise.` },
   'character.promiseBroken': { kind: 'people', flat: (n) => `${n} broke their word.` },
+  'npc.secretExposed': { kind: 'people', flat: (n) => `What ${n} was hiding has come out.` },
+  'character.secretExposed': { kind: 'people', flat: (n) => `What ${n} was hiding has come out.` },
+  'faction.secretExposed': { kind: 'power', flat: (n) => `What ${n} was hiding has come out.` },
   'npc.isAlive': { kind: 'people', values: { deceased: (n) => `${n} is dead.` } },
   'npc.currentLocation': { kind: 'people', flat: (n) => `${n} has moved on.` },
   'npc.currentPlan': { kind: 'people', flat: (n) => `${n} is set on something new.` },
@@ -320,11 +323,13 @@ const PHRASINGS: Record<string, Phrasing> = {
  *    fictional reading at all.
  *  - faction.clockResolutionEffect: plumbing — the mechanical follow-on
  *    from a resolved clock, which surfaces as its own effects anyway.
+ *  - npc.secretShared: that somebody confided at all is the secret.
  */
 export const SILENT_TYPES = new Set([
   'faction.agendaContinued',
   'faction.beliefVector',
   'faction.clockResolutionEffect',
+  'npc.secretShared',
 ])
 
 /**

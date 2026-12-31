@@ -1,3 +1,4 @@
+import type { SecretChange } from '@/lib/game/secrets'
 import { openaiFetch } from '@/lib/ai/openaiCompat'
 // src/lib/ai/client.ts
 // OpenAI client wrapper
@@ -274,6 +275,8 @@ export interface AIGMResponse {
     // Corruption bargains narrated this scene — persisted so the
     // character's NEXT action can mechanically invoke them (surge bonus
     // at roll time). Only meaningful in campaigns with a corruption theme.
+    // Who knows what (lib/game/secrets.ts).
+    secret_changes?: SecretChange[]
     bargain_offers?: Array<{
       character_name_or_id: string
       offer: string
@@ -626,6 +629,8 @@ export interface AIGMRequest {
   // resolve against instead of an abstract "wrap it up," and is echoed in
   // <scene_ending> below when this is the scene's definitive final exchange.
   scene_stakes?: string | null
+  /** GM-side: what is hidden, and who present knows it. */
+  secrets?: string[]
   // Set when this exchange is the scene's definitive end (see
   // resolveScene's isSceneEnding param and end-scene/route.ts) — not merely
   // "pacing suggests wrapping up," but "this scene ends now regardless."
@@ -1044,7 +1049,9 @@ export async function callAIForWorldTurn(
   campaignId?: string,
   completedGoalNpcs: Array<{ npcId: string; npcName: string; completedGoal: string | number }> = [],
   pendingAmbitions: Array<{ factionId: string; factionName: string; goal: string; archetype: string; targetFactionName?: string }> = [],
-  recentAmbitionNames: string[] = []
+  recentAmbitionNames: string[] = [],
+  /** How many new secrets the world has room for, and who already has one. */
+  secretsWanted: { count: number; alreadyAbout: string[] } = { count: 0, alreadyAbout: [] }
 ): Promise<{
   offscreen_events: Array<{
     title: string
@@ -1063,6 +1070,7 @@ export async function callAIForWorldTurn(
     npc_changes?: AIGMResponse['world_updates']['npc_changes']
     faction_changes?: AIGMResponse['world_updates']['faction_changes']
     location_changes?: AIGMResponse['world_updates']['location_changes']
+    secret_changes?: SecretChange[]
   }
   // The flavor picked for each pendingAmbition — the tick already decided
   // WHETHER a faction commits to something big; this is only the WHAT.
@@ -1116,12 +1124,23 @@ deterministic fallback if you skip a faction, not a target to aim for.
 Also include a matching offscreen event narrating it kicking off.`
     : ''
 
+  const secretsNote = secretsWanted.count > 0
+    ? `\n\nThis world has room for ${secretsWanted.count} more secret(s). Add up to that many in
+world_updates.secret_changes. Each is something true that only one to three NPCs
+know: what somebody did, who they really serve, who they really are. Make it
+specific, small enough to be found out in play, and true to what is already
+established above. Never about a player character. "about" is an existing NPC or
+faction; "known_by" lists exactly the NPCs who know, including the subject if
+they do. Do not hint at it in summary_public or in anybody's description.${secretsWanted.alreadyAbout.length > 0 ? `
+These already have one, so choose somebody else: ${secretsWanted.alreadyAbout.join(', ')}.` : ''}`
+    : ''
+
   const userPrompt = `World State Summary:
 ${JSON.stringify(worldSummary, null, 2)}
 
 Clocks about to complete or recently advanced:
 ${JSON.stringify(clocksAboutToComplete, null, 2)}
-${goalCompletionNote}${ambitionNote}
+${goalCompletionNote}${ambitionNote}${secretsNote}
 
 Generate 1-3 brief offscreen events that show villains/factions making moves.
 
@@ -1156,7 +1175,10 @@ Respond with JSON:
     ],
     "location_changes": [
       {"name": "New Place Name", "is_new": true, "description": "What this place is, only if the event needs it on the record", "location_type": "hideout"}
-    ]
+    ]${secretsWanted.count > 0 ? `,
+    "secret_changes": [
+      {"action": "new", "about": "EXISTING_NPC", "secret": "One plain sentence", "true_identity": "only if the secret is who they really are", "known_by": ["EXISTING_NPC", "ANOTHER_NPC"], "weight": "serious"}
+    ]` : ''}
   },
   "ambition_picks": [
     {"faction_id": "...", "category": "one of the exact options listed above for that faction", "name": "Setting-appropriate event name", "description": "1-2 sentences on what's happening"}

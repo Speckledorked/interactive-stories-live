@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { authenticatedFetch, getUser, isAuthenticated, setLastCampaignId } from '@/lib/clientAuth'
 import CharacterSheetDisplay from '@/components/character/CharacterSheetDisplay'
 import CharacterKnowledgePanel from '@/components/character/CharacterKnowledgePanel'
+import CharacterSecretsPanel from '@/components/character/CharacterSecretsPanel'
 import { pusherClient } from '@/lib/pusher'
 import { Home, Scroll, User } from 'lucide-react'
 import { TavernPage } from '@/components/tavern/TavernPage'
@@ -221,6 +222,9 @@ export default function CharacterPage() {
             owner-scoped — see the component for why it is not a prop on
             the sheet above. Renders nothing when there is nothing known. */}
         <CharacterKnowledgePanel campaignId={campaignId} characterId={characterId} />
+        {(campaign?.userRole === 'ADMIN' || character.userId === getUser()?.id) && (
+          <CharacterSecretsPanel key={characterId} campaignId={campaignId} characterId={characterId} canAdd={character.userId === getUser()?.id} />
+        )}
       </main>
 
       <TavernNav campaignId={campaignId} />

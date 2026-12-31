@@ -24,6 +24,7 @@ import { applyFactionChanges } from './worldUpdaters/factions'
 import { applyLocationChanges } from './worldUpdaters/locations'
 import { applyQuestChanges } from './worldUpdaters/quests'
 import { applyBargainOffers } from './worldUpdaters/bargainOffers'
+import { applySecretChanges } from './secrets'
 import { storeGmNotesForTurn } from './worldUpdaters/worldMetaNotes'
 import { currentSimulationTurn } from './tick/simulationClock'
 import { simTurn, type SimTurn, type SceneTurn } from './turnClock'
@@ -269,6 +270,13 @@ export async function applyWorldUpdates(
       // of a player — and only in campaigns that actually have a theme.
       if (sceneOrigin && world_updates.bargain_offers && world_updates.bargain_offers.length > 0) {
         await applyBargainOffers(tx, campaignId, currentTurnNumber, world_updates.bargain_offers, getCorruptionTheme)
+      }
+
+      // 7b. Who knows what. After everybody a scene introduced exists.
+      if (world_updates.secret_changes?.length) {
+        worldChanges.push(...(await applySecretChanges(
+          tx, campaignId, world_updates.secret_changes, await simulationTurn(), sceneOrigin ? { present: witnessCharacterIds } : 'offscreen'
+        )))
       }
 
       // 8. Store GM notes in WorldMeta if provided

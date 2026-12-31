@@ -19,6 +19,7 @@ const findMany = {
 
 vi.mock('@/lib/prisma', () => ({
   prisma: {
+    campaign: { findUnique: async () => ({ statLabels: null }) },
     nPC: { findMany: (args: unknown) => findMany.nPC(args) },
     faction: { findMany: (args: unknown) => findMany.faction(args) },
     clock: { findMany: (args: unknown) => findMany.clock(args) },

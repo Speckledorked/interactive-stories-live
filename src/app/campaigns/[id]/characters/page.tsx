@@ -12,6 +12,7 @@ import { SubNavTabs } from '@/components/ui/SubNavTabs'
 import { EmptyState } from '@/components/ui/empty-state'
 import CharacterAvatar from '@/components/character/CharacterAvatar'
 import { HEADER_OFFSET_SUBROW } from '@/components/tavern/headerOffset'
+import { gatherStats, statLabelFor, type StatKey } from '@/lib/game/statLabels'
 
 export default function CharactersListPage() {
   const router = useRouter()
@@ -140,14 +141,12 @@ export default function CharactersListPage() {
 
                 {character.stats && (
                   <div className="mb-4 grid grid-cols-3 gap-3 text-xs">
-                    {Object.entries(character.stats as Record<string, number>)
-                      .slice(0, 6)
+                    {Object.entries(gatherStats(character.stats, campaign?.statLabels))
                       .map(([stat, value]) => {
-                        const custom = (campaign?.statLabels as any)?.[stat]
                         return (
                           <div key={stat} className="rounded-lg border border-myth-border bg-myth-surface-sunken p-2 text-center">
-                            <div className={`mb-1 font-medium text-myth-ink-faint ${custom?.label ? '' : 'uppercase'}`}>
-                              {custom?.label || stat}
+                            <div className={`mb-1 font-medium text-myth-ink-faint`}>
+                              {statLabelFor(stat as StatKey, campaign?.statLabels).label}
                             </div>
                             <div className="text-base font-bold text-myth-ink">{value}</div>
                           </div>

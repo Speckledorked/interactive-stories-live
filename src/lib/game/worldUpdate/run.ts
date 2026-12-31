@@ -13,6 +13,7 @@ import { generateCampaignHeroImage } from '../campaignHeroImage'
 import { playStyleFor } from '../playStyles'
 import { claimPortrait, generatePortrait } from '../portraits'
 import { chartWorld } from '../worldMap/chart'
+import { settleIdentity } from '../worldIdentity'
 import { fillWorldExtras } from '../worldExtrasBackfill'
 import { unpainted, wikiImports, wikisToRevisit } from './missing'
 import type { UpdateStep, UpdateStepKey } from './steps'
@@ -82,6 +83,18 @@ async function world(campaignId: string): Promise<Outcome> {
     s.frontsAdded.length && count(s.frontsAdded.length, 'looming threat'),
   ].filter(Boolean)
   return { note: added.length > 0 ? `Added ${added.join(', ')}.` : 'Nothing was missing from it.' }
+}
+
+async function identity(campaignId: string): Promise<Outcome> {
+  const { attributes, fromLore, abilities, failed } = await settleIdentity(campaignId)
+  const said = [
+    attributes && `Attributes${fromLore ? ', from the wiki' : ''}: ${attributes.join(', ')}.`,
+    abilities && abilities.renamed.length > 0 && `${abilities.renamed.map(([was, is]) => `${was} is now ${is}`).join(', ')}.`,
+    abilities && abilities.added.length > 0 && `Added ${count(abilities.added.length, 'ability', 'abilities')}.`,
+    abilities && abilities.dropped.length > 0 && `Took out ${abilities.dropped.length} that nobody had and that did not belong here.`,
+  ].filter(Boolean).join(' ')
+  if (failed) throw new StepProblem(`${said ? `${said} ` : ''}Not all of it came back.`, true)
+  return { note: said || 'These were already this world\'s own.' }
 }
 
 async function moves(campaignId: string): Promise<Outcome> {
@@ -176,7 +189,7 @@ async function portraits(campaignId: string, step: UpdateStep): Promise<Outcome>
 }
 
 const RUN: Record<UpdateStepKey, (campaignId: string, step: UpdateStep) => Promise<Outcome>> =
-  { lore, world, moves, origins, map, voices, banner, portraits }
+  { lore, world, identity, moves, origins, map, voices, banner, portraits }
 
 export const runStep = (campaignId: string, step: UpdateStep) => RUN[step.key](campaignId, step)
 export type StepsJson = Prisma.InputJsonValue

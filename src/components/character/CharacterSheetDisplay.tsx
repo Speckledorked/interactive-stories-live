@@ -24,6 +24,7 @@ import type { PledgeForSheet } from '@/lib/game/pledges'
 import { normalizeConsequenceList } from '@/lib/game/consequenceRecords'
 import { CONSEQUENCE_LABELS } from '@/lib/game/consequenceLabels'
 import { parseAdvancementTrack, tierProgress, slotProgress } from '@/lib/game/advancementTrack'
+import { gatherStats, statLabelFor, type StatKey, type StoredStatLabels } from '@/lib/game/statLabels'
 
 interface CharacterSheetDisplayProps {
   character: any
@@ -115,7 +116,8 @@ export default function CharacterSheetDisplay({
   }
 
   // Parse stats
-  const stats = character?.stats as Record<string, number> || {}
+  const statLabels = campaign?.statLabels as StoredStatLabels | null | undefined
+  const stats = gatherStats(character?.stats, statLabels)
   const statEntries = Object.entries(stats)
 
   // Parse consequences
@@ -275,7 +277,7 @@ export default function CharacterSheetDisplay({
         className="mb-2"
         items={[
           { key: 'overview', label: 'Overview', icon: ClipboardList },
-          { key: 'stats', label: 'Stats & Growth', icon: BarChart3 },
+          { key: 'stats', label: 'Attributes & Growth', icon: BarChart3 },
           { key: 'inventory', label: 'Inventory', icon: Backpack },
           { key: 'relationships', label: 'Ties & Consequences', icon: HeartHandshake },
           ...(showDowntimeTab ? [{ key: 'downtime', label: 'Downtime', icon: Moon }] : []),
@@ -360,16 +362,16 @@ export default function CharacterSheetDisplay({
             {/* Stats */}
             {statEntries.length > 0 && (
               <Card>
-                <CardLabel>Stats</CardLabel>
+                <CardLabel>Attributes</CardLabel>
                 <div className="space-y-3">
                   {statEntries.map(([stat, value]) => {
-                    const custom = (campaign?.statLabels as any)?.[stat]
+                    const { label, description } = statLabelFor(stat as StatKey, statLabels)
                     return (
                       <StatBar
                         key={stat}
-                        name={custom?.label || stat}
-                        value={value as number}
-                        description={custom?.description}
+                        name={label}
+                        value={value}
+                        description={description}
                       />
                     )
                   })}
@@ -688,7 +690,7 @@ export default function CharacterSheetDisplay({
                         if (entry.type === 'stat_increase') {
                           Icon = TrendingUp
                           color = 'text-myth-ink'
-                          label = `${entry.details.statKey} ${entry.details.oldValue} → ${entry.details.newValue}`
+                          label = `${statLabelFor(entry.details.statKey as StatKey, statLabels).label} ${entry.details.oldValue} → ${entry.details.newValue}`
                         } else if (entry.type === 'perk_gained') {
                           Icon = Sparkles
                           color = 'text-myth-good'
@@ -703,7 +705,7 @@ export default function CharacterSheetDisplay({
                             <Icon className="mt-0.5 h-4 w-4 flex-shrink-0" />
                             <div className="min-w-0 flex-1">
                               <div className={`text-sm font-medium ${color}`}>{label}</div>
-                              <div className="mt-0.5 text-xs text-myth-ink-faint">{entry.details.reason}</div>
+                              <div className="mt-0.5 text-xs text-myth-ink-faint">{String(entry.details.reason ?? '').replace(/^Consistent successful use of .*/, 'Earned through steady, successful use')}</div>
                             </div>
                             <div className="whitespace-nowrap text-xs text-myth-ink-faint">{date}{turnInfo}</div>
                           </div>

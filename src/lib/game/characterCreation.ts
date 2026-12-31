@@ -19,6 +19,7 @@ import { parseAdvancementTrack, resolveTierKey, startingTierKey, type Advancemen
 import { UNLOCK_STARTING_PROFICIENCY } from '@/lib/game/capabilities'
 import { checkCorruptionGate, describeRefusal, hasCorruptionGate } from './corruptionGates'
 import { hasCorruptionTheme, parseCorruptionTheme } from './corruption'
+import { foldStats } from './statLabels'
 
 export interface CreateCharacterBody {
   name: string
@@ -257,6 +258,11 @@ export async function createCharacter(campaignId: string, userId: string, body: 
       ? body.originFamiliarity
       : 'NATIVE'
 
+  // One attribute can do the work of two here (statLabels.ts).
+  const stats = body.stats
+    ? foldStats(body.stats, (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { statLabels: true } }))?.statLabels, true)
+    : undefined
+
   // #479: gate the starting location BEFORE resolveOrCreateLocationId,
   // which creates the row when it is missing — running the check after it
   // would mean a refused creation had already written a Location.
@@ -339,7 +345,7 @@ export async function createCharacter(campaignId: string, userId: string, body: 
       description: body.description,
       appearance: body.appearance,
       personality: body.personality,
-      stats: body.stats,
+      stats,
       backstory: body.backstory,
       goals: body.goals,
       currentLocation: body.currentLocation,

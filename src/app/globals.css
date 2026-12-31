@@ -233,6 +233,23 @@
   background: rgb(var(--myth-border-strong));
 }
 
+/* A row of tabs scrolls sideways by touch or wheel and shows no scrollbar.
+ * Setting overflow-x alone makes the browser scroll it up and down as well,
+ * which on Android drew two bars and a white square where they met. */
+.scroll-row {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.scroll-row::-webkit-scrollbar {
+  display: none;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 /* Mobile-specific overrides */
 @media (max-width: 640px) {
   /* Hide scrollbars on mobile for cleaner look, but keep scrolling */

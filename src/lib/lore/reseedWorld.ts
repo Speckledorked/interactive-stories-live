@@ -44,7 +44,7 @@ import { generateMoveFlavor, moveRows } from '@/lib/ai/moveFlavor'
 import { generateWorldRules, generatedRulesToWorldRules } from '@/lib/ai/worldRulesGenerator'
 import { chartWorld } from '@/lib/game/worldMap/chart'
 import { buildLoreDigest } from './loreDigest'
-import { retrieveRelevantLore } from '@/lib/ai/loreRetrieval'
+import { applyAttributes, identityFromLore } from '@/lib/game/worldIdentity'
 import { createFactionsForCampaign, createNPCsForCampaign, createLocationsForCampaign } from '@/lib/templates/campaign-templates'
 import { slugifyCapabilityKey, resolvePrerequisiteLinks } from '@/lib/game/capabilities'
 import { playStyleFor } from '@/lib/game/playStyles'
@@ -182,29 +182,13 @@ export async function reseedWorldFromLore(campaignId: string, options: ReseedOpt
   const lore = await buildLoreDigest(prisma, campaignId)
   if (!lore) return { ok: false, reason: 'no_lore' }
 
-  // buildLoreDigest samples evenly across the whole corpus BY CHUNK INDEX,
-  // which systematically under-represents a short, single-chunk reference
-  // page (e.g. a page that just lists a series' named stat system) against
-  // long multi-chunk ones (a 30KB chapter-summary page can eat dozens of
-  // sample slots). A campaign's stat system is exactly the kind of short,
-  // high-signal page that gets diluted out by chance alone. Targeted
-  // semantic retrieval guarantees it survives regardless of the broad
-  // digest's luck. minSimilarity is lower than loreRetrieval's per-scene
-  // default (0.75) since this is a synthetic query, not a real question,
-  // and this runs once per reseed rather than once per scene.
-  const statLore = await retrieveRelevantLore(
-    campaignId,
-    'character attributes stats abilities power system status',
-    { maxEntries: 2, minSimilarity: 0.5 }
-  )
-  const statLoreBlock = statLore.length > 0
-    ? `\n\n### Character attribute/stat system (if this is a real, named system in canon)\n${statLore.map(e => `${e.title}: ${e.content}`).join('\n\n')}`
-    : ''
-
   const characterCount = await prisma.character.count({ where: { campaignId } })
   const fresh = characterCount === 0 && !options.additive
 
-  const generated = await generateWorldFromTemplate(
+  // The digest is a sample, and a wiki's page on attributes is short enough to
+  // be missed by it. What is on every character sheet is read on its own, from
+  // the pages about it, and wins over what the broad pass came up with.
+  const [generated, own] = await Promise.all([generateWorldFromTemplate(
     null,
     campaign.title,
     campaign.description || '',
@@ -212,9 +196,11 @@ export async function reseedWorldFromLore(campaignId: string, options: ReseedOpt
     // The existing opening situation stays canon — reseeding restructures
     // the world's pillars, it doesn't retcon how the story opened.
     campaign.initialWorldSeed || undefined,
-    lore.digest + statLoreBlock
-  )
+    lore.digest
+  ), identityFromLore(campaignId, campaign)])
   if (!generated) return { ok: false, reason: 'generation_failed' }
+  if (own.abilities) generated.capabilities = own.abilities
+  if (own.attributes) generated.statLabels = own.attributes
 
   // --- Factions ------------------------------------------------------------
   const existingFactions = await prisma.faction.findMany({
@@ -367,10 +353,7 @@ export async function reseedWorldFromLore(campaignId: string, options: ReseedOpt
   // the rest of live mode doesn't.
   let statLabelsSet = false
   if (generated.statLabels && (fresh || !campaign.statLabels || options.forceStatLabels)) {
-    await prisma.campaign.update({
-      where: { id: campaignId },
-      data: { statLabels: generated.statLabels as object },
-    })
+    await applyAttributes(campaignId, generated.statLabels)
     statLabelsSet = true
   }
 

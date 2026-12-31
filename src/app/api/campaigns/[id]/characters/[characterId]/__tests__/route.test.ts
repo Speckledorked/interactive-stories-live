@@ -125,7 +125,7 @@ describe('GET', () => {
       id: 'char1', userId: 'player1', name: 'Rowan', capabilities: [], debts: [], pledges: [], factionStandings: [],
     })
     const body = await (await GET(getRequest(), { params: { id: 'camp1', characterId: 'char1' } })).json()
-    expect(body.campaign).toEqual({ advancementTrack: null, harmTheme: null })
+    expect(body.campaign).toEqual({ advancementTrack: null, harmTheme: null, statLabels: null })
   })
 })
 

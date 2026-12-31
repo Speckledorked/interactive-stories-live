@@ -67,7 +67,7 @@ export async function GET(
       prisma.campaign.findUnique({
         where: { id: campaignId },
         select: {
-          advancementTrack: true, harmTheme: true, calendarConfig: true,
+          advancementTrack: true, harmTheme: true, statLabels: true, calendarConfig: true,
           worldMeta: { select: { totalElapsedGameHours: true } },
         },
       }),
@@ -127,6 +127,7 @@ export async function GET(
       campaign: {
         advancementTrack: campaignRow?.advancementTrack ?? null,
         harmTheme: campaignRow?.harmTheme ?? null,
+        statLabels: campaignRow?.statLabels ?? null,
       },
     })
   } catch (error) {

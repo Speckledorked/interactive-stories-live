@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react'
 import { useEscapeKey } from '@/hooks/useEscapeKey'
 import HarmTracker, { HARM_STATUS_COLORS, healthRemaining } from './HarmTracker'
+import { gatherStats, statLabelFor, type StatKey, type StoredStatLabels } from '@/lib/game/statLabels'
 import { harmThemeFor } from '@/lib/game/harm'
 import { clampHarm, getHarmStatus } from '@/lib/game/harm'
 import StatBar from './StatBar'
@@ -52,7 +53,7 @@ interface CharacterData {
   advancementTier?: string | null
   capabilitySummary?: { known?: Array<{ domain: string }> } | null
   /** The campaign's ladder — see the character route's comment on why. */
-  campaign?: { advancementTrack?: unknown; harmTheme?: unknown } | null
+  campaign?: { advancementTrack?: unknown; harmTheme?: unknown; statLabels?: StoredStatLabels | null } | null
 }
 
 export default function CharacterSnapshotModal({
@@ -105,8 +106,8 @@ export default function CharacterSnapshotModal({
   }
 
   // Parse stats
-  const stats = character?.stats as Record<string, number> || {}
-  const statEntries = Object.entries(stats)
+  const statLabels = character?.campaign?.statLabels
+  const statEntries = Object.entries(gatherStats(character?.stats, statLabels))
 
   // Progression, derived exactly as the full sheet derives it — same parser,
   // same helpers, same null-is-an-answer rule. A universe with no ladder
@@ -267,10 +268,10 @@ export default function CharacterSnapshotModal({
                     {/* Stats */}
                     {statEntries.length > 0 && (
                       <div>
-                        <h3 className="text-sm font-medium uppercase tracking-wide text-myth-ink-faint mb-2">STATS</h3>
+                        <h3 className="text-sm font-medium uppercase tracking-wide text-myth-ink-faint mb-2">ATTRIBUTES</h3>
                         <div className="space-y-2">
                           {statEntries.map(([stat, value]) => (
-                            <StatBar key={stat} name={stat} value={value as number} />
+                            <StatBar key={stat} name={statLabelFor(stat as StatKey, statLabels).label} value={value} />
                           ))}
                         </div>
                       </div>

@@ -16,6 +16,7 @@ import { reportError } from '@/lib/monitoring'
 import { runLoreImport } from './loreImportService'
 import { WIKI_PAGES_BEFORE_RESEED } from './limits'
 import { clearPendingWorldSeed } from './reseedWorld'
+import { settleAfterImport } from '@/lib/game/worldIdentity'
 import { kickReseedJob } from './reseedQueue'
 import { wakeWorldUpdate } from '@/lib/game/worldUpdate/kick'
 import { alertStuckJobs } from '@/lib/jobs/stuckJobAlert'
@@ -99,6 +100,9 @@ export async function processLoreImportJob(jobId: string): Promise<ProcessResult
     console.log(`✅ Lore import job ${jobId} completed`)
 
     if (needsReseed(job)) await startAutoReseed(job)
+    else if (job.autoReseedOnComplete) {
+      await settleAfterImport(job.campaignId).catch((e) => console.error('Reading attributes from the finished import failed:', e))
+    }
     await wakeWorldUpdate(job.campaignId)
 
     return { status: 'completed' }

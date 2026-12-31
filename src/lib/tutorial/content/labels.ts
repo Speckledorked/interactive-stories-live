@@ -66,6 +66,7 @@ export function readStatLabels(statLabels: unknown): string[] {
 
   const blob = statLabels as Record<string, unknown>
   const names: string[] = []
+  let read = 0
 
   for (const key of STAT_KEYS) {
     const entry = blob[key]
@@ -73,13 +74,16 @@ export function readStatLabels(statLabels: unknown): string[] {
     if (typeof entry === 'string') label = entry
     else if (entry && typeof entry === 'object') label = (entry as Record<string, unknown>).label
 
-    if (typeof label === 'string' && label.trim()) names.push(label.trim())
+    if (typeof label !== 'string' || !label.trim()) continue
+    read++
+    // One attribute can stand for two keys; it is still one attribute.
+    if (!names.includes(label.trim())) names.push(label.trim())
   }
 
   // All or nothing. A partially-renamed set would mix a campaign's own
   // words with engine keys in the same sentence, which is worse than the
   // clean generic fallback.
-  return names.length === STAT_KEYS.length ? names : []
+  return read === STAT_KEYS.length ? names : []
 }
 
 export function resolveLabels(context?: LabelContext): ResolvedLabels {

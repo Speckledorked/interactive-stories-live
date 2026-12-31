@@ -28,6 +28,10 @@ const HEADS: Record<Exclude<LoreKind, 'world'>, string> = {
 const KIND_OF = new Map(Object.entries(HEADS).flatMap(([kind, words]) => words.split(' ').map((w) => [w, kind as LoreKind] as const)))
 
 const OVERVIEW = /^(the )?(world|universe|setting|geography|maps?|history|timeline|magic( system)?|religions?|culture|calendar|politics|government|races|species|factions|organi[sz]ations|locations|kingdoms|nations)( of .+)?$/i
+/** What people here are made of and can learn. The attributes and abilities on
+ *  every character sheet come from these, however short the page. */
+export const ATTRIBUTE_PAGE = /^(the )?((character|primary|main|core|base|basic|physical|mental|player|combat) )?(attributes?|stats?|characteristics|ability scores|parameters|status( window| screen| page)?)( system| points?)?( \(.+\))?$/i
+export const POWER_PAGE = /^(the )?((magic(al)?|power|skill|class|rank(ing)?|cultivation|combat|martial|essence|special|racial) )?(magic|powers?|abilit(y|ies)|skills?|spells?|techniques?|arts?|essences?|classes|ranks?|cultivation|disciplines?|schools of magic|runes?|rituals?|talents?|traits?|quirks?|gifts?|systems?|auras?|awakening stones?)( system)?( list)?$/i
 /** Pages about the work, or parts of other pages. */
 const ASIDE = /^(list of|index of|gallery|episode|chapter|season|volume)\b|\/|\((disambiguation|episode|chapter|actor|actress|soundtrack|film|season \d+)\)$/i
 
@@ -58,7 +62,7 @@ export function rankPages(
   const queues = new Map<LoreKind, string[]>()
   for (const title of best) {
     if (ASIDE.test(title)) continue
-    const kind = OVERVIEW.test(title) ? 'world' : DECIDES.find((k) => filed[k]?.has(title))
+    const kind = OVERVIEW.test(title) || ATTRIBUTE_PAGE.test(title) || POWER_PAGE.test(title) ? 'world' : DECIDES.find((k) => filed[k]?.has(title))
     if (kind) queues.set(kind, [...(queues.get(kind) ?? []), title])
   }
 

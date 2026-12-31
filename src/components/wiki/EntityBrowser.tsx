@@ -283,7 +283,7 @@ export function EntityBrowser({ tabs, title, intro, basePath, redirectTypes }: E
         title={title}
         campaignId={campaignId}
         subrow={
-          <nav className="max-w-6xl mx-auto px-4 flex items-center gap-2 overflow-x-auto text-sm border-t border-myth-border pt-2 pb-0">
+          <nav className="max-w-6xl mx-auto px-4 flex items-center gap-2 scroll-row text-sm border-t border-myth-border pt-2 pb-0">
             <SubNavTabs
               tabs={tabs}
               activeKey={selectedType}

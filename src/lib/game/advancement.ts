@@ -6,6 +6,7 @@ import { Character } from '@prisma/client'
 import { ARC_LENGTH_TURNS, slugifyCapabilityKey } from './capabilities'
 import { boundAdvancementEntries } from './textAppend'
 import { STRESS_EVOLUTION_THRESHOLD } from './stress'
+import { statLabelFor, type StatKey } from './statLabels'
 
 /**
  * Stat usage tracking structure. lastGrowthTurn gates re-proposing a +1 for
@@ -302,7 +303,7 @@ export function computeOrganicGrowth(
       instruction.statIncreases.push({
         statKey,
         delta: 1,
-        reason: `Consistent successful use of ${statKey} (${usage.successes}/${usage.uses} successes)`
+        reason: 'Earned through steady, successful use'
       })
 
       // Only suggest one stat increase per growth event
@@ -609,7 +610,7 @@ export function formatAdvancementEntry(entry: AdvancementLogEntry): string {
 
   switch (entry.type) {
     case 'stat_increase':
-      return `${date}${turnInfo}: ${entry.details.statKey} increased from ${entry.details.oldValue} to ${entry.details.newValue} - ${entry.details.reason}`
+      return `${date}${turnInfo}: ${statLabelFor(entry.details.statKey as StatKey, null).label} increased from ${entry.details.oldValue} to ${entry.details.newValue} - ${entry.details.reason}`
     case 'perk_gained':
       return `${date}${turnInfo}: Gained perk "${entry.details.perkName}" - ${entry.details.reason}`
     case 'move_learned':

@@ -54,7 +54,7 @@ export async function generateMoveFlavor(
 
   const statLine = statLabels
     ? Object.entries(statLabels).map(([k, v]) => `${k} = "${v.label}"`).join(', ')
-    : 'cool, hard, hot, sharp, weird (generic names)'
+    : 'not named yet, so do not mention any stat by name'
 
   const prompt = `You are renaming a tabletop RPG's core action moves to fit a specific campaign's voice, WITHOUT changing what they mechanically do.
 

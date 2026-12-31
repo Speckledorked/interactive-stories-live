@@ -289,6 +289,8 @@ export const GENERATED_COLUMN_FLOWS: DataFlow[] = [
       'src/lib/ai/worldSummary.ts': 'deliver',
       'src/app/api/campaigns/[id]/logs/calendar/route.ts': 'deliver',
       'src/app/api/campaigns/[id]/clocks/[clockId]/reasoning/route.ts': 'deliver',
+      // The day a promise is due.
+      'src/app/api/campaigns/[id]/characters/[characterId]/route.ts': 'deliver',
       // The campaign route derives the in-game date from the hours rather
       // than serving the stored string, so it reads the calendar on every
       // fetch — the one boundary the story view, the lobby and the sidebar

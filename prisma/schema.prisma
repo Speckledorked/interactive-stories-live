@@ -611,6 +611,7 @@ model Campaign {
   // Playbook onboarding: 3-5 ready-to-play character archetypes generated
   // for this universe at creation (see lib/ai/worldExtras.ts).
   archetypes CampaignArchetype[]
+  pledges    Pledge[]
 }
 
 //
@@ -884,6 +885,45 @@ enum DebtStatus {
   RESOLVED
 }
 
+enum PledgeStatus {
+  OPEN
+  KEPT
+  BROKEN
+  RELEASED
+}
+
+// A promise a player character made. See lib/game/pledges.ts.
+model Pledge {
+  id          String @id @default(cuid())
+  campaignId  String
+  characterId String
+
+  // Who it was made to, as the fiction names them, and who that is when the
+  // world knows. All empty for a vow to nobody in particular.
+  toName      String?
+  toNpcId     String?
+  toFactionId String?
+
+  description String
+  weight      Int          @default(2) // 1 in passing, 2 their word, 3 sworn
+  status      PledgeStatus @default(OPEN)
+  outcome     String? // how it ended
+
+  dueAtHours   Float? // on WorldMeta.totalElapsedGameHours
+  overdueSince Int? // SCENE turn it was found past due
+  turnMade     Int      @default(0) // SCENE turn
+  turnSettled  Int? // SCENE turn
+  createdAt    DateTime @default(now())
+
+  campaign  Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  toNpc     NPC?      @relation(fields: [toNpcId], references: [id], onDelete: SetNull)
+  toFaction Faction?  @relation(fields: [toFactionId], references: [id], onDelete: SetNull)
+
+  @@index([campaignId, status])
+  @@index([characterId])
+}
+
 model Debt {
   id          String @id @default(cuid())
   campaignId  String
@@ -1089,7 +1129,7 @@ model Character {
   // Legacy string arrays are still readable (normalizeConsequenceList in
   // lib/game/consequenceRecords.ts reads both) and backfilled by
   // 20260819180000_consequence_records. Only ACTIVE entries reach AI context.
-  consequences  Json? // { promises?: ConsequenceRecord[], debts?: [], enemies?: [], longTermThreats?: [] }
+  consequences  Json? // { debts?: ConsequenceRecord[], enemies?: [], longTermThreats?: [] }
 
   // Abstract range band within the current scene: how far this character
   // stands from the center of the action ("close" | "near" | "far" |
@@ -1143,6 +1183,7 @@ model Character {
   // #101: this character's own record of which significant WorldEvents
   // they actually know about (WITNESSED vs. TOLD) — see EventWitness.
   eventWitnesses EventWitness[]
+  pledges        Pledge[]
 
   @@index([campaignId])
   @@index([userId])
@@ -1286,6 +1327,8 @@ model NPC {
   // constraint would just reproduce Location's own known bug (its
   // @@unique([campaignId, name]) is case-sensitive while every writer
   // matches insensitively, which has already caused split rows there).
+  pledgesOwed Pledge[]
+
   @@index([campaignId])
   @@index([factionId])
   @@index([locationId])
@@ -1531,6 +1574,8 @@ model Faction {
   // Real uniqueness enforced by a case-insensitive functional index
   // (migration 20260729030000_phase1b_schema_invariants) — see NPC's
   // identical comment for why this can't be a plain Prisma @@unique.
+  pledgesOwed Pledge[]
+
   @@index([campaignId])
   // #375: rotation sort key for 7 capped faction queries per tick — see
   // NPC's identical index.

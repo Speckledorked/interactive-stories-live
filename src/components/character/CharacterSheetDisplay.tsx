@@ -19,6 +19,8 @@ import { clampHarm, getHarmStatus, harmThemeFor, harmStatusLabel } from '@/lib/g
 import { Tabs } from '@/components/ui/tabs'
 import { Backpack, BarChart3, Circle, ClipboardList, Coins, CreditCard, DollarSign, HeartHandshake, JapaneseYen, Moon, Sparkles, Sprout, Star, Target, TrendingUp } from 'lucide-react'
 import { type IconComponent } from '@/lib/ui/icons'
+import PledgeList from './PledgeList'
+import type { PledgeForSheet } from '@/lib/game/pledges'
 import { normalizeConsequenceList } from '@/lib/game/consequenceRecords'
 import { CONSEQUENCE_LABELS } from '@/lib/game/consequenceLabels'
 import { parseAdvancementTrack, tierProgress, slotProgress } from '@/lib/game/advancementTrack'
@@ -122,11 +124,11 @@ export default function CharacterSheetDisplay({
   // hunting you" from "you got out from under it". Active drives the cards;
   // resolved is kept as history and shown only on request, the same split
   // the Conditions / Past Conditions cards use.
-  const consequenceEntries = (key: string, type: 'promise' | 'debt' | 'enemy' | 'longTermThreat') =>
+  const consequenceEntries = (key: string, type: 'debt' | 'enemy' | 'longTermThreat') =>
     normalizeConsequenceList(consequences[key]).map((r) => ({ type, description: r.text, status: r.status, resolvedAt: r.resolvedAt }))
 
+  const pledges: PledgeForSheet[] = character?.promises || []
   const everyConsequence = [
-    ...consequenceEntries('promises', 'promise'),
     ...consequenceEntries('debts', 'debt'),
     ...consequenceEntries('enemies', 'enemy'),
     ...consequenceEntries('longTermThreats', 'longTermThreat'),
@@ -915,18 +917,10 @@ export default function CharacterSheetDisplay({
               </Card>
             )}
 
-            {allConsequences.filter(c => c.type === 'promise').length > 0 && (
+            {pledges.length > 0 && (
               <Card>
                 <CardLabel>Promises</CardLabel>
-                <div className="space-y-3">
-                  {allConsequences
-                    .filter(c => c.type === 'promise')
-                    .map((cons, idx) => (
-                      <div key={idx} className="rounded-lg border border-myth-border bg-myth-surface-sunken p-4">
-                        <p className="text-sm text-myth-ink-muted">{cons.description}</p>
-                      </div>
-                    ))}
-                </div>
+                <PledgeList pledges={pledges} />
               </Card>
             )}
 
@@ -969,7 +963,7 @@ export default function CharacterSheetDisplay({
               </Card>
             )}
 
-            {allConsequences.length === 0 && (
+            {allConsequences.length === 0 && pledges.length === 0 && (
               <Card>
                 <div className="py-12 text-center text-myth-ink-faint">
                   <Sparkles className="mx-auto mb-4 h-12 w-12 text-myth-ink-faint" />

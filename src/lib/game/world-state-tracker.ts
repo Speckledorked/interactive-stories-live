@@ -53,6 +53,7 @@ const CLOCK_DIFF_SELECT = {
 } as const
 const CHARACTER_DIFF_SELECT = {
   id: true, name: true, stats: true, perks: true, harm: true, consequences: true,
+  pledges: { select: { id: true, description: true, status: true } },
 } as const
 
 /**
@@ -289,13 +290,19 @@ export async function detectWorldStateChanges(
       for (const [field, label] of [
         ['enemies', 'new enemy'],
         ['debts', 'new debt'],
-        ['promises', 'new promise'],
       ] as const) {
         const beforeList = activeTexts(beforeCons[field])
         const afterList = activeTexts(afterCons[field])
         if (afterList.length > beforeList.length) {
           characterChanges.push(`${label}: ${afterList.slice(beforeList.length).join(', ')}`)
         }
+      }
+
+      const promisesBefore = new Map((before.pledges ?? []).map((p: { id: string; status: string }) => [p.id, p.status]))
+      for (const pledge of character.pledges ?? []) {
+        if (promisesBefore.get(pledge.id) === pledge.status) continue
+        const what = { OPEN: 'new promise', KEPT: 'promise kept', BROKEN: 'promise broken', RELEASED: 'promise let go' }[pledge.status]
+        characterChanges.push(`${what}: ${pledge.description}`)
       }
 
       if (characterChanges.length > 0) {

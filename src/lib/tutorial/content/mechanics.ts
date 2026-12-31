@@ -406,6 +406,20 @@ export const MECHANICS: readonly Mechanic[] = [
     seeAlso: ['factions', 'debts', 'downtime'],
   },
   {
+    id: 'promises',
+    category: 'world',
+    term: 'Promises',
+    short: 'Your word, who you gave it to, and when it is due.',
+    body: [
+      'When your character gives somebody their word, it goes on their sheet: what was promised, who it was promised to, and the day it is due if a day was named.',
+      'Keeping it earns you trust. Breaking it costs you, and a broken oath costs far more than something said in passing. Your word to a faction is a matter of record with all of them.',
+      'Word travels. The person you let down may be nobody important, but the people they talk to might be.',
+      'The world clock keeps running while you are away, so a promise can come due without you. You will not lose it for being gone: once you are back, there is still a little time to make it right, ask for longer, or face them.',
+    ],
+    aliases: ['promise', 'promises', 'oath', 'vow', 'swore', 'my word', 'deadline'],
+    seeAlso: ['standing', 'debts'],
+  },
+  {
     id: 'debts',
     category: 'world',
     term: 'Debts and favours',

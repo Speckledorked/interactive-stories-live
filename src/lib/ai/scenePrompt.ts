@@ -288,13 +288,14 @@ You MUST respond with a JSON object matching this structure:
           "knowledge_remove": [],
           "location": "New location",
           "relationship_changes": [{"entity_id": "the NPC's real id from the NPCS list, or repeat their exact name if you don't have it", "entity_name": "Guard Captain", "trust_delta": 10, "reason": "Saved their life"}],
-          "consequences_add": [{"type": "promise", "description": "Swore to return for the child"}, {"type": "debt", "description": "Vashti's people got them out of the district", "counterparty_name": "Vashti", "counterparty_type": "npc", "direction": "owed_by_character"}],
+          "consequences_add": [{"type": "enemy", "description": "Captain Rusk, who swore to see them hang"}, {"type": "debt", "description": "Vashti's people got them out of the district", "counterparty_name": "Vashti", "counterparty_type": "npc", "direction": "owed_by_character"}],
           "appearance_changes": {"description": "Deep scar on cheek", "append": true},
           "equipment_changes": {"weapon": {"action": "remove", "value": "Broken sword"}},
           "inventory_changes": {"items_add": [{"id": "brass-key", "name": "Brass key", "quantity": 1, "tags": ["key"]}], "items_remove": ["ITEM_ID"], "items_modify": [{"id": "ITEM_ID", "quantity_delta": -1}]},
           "resource_changes": {"gold_delta": -50, "contacts_add": ["Old Marta"]},
           "capability_changes": [{"capability_key": "essence-magic", "change": "glimpse", "hint": "Villagers drew power from colored stones", "reason": "Watched the ritual in the square"}, {"capability_key": "swordplay", "change": "progress", "reason": "Survived a duel"}],
           "debt_changes": [{"counterparty_name": "Lord Kessler", "counterparty_type": "npc", "direction": "owed_by_character", "action": "incur", "description": "Smuggled the party out of the city", "reason": "A real favor with expectation of return"}],
+          "promise_changes": [{"action": "make", "to": "Mira", "description": "Bring her brother home alive", "weight": "sworn", "due_in_days": 7}, {"action": "keep", "to": "Old Marta", "description": "Return the borrowed boat", "outcome": "Tied up at her dock before dawn"}],
           "standing_changes": [{"faction_name": "Thieves Guild", "delta": 1, "reason": "Returned their stolen ledger"}]
         }
       }
@@ -434,10 +435,18 @@ RESOURCES: gold_delta, contacts_add/remove
 - Example: {"gold_delta": -50, "contacts_add": ["Old Marta, the fence"]}
 - Faction reputation goes through standing_changes (see below), not here — there is no separate reputation field.
 
-CONSEQUENCES (promises, enemies, long-term threats): open threads the fiction owes a follow-through, not permanent flavor text. Each character's "Consequences:" line lists what's currently open — read it before deciding whether to add another.
-- CREATE (consequences_add): when the fiction genuinely earns one — a promise made under real pressure, a rival who now has cause to move against them, a threat introduced that isn't resolved this same scene.
-- CALL BACK: when it serves the story, bring an open one back into play — the promise gets called in, the old enemy resurfaces, the threat escalates or finally arrives. An open thread that's never referenced again might as well not exist.
-- RESOLVE (consequences_remove): once a thread's fiction has actually played out — the promise kept or broken, the enemy defeated or reconciled, the threat passed or neutralized, or the situation has simply moved past it and it's no longer live — remove it, naming the description as written (or the closest match). Don't let something sit on the list once the story itself has moved on from it; a stale, no-longer-relevant consequence is worse than none.
+CONSEQUENCES (enemies, long-term threats): open threads the fiction owes a follow-through, not permanent flavor text. Each character's "Consequences:" line lists what's currently open — read it before deciding whether to add another.
+- CREATE (consequences_add): when the fiction genuinely earns one — a rival who now has cause to move against them, a threat introduced that isn't resolved this same scene.
+- CALL BACK: when it serves the story, bring an open one back into play — the old enemy resurfaces, the threat escalates or finally arrives. An open thread that's never referenced again might as well not exist.
+- RESOLVE (consequences_remove): once a thread's fiction has actually played out — the enemy defeated or reconciled, the threat passed or neutralized, or the situation has simply moved past it and it's no longer live — remove it, naming the description as written (or the closest match). Don't let something sit on the list once the story itself has moved on from it; a stale, no-longer-relevant consequence is worse than none.
+
+PROMISES (promise_changes): when a character gives somebody their word, it is tracked, and the person it was given to remembers. Each character's "Promises they have made" line lists what is still open.
+- make: only when the player's own character actually says or agrees to it. Name who it was made to in "to", using the name from the NPCS or FACTIONS list. weight is casual (said in passing), given (their word) or sworn (an oath, a vow, a contract). Set due_in_days when the fiction sets a time ("by nightfall" is 0.5, "within the week" is 7); leave it out when it does not.
+- CALL BACK: the person it was made to asks after it, counts on it, or makes plans around it. More so as the time gets close.
+- OVERDUE: the time has passed. Bring it to a head in this scene: they come asking, or something happens because it was not done. Then keep, break, release or extend it.
+- keep / break / release / extend: report it in the scene where it happens, repeating the description as listed. release is when they let the character off it, or it stops meaning anything. extend is when they agree to more time (new due_in_days).
+- What keeping or breaking it does to their trust and standing is applied for you. Show it in how they act, and do not also report relationship_changes or standing_changes for the same thing.
+- "Promises they have broken" is what people can hold against them. Those who know may bring it up, ask for more than their word next time, or refuse.
 
 Make changes MATTER. Reference them in scene_text. Lost eye? Show how it affects vision. Equipment stolen? Show their reaction.
 </character_changes>`
@@ -800,6 +809,9 @@ function buildCharactersSection(characters: WorldSummary['characters']): string 
     if (c.told_events && c.told_events.length > 0) {
       parts.push(`Heard secondhand (rumor-grade, may be inaccurate): ${c.told_events.join('; ')}`)
     }
+
+    if (c.promises?.open.length) parts.push(`Promises they have made: ${c.promises.open.join('; ')}`)
+    if (c.promises?.broken.length) parts.push(`Promises they have broken: ${c.promises.broken.join('; ')}`)
 
     // Debt economy: open favors are live dramatic material — see <debts>.
     if (c.debts && (c.debts.owedByCharacter.length > 0 || c.debts.owedToCharacter.length > 0)) {

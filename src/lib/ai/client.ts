@@ -220,6 +220,15 @@ export interface AIGMResponse {
           description: string
           reason: string
         }>
+        // Promises made, kept or broken — see lib/game/pledges.ts.
+        promise_changes?: Array<{
+          action: 'make' | 'keep' | 'break' | 'release' | 'extend'
+          to?: string
+          description: string
+          weight?: 'casual' | 'given' | 'sworn'
+          due_in_days?: number
+          outcome?: string
+        }>
         // Faction standing shifts earned this scene — see lib/game/standing.ts.
         standing_changes?: Array<{
           faction_name: string
@@ -352,7 +361,6 @@ type CharacterRelationshipMap = Record<string, { trust: number; tension: number;
 type ConsequenceEntry = { text: string; status: 'active' | 'resolved'; since?: number; resolvedAt?: number }
 
 interface CharacterConsequences {
-  promises?: ConsequenceEntry[]
   debts?: ConsequenceEntry[]
   enemies?: ConsequenceEntry[]
   longTermThreats?: ConsequenceEntry[]
@@ -424,6 +432,8 @@ export interface AIGMRequest {
         owedByCharacter: Array<{ counterparty: string; description: string }>
         owedToCharacter: Array<{ counterparty: string; description: string }>
       }
+      // Promises still open, and the latest ones broken (lib/game/pledges.ts).
+      promises?: { open: string[]; broken: string[] }
       // Social position with discovered active factions (see standing.ts).
       standings?: Array<{ faction: string; label: string }>
       // Qualitative corruption state — only set when the campaign has a

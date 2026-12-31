@@ -44,6 +44,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'promises-that-matter',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Your word now costs something',
+    body: [
+      'A promise your character makes is now made to somebody. Their sheet shows who it was given to, when it is due on this world\'s calendar, and how the old ones ended.',
+      'Keep it and that person trusts you more. Break it and they hold it against you, and so may the people they answer to. An oath weighs more than something said in passing.',
+      'Let a deadline slide and the storyteller will bring it to your door. Being away from the game never breaks a promise by itself.',
+      'Promises you had already made were carried over. Enemies you made along the way were missing from the sheet, and they are back where you can see them.',
+    ],
+  },
+  {
     id: 'trace-what-happened',
     version: '1.4',
     date: '2026-12-31',

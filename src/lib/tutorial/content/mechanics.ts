@@ -421,6 +421,20 @@ export const MECHANICS: readonly Mechanic[] = [
     seeAlso: ['standing', 'debts'],
   },
   {
+    id: 'secrets',
+    category: 'world',
+    term: 'Secrets',
+    short: 'What people hide, who is in on it, and what you have found out.',
+    body: [
+      'People here hide things, and the world keeps track of exactly who knows. Two people can share a secret nobody else has heard, and somebody may not be who they say they are.',
+      'Look in the right place or press the right person and you may get a piece of it. That goes on your character page as something you suspect. Find out the whole of it and it moves to what you know.',
+      'Secrets do not keep themselves. Somebody confides in a friend, or a rival lets it out. Once it is public, others hear of it as word travels, and it can shake a whole faction if it was their leader\'s.',
+      'You can have one too, a false name included. Add it on your character page. Only you and the campaign\'s admins can see it there. The world will not give it away for you, but anybody you tell might. People who trusted you will not enjoy hearing it from someone else.',
+    ],
+    aliases: ['secret', 'secrets', 'hidden identity', 'identity', 'disguise', 'suspect', 'clue'],
+    seeAlso: ['promises'],
+  },
+  {
     id: 'debts',
     category: 'world',
     term: 'Debts and favours',

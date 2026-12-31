@@ -156,7 +156,8 @@ Produce four things as JSON:
       "pronouns": "e.g. she/her, he/him, they/them",
       "importance": 3,
       "goals": "What they're after, 1 short phrase",
-      "faction_name": "exact name of a faction from the list above, ONLY if they belong to one — omit entirely otherwise"
+      "faction_name": "exact name of a faction from the list above, ONLY if they belong to one — omit entirely otherwise",
+      "secret": {"content": "1 sentence: what they hide", "true_identity": "who they really are, ONLY if that is the secret", "shared_with": ["exact name of another npc in this list who also knows"]}
     }
   ],
   "locations": [
@@ -199,6 +200,7 @@ Rules for npcs:
 - importance: 4-5 only for figures who are genuinely pivotal (faction leaders, the face of a looming threat); 2-3 for everyone else
 - faction_name: only when clearly affiliated with one of the factions listed above — omit otherwise
 - Keep description and goals SHORT (one sentence / one short phrase) — this is a wiki stub, not a character sheet
+- secret: give one to about half of them. Something specific that a player could find out, never hinted at in the description or goals, which players can read. At least one should be shared by exactly two people in this list. At most one should be a hidden identity. Omit it for the rest
 
 Rules for locations:
 - ${loreDigest ? '2-4 notable places, drawn from the canon lore by name wherever it names any (capitals, strongholds, landmarks); invent only to fill gaps' : '2-3 notable places already part of this world'}
@@ -372,6 +374,13 @@ Rules for locations:
           importance: Math.max(1, Math.min(5, Number(n.importance) || 2)),
           goals: n.goals ? String(n.goals) : undefined,
           factionName: n.faction_name ? String(n.faction_name) : undefined,
+          secret: n.secret?.content
+            ? {
+                content: String(n.secret.content),
+                trueIdentity: n.secret.true_identity ? String(n.secret.true_identity) : undefined,
+                sharedWith: Array.isArray(n.secret.shared_with) ? n.secret.shared_with.map(String) : [],
+              }
+            : undefined,
         })
       }
     }

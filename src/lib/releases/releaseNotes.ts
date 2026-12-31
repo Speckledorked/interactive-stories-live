@@ -44,6 +44,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'secrets-kept-and-spilled',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Secrets, and who knows them',
+    body: [
+      'People in the world now hide things, and the world tracks exactly who is in on each one. Some are shared by only two people. Some are about who somebody really is.',
+      'Your character page has a new Secrets section: what you have found out, and what you only suspect.',
+      'You can add a secret of your own, a hidden identity included. Only you and the campaign\'s admins can see it, along with who you have told.',
+      'Secrets get out. People confide in friends, rivals talk, and what comes out can shake a faction or cost you somebody\'s trust.',
+    ],
+  },
+  {
     id: 'promises-meet-the-world',
     version: '1.4',
     date: '2026-12-31',

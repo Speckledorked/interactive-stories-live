@@ -612,6 +612,7 @@ model Campaign {
   // for this universe at creation (see lib/ai/worldExtras.ts).
   archetypes CampaignArchetype[]
   pledges    Pledge[]
+  secrets    Secret[]
 }
 
 //
@@ -941,6 +942,60 @@ model Pledge {
   @@index([characterId])
 }
 
+// Something not everybody knows: what somebody did, or who they really are.
+// Who knows is a row each (SecretKnower), so it can be two people, spread one
+// confidence at a time, and finally come out (game/secrets.ts).
+model Secret {
+  id         String @id @default(cuid())
+  campaignId String
+
+  // Whom it is about. At most one.
+  npcId       String?
+  characterId String?
+  factionId   String?
+
+  content      String
+  trueIdentity String? // set when the secret is who they really are
+  weight       Int     @default(2) // 1 embarrassing, 2 serious, 3 ruinous
+
+  turnCreated Int      @default(0) // SIMULATION turn
+  exposedTurn Int? // SIMULATION turn it came out. Null while it holds.
+  exposedHow  String? // GM-grade
+  createdAt   DateTime @default(now())
+
+  campaign  Campaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  npc       NPC?           @relation("SecretsAbout", fields: [npcId], references: [id], onDelete: Cascade)
+  character Character?     @relation("SecretsAbout", fields: [characterId], references: [id], onDelete: Cascade)
+  faction   Faction?       @relation(fields: [factionId], references: [id], onDelete: Cascade)
+  knowers   SecretKnower[]
+
+  @@index([campaignId, exposedTurn])
+}
+
+model SecretKnower {
+  id          String  @id @default(cuid())
+  secretId    String
+  // Exactly one of these.
+  npcId       String?
+  characterId String?
+
+  // Has a piece of it, not the whole. `how` is then the clue itself.
+  suspects     Boolean @default(false)
+  how          String?
+  // Whoever it is about is aware that this person knows.
+  subjectAware Boolean @default(false)
+  turnLearned  Int     @default(0) // SIMULATION turn
+
+  secret    Secret     @relation(fields: [secretId], references: [id], onDelete: Cascade)
+  npc       NPC?       @relation("SecretsKnown", fields: [npcId], references: [id], onDelete: Cascade)
+  character Character? @relation("SecretsKnown", fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@unique([secretId, npcId])
+  @@unique([secretId, characterId])
+  @@index([npcId])
+  @@index([characterId])
+}
+
 model Debt {
   id          String @id @default(cuid())
   campaignId  String
@@ -1201,6 +1256,8 @@ model Character {
   // they actually know about (WITNESSED vs. TOLD) — see EventWitness.
   eventWitnesses EventWitness[]
   pledges        Pledge[]
+  secrets        Secret[]       @relation("SecretsAbout")
+  secretsKnown   SecretKnower[] @relation("SecretsKnown")
 
   @@index([campaignId])
   @@index([userId])
@@ -1345,7 +1402,9 @@ model NPC {
   // @@unique([campaignId, name]) is case-sensitive while every writer
   // matches insensitively, which has already caused split rows there).
   pledgesOwed    Pledge[]
-  pledgesNeeding Pledge[] @relation("PledgeNeeds")
+  pledgesNeeding Pledge[]       @relation("PledgeNeeds")
+  secrets        Secret[]       @relation("SecretsAbout")
+  secretsKnown   SecretKnower[] @relation("SecretsKnown")
 
   @@index([campaignId])
   @@index([factionId])
@@ -1593,6 +1652,7 @@ model Faction {
   // (migration 20260729030000_phase1b_schema_invariants) — see NPC's
   // identical comment for why this can't be a plain Prisma @@unique.
   pledgesOwed Pledge[]
+  secrets     Secret[]
 
   @@index([campaignId])
   // #375: rotation sort key for 7 capped faction queries per tick — see

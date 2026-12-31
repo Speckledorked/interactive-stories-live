@@ -11,6 +11,7 @@ import { ComplexExchangeResolver, NarrativeFlowManager } from '@/lib/game/comple
 import { retrieveRelevantHistory, retrieveNpcHistory, buildSearchQuery } from './memoryRetrieval' // Campaign Memory RAG
 import { retrieveCrossEntityHistory, generateEntityPairs } from './crossEntityRecall'
 import { retrieveRelevantLore, recordLoreCitations } from './loreRetrieval' // Imported lore RAG (see lib/lore/)
+import { secretsForScene } from '@/lib/game/secrets'
 import { playStyleFor } from '@/lib/game/playStyles'
 import { resolveActionMechanics } from '@/lib/game/resolution'
 import { describeZone } from '@/lib/game/zones'
@@ -535,6 +536,13 @@ export async function buildSceneResolutionRequest(
     }
   }
 
+  // Here and nowhere earlier: the summary builders also feed answers and
+  // openings that players read directly.
+  const secrets = await secretsForScene(campaignId, {
+    npcIds: (worldSummary.npcs ?? []).map((n: any) => n.id),
+    characterIds: (worldSummary.characters ?? []).map((c: any) => c.id),
+  })
+
   // #117: a real token-budget check on top of the fixed entity-count caps
   // and per-string clamp already applied above — trims whole sections in
   // priority order only if the assembled request is actually over budget.
@@ -566,6 +574,7 @@ export async function buildSceneResolutionRequest(
     action_mechanics: actionMechanics,
     current_exchange_number: scene.currentExchange ?? 0,
     scene_stakes: scene.stakes,
+    secrets,
     is_scene_ending: effectiveIsSceneEnding,
     scene_progress_ledger: sceneProgressLedger,
     last_progress_exchange: progressState.lastProgressExchange,

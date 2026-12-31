@@ -2,6 +2,8 @@
 // Phase 18: Campaign Presets & Content Packs
 // Pre-built system modules for quick campaign creation
 
+import { applySecretChanges } from '@/lib/game/secrets'
+import { simTurn } from '@/lib/game/turnClock'
 import { slugifyCapabilityKey, resolvePrerequisiteLinks } from '@/lib/game/capabilities'
 import { deriveResourceSlots } from '@/lib/game/resourceSlots'
 import { isUniqueConstraintViolation } from '@/lib/game/worldUpdaters/uniqueConstraintGuard'
@@ -419,6 +421,7 @@ export interface GeneratedNPCOverride {
   importance: number
   goals?: string
   factionName?: string
+  secret?: { content: string; trueIdentity?: string; sharedWith: string[] }
 }
 
 export interface GeneratedLocationOverride {
@@ -468,6 +471,15 @@ export async function createNPCsForCampaign(
       console.warn(`  ⚠️ generated NPC "${npc.name}" already exists in this campaign — skipped`)
     }
   }
+
+  // Once everybody exists, so one can be shared by two of them.
+  const secrets = npcs.flatMap((npc) => npc.secret
+    ? [{
+        action: 'new' as const, about: npc.name, secret: npc.secret.content, true_identity: npc.secret.trueIdentity,
+        known_by: [npc.name, ...npc.secret.sharedWith],
+      }]
+    : [])
+  if (secrets.length > 0) await applySecretChanges(prisma, campaignId, secrets, simTurn(0), 'offscreen')
 }
 
 /**

@@ -88,6 +88,8 @@ export interface GeneratedNPC {
   importance: number
   goals?: string
   factionName?: string // exact name of a faction from the factions list, if affiliated
+  // What they hide, and which of the others know it too.
+  secret?: { content: string; trueIdentity?: string; sharedWith: string[] }
 }
 
 export interface GeneratedLocation {

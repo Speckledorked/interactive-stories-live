@@ -321,6 +321,12 @@ You MUST respond with a JSON object matching this structure:
       {"name": "EXISTING_QUEST", "changes": {"progress_append": "Found wolf tracks that turn to bootprints at the river"}},
       {"name": "ANOTHER_EXISTING_QUEST", "changes": {"status": "COMPLETED", "progress_append": "Delivered the ledger to the magistrate", "reward_grant": {"gold": 200, "paid_by_faction": "Merchants Guild", "standing_changes": [{"faction_name": "Merchants Guild", "delta": 1, "reason": "Delivered the ledger as promised"}]}}}
     ],
+    "secret_changes": [
+      {"action": "new", "about": "EXISTING_NPC", "secret": "Sold the gate codes to the raiders", "known_by": ["EXISTING_NPC", "ANOTHER_NPC"], "weight": "ruinous"},
+      {"action": "suspect", "id": "ab12cd", "who": ["CHARACTER_NAME"], "how": "Found raider coin in the captain's desk"},
+      {"action": "learn", "id": "ab12cd", "who": ["CHARACTER_NAME"], "how": "The captain confessed", "subject_aware": true},
+      {"action": "expose", "id": "ab12cd", "how": "Read out before the whole court"}
+    ],
     "organic_advancement": [
       {"character_id": "CHARACTER_NAME", "new_perks": [{"name": "Riposte", "description": "You counter, you don't just block. +1 when you strike back at an opponent who's just missed you.", "tags": ["combat"]}], "new_moves": [{"name": "Read the Room", "trigger": "When you enter a tense negotiation", "description": "You always get one honest tell from the room before anyone speaks."}]}
     ],
@@ -538,6 +544,18 @@ You decide WHAT happened; the game engine decides how much growth it's worth. Do
 // distinct from <mechanical_outcomes> above, which governs each
 // individual action's outcome. This is about how the exchange as a whole
 // should be PACED, not what any one action's result was.
+const SECRETS_SECTION = `<secrets>
+SECRETS lists what is hidden and exactly who knows it. The player reads everything you write, so the list is for you alone:
+- Never state a secret, or a hidden identity, in scene_text, scene_summary or anything else a player reads, until the moment a character learns it in the fiction. Until then use the name and face the world knows.
+- Somebody who is not listed as knowing does not know. They cannot mention it, hint at it or act on it. Somebody who does know behaves like it: they dodge the question, watch who is listening, cover for each other, or use it.
+- Let it be findable. When a character looks in the right place or presses the right person, give them something real. A piece of it is suspect, with the clue in how. The whole of it is learn. List everybody who now has it in who, NPCs included.
+- expose only when it becomes public. Everybody else hears of it as news travels, and what follows for whoever it was about is worked out for you.
+- subject_aware is true when whoever it is about can tell that they know.
+- A player character's own secret comes out only through what the player does or what somebody finds out. Never announce it for them. When they tell somebody, that is learn, with subject_aware true.
+- new: when the fiction creates something hidden, such as two people agreeing to keep quiet, a character taking a false name, or somebody lying about who they serve. known_by lists exactly who knows. true_identity is who they really are, when that is the secret. weight is minor, serious or ruinous.
+- Refer to a listed secret by its id. Never write an id in anything a player reads.
+</secrets>`
+
 function buildOutcomeBandSection(band: ActionMechanics['outcome'] | null): string {
   if (!band) return ''
 
@@ -714,6 +732,8 @@ ${buildMechanicalOutcomesSection(request.scene_progress_ledger?.recent_moves ?? 
 ${buildOutcomeBandSection(selectPrimaryOutcomeBand(request.action_mechanics ?? []))}
 
 ${CAPABILITIES_SECTION}
+
+${SECRETS_SECTION}
 ${buildCorruptionSection(request.corruption_theme)}
 ${request.play_style_guidance ? `<play_style>\n${request.play_style_guidance}\n</play_style>\n` : ''}${buildAdvancementSection(request.advancement_track)}
 ${buildSafetySection(request.safety_lines, request.safety_veils)}
@@ -1078,7 +1098,7 @@ ${buildFactionsSection(world_summary.factions, world_summary.characters)}
 ${buildWarsSection(world_summary.wars)}KNOWN LOCATIONS:
 ${buildLocationsSection(world_summary.locations, world_summary.factions)}
 
-CLOCKS:
+${request.secrets?.length ? `SECRETS (never shown to players):\n${request.secrets.map((s) => `- ${s}`).join('\n')}\n\n` : ''}CLOCKS:
 ${buildClocksSection(world_summary.clocks)}
 
 RECENT TIMELINE:

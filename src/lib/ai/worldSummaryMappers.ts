@@ -19,6 +19,7 @@ import { LAWS } from '@/lib/game/laws'
 import { courtForPrompt } from './factionRuleForPrompt'
 import { describeFeelings } from '@/lib/game/regard'
 import { capForPrompt } from './contextManager'
+import { describeArmies } from './armiesForPrompt'
 import { describeStat, describeThreatLevel, describeWarMomentum } from './qualitativeStats'
 import { summarizeCapabilities } from '@/lib/game/capabilities'
 import { parseKnowledgeState } from '@/lib/game/knowledge'
@@ -306,6 +307,7 @@ export function mapWarsForPrompt(
         defender_allies: defenderAllies,
         momentum: describeWarMomentum(w.momentum),
         turns_elapsed: turnsElapsed(simulationTurn, simTurn(w.startedTurn)),
+        armies: describeArmies(w.armies ?? []),
         ...(origins.has(w.id) ? { how_it_began: origins.get(w.id) } : {})
       }
     })

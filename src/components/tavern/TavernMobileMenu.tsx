@@ -108,7 +108,7 @@ function TavernMobileMenuInner({
         worldType('FACTION', 'Factions', Swords),
         worldType('LOCATION', 'Locations', Landmark),
         worldType('CLOCK', 'Threads', Clock),
-        lobbyTab('maps', 'Maps', MapIcon),
+        lobbyTab('maps', 'Map', MapIcon),
         {
           href: `${home}/wiki`,
           label: 'Codex',

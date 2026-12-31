@@ -228,6 +228,9 @@ const PHRASINGS: Record<string, Phrasing> = {
   // "started one" and "got dragged into one".
   'faction.warDeclared': { kind: 'war', flat: (n) => `${n} has declared war.` },
   'faction.warJoined': { kind: 'war', flat: (n) => `${n} has joined a war already under way.` },
+  'faction.armyRaised': { kind: 'war', flat: (n) => `The army of ${n} has set out for the war.` },
+  'faction.armyArrived': { kind: 'war', flat: (n) => `The army of ${n} has reached the fighting.` },
+  'faction.armyHome': { kind: 'war', flat: (n) => `The army of ${n} is home again.` },
   'faction.warEnded': { kind: 'war', flat: (n) => `${n}'s war has ended.` },
   'faction.warResolved': { kind: 'war', flat: (n) => `${n}'s war has been decided.` },
 

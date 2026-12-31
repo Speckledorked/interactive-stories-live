@@ -6,6 +6,7 @@
 import { RULE_FOR_PROMPT } from './factionRuleForPrompt'
 import { PLEDGE_SELECT } from '@/lib/game/pledges'
 import { loadPledgeNews } from '@/lib/game/pledgeNews'
+import { WAR_ARMIES_FOR_PROMPT } from './armiesForPrompt'
 import { loadWarOrigins } from '@/lib/game/warOrigins'
 import { prisma } from '@/lib/prisma'
 import { AIGMRequest } from './client'
@@ -217,7 +218,7 @@ export async function buildOptimizedWorldSummary(
     // existence isn't leaked just because it joined a known war.
     prisma.war.findMany({
       where: { campaignId, status: 'ESCALATING' },
-      include: { participants: { include: { faction: { select: { id: true, isDiscovered: true } } } } }
+      include: { participants: { include: { faction: { select: { id: true, isDiscovered: true } } } }, armies: WAR_ARMIES_FOR_PROMPT }
     }),
     // Open quests, so the AI advances/closes them instead of forgetting
     // or duplicating them (quest_changes in world_updates).
@@ -471,7 +472,7 @@ export async function buildWorldSummaryForAI(
     // participants for ally counts (see wars mapping below).
     prisma.war.findMany({
       where: { campaignId, status: 'ESCALATING' },
-      include: { participants: { include: { faction: { select: { id: true, isDiscovered: true } } } } }
+      include: { participants: { include: { faction: { select: { id: true, isDiscovered: true } } } }, armies: WAR_ARMIES_FOR_PROMPT }
     }),
     // Open quests, so the AI advances/closes them instead of forgetting
     // or duplicating them (quest_changes in world_updates).

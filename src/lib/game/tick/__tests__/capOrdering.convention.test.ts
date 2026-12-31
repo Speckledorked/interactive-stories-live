@@ -67,6 +67,8 @@ const ROSTER_EXEMPT_HANDLERS = new Set([
   'migrationTick.ts',
   // Its counterpart: who comes back to a place that is safe again.
   'homecomingTick.ts',
+  // Armies march for whoever is in the war.
+  'armyTick.ts',
   // Whoever holds a grudge or lives somewhere, however minor.
   'allegianceTick.ts',
   // A secret is kept or not by whoever holds it.

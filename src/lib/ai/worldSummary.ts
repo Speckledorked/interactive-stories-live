@@ -207,7 +207,7 @@ export async function buildOptimizedWorldSummary(
       }
     }),
     prisma.nPC.findMany({ where: { campaignId }, orderBy: { importance: 'desc' }, take: NPC_QUERY_BACKSTOP }),
-    prisma.faction.findMany({ where: { campaignId }, orderBy: { threatLevel: 'desc' }, take: FACTION_QUERY_BACKSTOP, include: RULE_FOR_PROMPT }),
+    prisma.faction.findMany({ where: { campaignId }, orderBy: [{ leaderCharacterId: { sort: 'asc', nulls: 'last' } }, { threatLevel: 'desc' }], take: FACTION_QUERY_BACKSTOP, include: RULE_FOR_PROMPT }),
     prisma.location.findMany({ where: { campaignId, isDiscovered: true } }),
     prisma.clock.findMany({
       where: { campaignId, isHidden: false }
@@ -287,7 +287,9 @@ export async function buildOptimizedWorldSummary(
     const isInConsequences = characterConsequences.some(cons =>
       cons.toLowerCase().includes(faction.name.toLowerCase())
     )
-    return isActiveThreat || isInConsequences
+    // A scene is the only place a player gives their own faction orders.
+    const isLed = promptCharacters.some(c => c.id === faction.leaderCharacterId)
+    return isActiveThreat || isInConsequences || isLed
   })
 
   // Fog of war: relevance and discovery are separate gates — a "relevant"
@@ -301,7 +303,7 @@ export async function buildOptimizedWorldSummary(
   const discoveredNpcNameById = new Map(relevantNpcs.filter(npc => npc.isDiscovered).map(n => [n.id, n.name]))
   const discoveredNpcs = capForPrompt(relevantNpcs.filter(npc => npc.isDiscovered), MAX_NPCS_IN_PROMPT, promptPriority(withFeelings))
   const discoveredFactionIds = new Set(allFactions.filter(f => f.isDiscovered).map(f => f.id))
-  const discoveredFactions = capForPrompt(relevantFactions.filter(f => f.isDiscovered), MAX_FACTIONS_IN_PROMPT, f => f.threatLevel)
+  const discoveredFactions = capForPrompt(relevantFactions.filter(f => f.isDiscovered), MAX_FACTIONS_IN_PROMPT, f => (f.leaderCharacterId ? 100 : 0) + f.threatLevel)
 
   // Misinformation: each of THIS builder's already-selected NPCs' own TOLD
   // knowledge — scoped to discoveredNpcs (the same relevance-filtered, capped
@@ -361,7 +363,7 @@ CAMPAIGN OVERVIEW (${summary.campaignPhase} phase, ${summary.totalScenes} scenes
     // numbers and reads them straight from Prisma; this prompt is narration
     // only, and an exact "resources: 73" is trivial for the AI to blurt out
     // as something no player could know in-fiction.
-    factions: mapFactionsForPrompt(discoveredFactions),
+    factions: mapFactionsForPrompt(discoveredFactions, worldMeta.simulationTurn),
 
     // capForPrompt: contested locations are the ones actually worth
     // narrating in a crowded world — kept preferentially if there's an
@@ -457,7 +459,7 @@ export async function buildWorldSummaryForAI(
       }
     }),
     prisma.nPC.findMany({ where: { campaignId }, orderBy: { importance: 'desc' }, take: NPC_QUERY_BACKSTOP }),
-    prisma.faction.findMany({ where: { campaignId }, orderBy: { threatLevel: 'desc' }, take: FACTION_QUERY_BACKSTOP, include: RULE_FOR_PROMPT }),
+    prisma.faction.findMany({ where: { campaignId }, orderBy: [{ leaderCharacterId: { sort: 'asc', nulls: 'last' } }, { threatLevel: 'desc' }], take: FACTION_QUERY_BACKSTOP, include: RULE_FOR_PROMPT }),
     prisma.location.findMany({ where: { campaignId, isDiscovered: true } }),
     prisma.clock.findMany({
       where: { campaignId, isHidden: false } // Only visible clocks for players
@@ -510,7 +512,7 @@ export async function buildWorldSummaryForAI(
   const discoveredNpcs = capForPrompt(allDiscoveredNpcs, MAX_NPCS_IN_PROMPT, promptPriority(withFeelings))
   const allDiscoveredFactions = factions.filter(f => f.isDiscovered)
   const discoveredFactionIds = new Set(allDiscoveredFactions.map(f => f.id))
-  const discoveredFactions = capForPrompt(allDiscoveredFactions, MAX_FACTIONS_IN_PROMPT, f => f.threatLevel)
+  const discoveredFactions = capForPrompt(allDiscoveredFactions, MAX_FACTIONS_IN_PROMPT, f => (f.leaderCharacterId ? 100 : 0) + f.threatLevel)
 
   // Information Latency (#101) — see the sibling builder above for the
   // full reasoning; same helper, same scoping.
@@ -546,7 +548,7 @@ export async function buildWorldSummaryForAI(
     // Numeric stats are deliberately qualitative here, not exact — see
     // qualitativeStats.ts. The deterministic tick reads real numbers
     // straight from Prisma and never goes through this prompt.
-    factions: mapFactionsForPrompt(discoveredFactions),
+    factions: mapFactionsForPrompt(discoveredFactions, worldMeta.simulationTurn),
 
     clocks: mapClocksForPrompt(clocks),
 

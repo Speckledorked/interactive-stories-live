@@ -272,6 +272,7 @@ export interface AIGMResponse {
         law_changes?: Array<{ law: FactionLawKind; change: 'ENACT' | 'REPEAL' }>
         matter_answer?: Answer
         new_leader?: string
+        war_order?: { action: 'DECLARE_WAR' | 'SEEK_PEACE' | 'REFUSE_PEACE' | 'MARCH' | 'FOLLOW_WAR'; place?: string; faction?: string; agreed?: boolean }
       }
     }>
     location_changes?: Array<{
@@ -518,6 +519,8 @@ export interface AIGMRequest {
       laws?: string[]
       /** What one of its people has put to the player who leads it. */
       matter?: string
+      /** What its leader cannot do just now. */
+      cannot?: string[]
       /** Its people, for the player who leads it. */
       people?: string[]
     }>
@@ -563,6 +566,7 @@ export interface AIGMRequest {
       turns_elapsed: number
       /** Where each side's army is. */
       armies?: string[]
+      peace_offer?: string
       how_it_began?: string
     }>
     // Open quests, so the AI progresses/closes existing undertakings

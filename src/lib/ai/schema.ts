@@ -510,7 +510,14 @@ export const FactionChangesSchema = z.object({
     // only from the player character who leads it, and only when present.
     law_changes: z.array(z.object({ law: z.nativeEnum(FactionLawKind), change: z.enum(['ENACT', 'REPEAL']) })).max(3).optional(),
     matter_answer: z.enum(['GRANT', 'REFUSE', 'FACE', 'BUY_OFF', 'CAST_OUT', 'STEP_DOWN']).optional(),
-    new_leader: z.string().max(SHORT_TEXT).optional()
+    new_leader: z.string().max(SHORT_TEXT).optional(),
+    // An order about war from the player character who leads it (lib/game/command.ts).
+    war_order: z.object({
+      action: z.enum(['DECLARE_WAR', 'SEEK_PEACE', 'REFUSE_PEACE', 'MARCH', 'FOLLOW_WAR']),
+      place: z.string().max(SHORT_TEXT).optional(),
+      faction: z.string().max(SHORT_TEXT).optional(),
+      agreed: z.boolean().optional()
+    }).optional()
   })
 })
 

@@ -303,7 +303,7 @@ const GOAL_CAUSES: Record<GoalDriver, (id: string) => CauseRef[]> = {
     { type: 'faction.resources', target: [id], direction: 'up' },
   ],
   // Nothing pushed it. If a war just let go of it, that is why it can rest.
-  quiet: (id) => [{ type: ['faction.warResolved', 'faction.warEnded'], involves: [id], within: 2 }],
+  quiet: (id) => [{ type: ['faction.warResolved', 'faction.warEnded', 'faction.peaceMade', 'faction.warLeft'], involves: [id], within: 2 }],
 }
 
 export function decideFactionGoalReassessment(faction: Parameters<typeof explainFactionGoalReassessment>[0]): FactionGoal {

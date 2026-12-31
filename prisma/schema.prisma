@@ -396,10 +396,10 @@ model Campaign {
   // The world map's named waters, [{ name, x, y }] in Location.mapX/mapY
   // units. Null until the world has been charted from its geography
   // (game/worldMap/chart.ts), and an empty list once it has and has none.
-  mapSeas Json?
+  mapSeas    Json?
   // What its people call the world the story is set in. Null until that has
   // been worked out (game/worldName.ts), and '' when it has no name.
-  worldName String?
+  worldName  String?
   // A map picture the admin brought, shown in place of the drawn one.
   mapPicture MapPicture?
 
@@ -1741,6 +1741,12 @@ model Faction {
   leaderCharacterId String?
   leaderCharacter   Character? @relation("FactionPCLeader", fields: [leaderCharacterId], references: [id], onDelete: SetNull)
 
+  // Where a player leading it has sent its army (game/command.ts). Null is
+  // wherever the war is. Cleared when the war is over.
+  armyOrderId   String?
+  armyOrder     Location? @relation("ArmyOrders", fields: [armyOrderId], references: [id], onDelete: SetNull)
+  warsOfferedIn War[]     @relation("PeaceOffers")
+
   campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
 
   // Phase 8: Communication
@@ -1824,6 +1830,7 @@ model Faction {
   secrets     Secret[]
   liesAbout   Lie[]
 
+  @@index([armyOrderId])
   @@index([campaignId])
   // #375: rotation sort key for 7 capped faction queries per tick — see
   // NPC's identical index.
@@ -2071,8 +2078,9 @@ model Location {
   campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
 
   // Armies here, and armies on the road here.
-  armies         Army[] @relation("ArmyAt")
-  armiesOnTheWay Army[] @relation("ArmyOnTheWay")
+  armies         Army[]    @relation("ArmyAt")
+  armiesOnTheWay Army[]    @relation("ArmyOnTheWay")
+  armyOrders     Faction[] @relation("ArmyOrders")
 
   // Reverse side of Character.locationId / NPC.locationId.
   characters       Character[]
@@ -2151,6 +2159,13 @@ model War {
   startedTurn  Int
   resolvedTurn Int?
 
+  // The last offer of peace, and whether it was turned down (then the turn is
+  // when it was).
+  peaceOfferedById String?
+  peaceOfferedTurn Int?
+  peaceRefused     Boolean  @default(false)
+  peaceOfferedBy   Faction? @relation("PeaceOffers", fields: [peaceOfferedById], references: [id], onDelete: SetNull)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -2168,6 +2183,7 @@ model War {
   @@index([campaignId])
   @@index([attackerFactionId])
   @@index([defenderFactionId])
+  @@index([peaceOfferedById])
   @@index([contestedLocationId])
 }
 

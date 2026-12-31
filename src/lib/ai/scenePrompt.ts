@@ -673,10 +673,19 @@ PLAYER-LED FACTIONS: Factions marked "LED BY PLAYER CHARACTER: <name>" in the FA
 - A player's held or intended actions (not yet acted on) don't count — only a decision actually made this scene
 
 LAWS AND FACTION POLITICS: Each faction lives under the laws listed beside its name. Show them in how its people and places behave. A player-led faction may also list its people, what each camp wants, and a matter one of them has put to the leader. Let those people raise it, argue and take sides in scenes; never settle it for the player.
+- A player leads only by what they say and do in scenes, in their own words. "Everyone pays double until the walls are up" is HEAVY_DUES; "send the riders to the ford" is MARCH. Record the order whenever the meaning is plain, and have somebody ask when it is not
+- An order the leader gives is carried out. The scene must show it being done: the rider leaves, the notice goes up. Their people may argue, warn or resent it, but never hold it back for one more promise, condition or answer. What you narrate and what you record must agree
+- What THE LEADER CANNOT do will not happen if they order it. Let one of their people say why, in the scene, and record nothing
 - changes.law_changes: only when the leading player character orders a law brought in or ended this scene. law is one of ${LAW_KINDS.map((kind) => `${kind} (${LAWS[kind].label.toLowerCase()})`).join(', ')}; change is ENACT or REPEAL
 - changes.matter_answer: only when that player character plainly answers the matter before them this scene. GRANT or REFUSE for a request; FACE (settle it openly), BUY_OFF, CAST_OUT or STEP_DOWN for somebody trying to take over
 - When you set FACE, narrate the confrontation beginning, not who wins. The simulation decides that from who stands with whom
 - changes.new_leader: only when leadership of a faction really passes to somebody this scene and its people accept it. Give the exact name of a player character or an NPC. Wanting it, claiming it or being offered it is not enough
+- changes.war_order: only when the leading player character gives the order this scene. On the faction they lead, one of:
+  - { action: DECLARE_WAR, place } to fight for a place somebody else holds, or { action: DECLARE_WAR, faction } with no place in mind
+  - { action: SEEK_PEACE } when they offer peace, or accept an offer listed under ACTIVE WARS. Add agreed: true only if the other side's leader, or somebody who may speak for them, plainly says yes in this scene
+  - { action: REFUSE_PEACE } when they turn that offer down
+  - { action: MARCH, place } to send the army somewhere other than the fighting, { action: FOLLOW_WAR } to send it back
+- An army takes days on the road and the simulation fights the war. Narrate the order being given and carried off, not the army arriving, winning, or the enemy's answer to an offer nobody in the scene can answer
 
 RUMORS ABOUT FACTIONS: When a player character deliberately spreads word about a faction's condition this scene and somebody believes them enough to repeat it, set changes.rumor_spread on the faction the talk is ABOUT: WEAK if the word is that it is failing, broke or falling apart, STRONG if the word is that it is secure and well defended. It does not have to be true. Leaders who hear it will act on it.
 - Only for word a player character set out to spread, never for ordinary conversation, and never for a lie nobody believed
@@ -948,7 +957,7 @@ function buildFactionsSection(factions: WorldSummary['factions'], characters: Wo
       ? characters.find(c => c.id === f.leader_character_id)
       : null
     const leaderPart = leader ? ` | LED BY PLAYER CHARACTER: ${leader.name}` : ''
-    return `• ${f.name} (threat: ${f.threat_level}, resources: ${f.resources}, influence: ${f.influence}) - ${f.goals || 'Unknown'} | Plan: ${f.currentPlan || 'Unknown'}${f.laws?.length ? ` | Laws: ${f.laws.join(', ')}` : ''}${leaderPart}${f.people?.length ? ` | Its people: ${f.people.join('; ')}` : ''}${f.matter ? ` | BEFORE THE LEADER: ${f.matter}` : ''}`
+    return `• ${f.name} (threat: ${f.threat_level}, resources: ${f.resources}, influence: ${f.influence}) - ${f.goals || 'Unknown'} | Plan: ${f.currentPlan || 'Unknown'}${f.laws?.length ? ` | Laws: ${f.laws.join(', ')}` : ''}${leaderPart}${f.people?.length ? ` | Its people: ${f.people.join('; ')}` : ''}${f.matter ? ` | BEFORE THE LEADER: ${f.matter}` : ''}${leader && f.cannot?.length ? ` | THE LEADER CANNOT: ${f.cannot.join('; ')}` : ''}`
   }).join('\n')
 }
 
@@ -957,7 +966,7 @@ function buildWarsSection(wars: WorldSummary['wars']): string {
 ${wars.map(w => {
   const attackerSide = w.attacker_allies > 0 ? `${w.attacker} and ${w.attacker_allies} all${w.attacker_allies === 1 ? 'y' : 'ies'}` : w.attacker
   const defenderSide = w.defender_allies > 0 ? `${w.defender} and ${w.defender_allies} all${w.defender_allies === 1 ? 'y' : 'ies'}` : w.defender
-  return `• ${w.name}: ${attackerSide} vs ${defenderSide} — currently ${w.momentum}, ${w.turns_elapsed} turn${w.turns_elapsed === 1 ? '' : 's'} in${w.armies?.length ? `. Right now ${w.armies.join('; ')}` : ''}${w.how_it_began ? `. How it began: ${w.how_it_began}` : ''}`
+  return `• ${w.name}: ${attackerSide} vs ${defenderSide} — currently ${w.momentum}, ${w.turns_elapsed} turn${w.turns_elapsed === 1 ? '' : 's'} in${w.peace_offer ? `. ${w.peace_offer}` : ''}${w.armies?.length ? `. Right now ${w.armies.join('; ')}` : ''}${w.how_it_began ? `. How it began: ${w.how_it_began}` : ''}`
 }).join('\n')}
 
 ` : ''

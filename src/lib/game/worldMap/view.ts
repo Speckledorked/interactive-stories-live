@@ -63,7 +63,7 @@ export interface MapArmy {
   next: string | null
   /** 0 to 1, how far along that road. */
   along: number
-  doing: 'HOME' | 'MARCHING' | 'FIGHTING' | 'RETURNING'
+  doing: 'HOME' | 'HOLDING' | 'MARCHING' | 'FIGHTING' | 'RETURNING'
   against: string[]
   bound: string | null
 }
@@ -171,7 +171,7 @@ export async function worldMapFor(campaignId: string, { userId, role, everything
     prisma.location.findMany({ where: { campaignId, ...visibleTo('location', role) }, select: { id: true } }),
     prisma.faction.findMany({
       where: { campaignId, isActive: true, ...visibleTo('faction', role) },
-      select: { id: true, name: true, military: true },
+      select: { id: true, name: true, military: true, armyOrderId: true },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     }),
     prisma.locationAdjacency.findMany({ where: { campaignId }, select: { locationAId: true, locationBId: true, distance: true } }),
@@ -269,12 +269,15 @@ export async function worldMapFor(campaignId: string, { userId, role, everything
     const war = wars.find((w) => w.id === army.warId)
     const side = war?.participants.find((p) => p.factionId === f.id)?.side
     const next = seen(army.nextLocationId)
+    const holding = army.turnArrived === null && !army.nextLocationId && f.armyOrderId === army.locationId
+    // Where it has been told to go is between it and whoever leads it.
+    const sent = f.armyOrderId && (lifted || led.has(f.id)) ? seen(f.armyOrderId) : null
     hosts.push({
       factionId: f.id, strength, at: army.locationId, next,
       along: next && army.roadLength > 0 ? 1 - army.roadLeft / army.roadLength : 0,
-      doing: !war ? 'RETURNING' : army.turnArrived !== null ? 'FIGHTING' : 'MARCHING',
+      doing: !war ? 'RETURNING' : holding ? 'HOLDING' : army.turnArrived !== null ? 'FIGHTING' : 'MARCHING',
       against: (war?.participants ?? []).filter((p) => p.side !== side).flatMap((p) => powers.get(p.factionId)?.name ?? []),
-      bound: seen(war ? war.contestedLocationId ?? seatOf(war.defenderFactionId, places, leaderAt.get(war.defenderFactionId) ?? null) : home),
+      bound: f.armyOrderId ? sent : seen(war ? war.contestedLocationId ?? seatOf(war.defenderFactionId, places, leaderAt.get(war.defenderFactionId) ?? null) : home),
     })
   }
 

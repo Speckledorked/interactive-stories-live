@@ -1,20 +1,18 @@
 // Running a faction: its laws, and what its own people put to its leader.
 //
-// The same functions serve a player ruling from the page, a player ruling in
-// a scene, and NPC leaders deciding for themselves (tick/politicsTick.ts).
+// The same functions serve a player ruling in a scene and NPC leaders deciding for themselves (tick/politicsTick.ts).
 // Every one of a faction's people belongs to a camp (./laws.ts) and has a
 // loyalty, the one NPC.disposition always had: it decides who can be hired
 // away, who follows a conqueror, and here, who asks, who plots and who stands
 // by the leader when it comes to that.
 
-import type { FactionLawKind, FactionMatter, FactionMatterOutcome, Prisma } from '@prisma/client'
+import type { FactionGoal, FactionLawKind, FactionMatter, FactionMatterOutcome, Prisma } from '@prisma/client'
 import { parseDisposition, NEUTRAL_DISPOSITION } from './tick/npcDispositionTick'
 import { clamp, type WorldChange } from './tick/types'
 import type { CauseRef } from './tick/causes'
 import { feel, regard, regardMap } from './regard'
 import {
-  ANSWER_MEANS, CAMPS, CHALLENGE_ANSWERS, LAWS, LAW_KINDS, MOST_LAWS, OUTCOMES, PETITION_ANSWERS,
-  campOf, describePetition, feelsAbout, moodOf, type Answer, type Camp,
+  LAWS, MOST_LAWS, OUTCOMES, campOf, describePetition, feelsAbout, moodOf, type Answer, type Camp,
 } from './laws'
 
 type Db = Prisma.TransactionClient
@@ -177,7 +175,7 @@ export async function answerMatter(r: Ruling, f: Ruled, matter: FactionMatter, a
   }
 
   if (matter.kind === 'PETITION') {
-    if (answer !== null && !(answer in PETITION_ANSWERS)) throw new RuleError('That is no answer to this')
+    if (answer !== null && !['GRANT', 'REFUSE'].includes(answer)) throw new RuleError('That is no answer to this')
     const law = matter.law!
     const asked = describePetition(law, matter.repeal)
     const causes: CauseRef[] = [{ type: 'faction.petition', target: [f.id] }]
@@ -198,7 +196,7 @@ export async function answerMatter(r: Ruling, f: Ruled, matter: FactionMatter, a
     })]
   }
 
-  if (answer !== null && !(answer in CHALLENGE_ANSWERS)) throw new RuleError('That is no answer to this')
+  if (answer !== null && ['GRANT', 'REFUSE'].includes(answer)) throw new RuleError('That is no answer to this')
   const causes: CauseRef[] = [{ type: 'faction.challenge', target: [f.id] }]
   const settled = (outcome: FactionMatterOutcome, reason: string) =>
     news(f, 'challengeSettled', npc.name, outcome, reason, { importance: 'MAJOR', relatedIds: [npc.id], originLocationId: npc.locationId, causes })
@@ -238,54 +236,38 @@ export async function answerMatter(r: Ruling, f: Ruled, matter: FactionMatter, a
 }
 
 export interface RuleSheet {
-  faction: { id: string; name: string; goal: string }
-  /** Whether whoever is looking may decide anything. */
-  yours: boolean
-  laws: Array<{ kind: FactionLawKind; label: string; does: string; pleases: string[]; angers: string[]; standing: boolean; replaces: string | null }>
-  people: Array<{ id: string; name: string; camp: Camp; mood: string }>
-  camps: Array<{ camp: Camp; label: string; wants: string }>
+  faction: { id: string; name: string; goal: FactionGoal }
+  laws: FactionLawKind[]
+  people: Array<{ name: string; camp: Camp; mood: string }>
   matter: {
-    id: string
     who: string
     says: string
     sides: { withYou: string[]; withThem: string[]; undecided: string[] } | null
-    answers: Array<{ answer: Answer; label: string; means: string }>
   } | null
-  past: Array<{ id: string; text: string; outcome: string }>
+  past: Array<{ text: string; outcome: string }>
 }
 
-export async function ruleSheet(db: Db, factionId: string, yours: boolean): Promise<RuleSheet> {
+export async function ruleSheet(db: Db, factionId: string): Promise<RuleSheet> {
   const f = await db.faction.findUniqueOrThrow({ where: { id: factionId }, include: RULED })
   const past = await db.factionMatter.findMany({
     where: { factionId, outcome: { not: null } }, include: { npc: { select: { name: true } } }, orderBy: [{ turnSettled: 'desc' }, { id: 'asc' }], take: 6,
   })
   const open = f.matters[0]
   const npc = open && f.members.find((m) => m.id === open.npcId)
-  const camps = (list: Camp[]) => list.map((c) => CAMPS[c].label)
   const names = (side: ReturnType<typeof sideOf>) =>
     npc ? followers(f).filter((m) => m.id !== npc.id && sideOf(f, m, npc) === side).map((m) => m.name) : []
-  const answers = open?.kind === 'PETITION' ? PETITION_ANSWERS : CHALLENGE_ANSWERS
   return {
     faction: { id: f.id, name: f.name, goal: f.goal },
-    yours,
-    laws: LAW_KINDS.map((kind) => ({
-      kind, label: LAWS[kind].label, does: LAWS[kind].does, pleases: camps(LAWS[kind].pleases), angers: camps(LAWS[kind].angers),
-      standing: f.laws.some((l) => l.kind === kind),
-      replaces: f.laws.some((l) => l.kind === LAWS[kind].against) ? LAWS[LAWS[kind].against!].label : null,
-    })),
-    people: followers(f).map((m) => ({ id: m.id, name: m.name, camp: campOf(m), mood: moodOf(loyaltyOf(m)) })),
-    camps: (Object.keys(CAMPS) as Camp[]).map((camp) => ({ camp, ...CAMPS[camp] })),
+    laws: f.laws.map((l) => l.kind),
+    people: followers(f).map((m) => ({ name: m.name, camp: campOf(m), mood: moodOf(loyaltyOf(m)) })),
     matter: open && npc
       ? {
-          id: open.id,
           who: npc.name,
           says: open.kind === 'PETITION' ? `asks for ${describePetition(open.law!, open.repeal)}.` : `means to lead ${f.name} instead of you.`,
           sides: open.kind === 'CHALLENGE' ? { withYou: names('LEADER'), withThem: names('CHALLENGER'), undecided: names(null) } : null,
-          answers: (Object.entries(answers) as Array<[Answer, string]>).map(([answer, label]) => ({ answer, label, means: ANSWER_MEANS[answer] })),
         }
       : null,
     past: past.map((m) => ({
-      id: m.id,
       text: m.kind === 'PETITION' ? `${m.npc.name} asked for ${describePetition(m.law!, m.repeal)}` : `${m.npc.name} tried to take over`,
       outcome: OUTCOMES[m.outcome!],
     })),

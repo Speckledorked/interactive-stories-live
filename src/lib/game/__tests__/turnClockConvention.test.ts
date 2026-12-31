@@ -76,6 +76,8 @@ const SIM_TURN_SOURCES = new Set([
   'src/lib/game/tick/warTick.ts: ctx.turnNumber',
   // resolved from currentSimulationTurn() at the top of decide()
   'src/lib/game/ruleFromPage.ts: turn',
+  // Ruling.turn, resolved from currentSimulationTurn() by ruleFromPage.ts and stateUpdater.ts
+  'src/lib/game/command.ts: turn',
   // runWorldTick's own SimTurn parameter
   'src/lib/game/tick/worldEventLog.ts: turnNumber',
   // resolved from currentSimulationTurn() immediately above the write —

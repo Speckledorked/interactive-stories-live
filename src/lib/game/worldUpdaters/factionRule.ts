@@ -4,12 +4,16 @@
 // The storyteller reports it, and a mistake here could cost a player their
 // faction, so it only counts for people who were there.
 
+import { findPlaceNamed } from './locations'
 import type { Faction, Prisma } from '@prisma/client'
+import { declareWar, orderArmy, refusePeace, seekPeace, warOf } from '../command'
 import { resolveEntityByNameOrId } from '../entityResolution'
-import { RULED, RuleError, answerMatter, changeLaw, handOver, npcLeader, type Ruling } from '../rule'
+import { RULED, RuleError, answerMatter, changeLaw, handOver, npcLeader, type Ruled, type Ruling } from '../rule'
 import type { WorldChange } from '../tick/types'
 import { sceneWorldChange } from './sceneWorldEvents'
 import type { FactionChange } from './factions'
+
+export interface Refusal { characterId: string; faction: string; why: string }
 
 export async function applyFactionRule(
   tx: Prisma.TransactionClient,
@@ -17,12 +21,14 @@ export async function applyFactionRule(
   factionChanges: FactionChange[],
   factions: Faction[],
   turn: number,
-  presentCharacterIds: string[]
+  presentCharacterIds: string[],
+  /** Filled with orders that could not be carried out, for telling whoever gave them. */
+  refused: Refusal[] = []
 ): Promise<WorldChange[]> {
   const out: WorldChange[] = []
   for (const { faction_name_or_id, changes } of factionChanges) {
-    const { law_changes, matter_answer, new_leader } = changes
-    if (!law_changes?.length && !matter_answer && !new_leader) continue
+    const { law_changes, matter_answer, new_leader, war_order } = changes
+    if (!law_changes?.length && !matter_answer && !new_leader && !war_order) continue
     const found = resolveEntityByNameOrId(factions, faction_name_or_id)
     if (found.kind !== 'found') continue
     const f = await tx.faction.findUnique({ where: { id: found.entity.id }, include: RULED })
@@ -36,6 +42,7 @@ export async function applyFactionRule(
       } catch (error) {
         if (!(error instanceof RuleError)) throw error
         console.warn(`  ⚠️ ${f.name}: ${error.message}`)
+        if (leaderHere) refused.push({ characterId: f.leaderCharacterId!, faction: f.name, why: error.message })
       }
     }
 
@@ -46,6 +53,7 @@ export async function applyFactionRule(
         await attempt(() => (asked ? answerMatter(ruling, f, asked, 'GRANT') : changeLaw(ruling, f, law, change === 'ENACT')))
       }
       if (matter_answer && f.matters[0]) await attempt(() => answerMatter(ruling, f, f.matters[0], matter_answer))
+      if (war_order) await attempt(() => carryOut(ruling, f, war_order, factions, presentCharacterIds))
     }
 
     // A player's faction does not change hands behind their back.
@@ -71,4 +79,33 @@ export async function applyFactionRule(
     await attempt(async () => [await handOver(ruling, f, npc.entity, [])])
   }
   return out
+}
+
+/** A player who leads a faction gave the order out loud. */
+async function carryOut(
+  ruling: Ruling, f: Ruled, order: NonNullable<FactionChange['changes']['war_order']>, factions: Faction[], present: string[]
+): Promise<WorldChange[]> {
+  const { db } = ruling
+  if (order.action === 'REFUSE_PEACE') return refusePeace(ruling, f)
+  if (order.action === 'SEEK_PEACE') {
+    // Only somebody who was there can have said yes for the other side.
+    const war = await warOf(db, f.id)
+    const them = war && (war.attackerFactionId === f.id ? war.defender : war.attacker)
+    const couldAgree = !!them && (!them.leaderCharacterId || present.includes(them.leaderCharacterId))
+    return seekPeace(ruling, f, !!order.agreed && couldAgree)
+  }
+  if (order.action === 'FOLLOW_WAR') {
+    await orderArmy(ruling, f, null)
+    return []
+  }
+  const place = order.place ? await findPlaceNamed(db, f.campaignId, order.place) : null
+  if (order.action === 'MARCH') {
+    if (!place) throw new RuleError(`There is no place called ${order.place ?? 'that'} to march to`)
+    await orderArmy(ruling, f, place.id)
+    return []
+  }
+  const foe = order.faction ? resolveEntityByNameOrId(factions, order.faction) : null
+  if (place) return declareWar(ruling, f, { placeId: place.id, ...(foe?.kind === 'found' ? { holderId: foe.entity.id } : {}) })
+  if (foe?.kind !== 'found') throw new RuleError('Nobody to go to war with was named')
+  return declareWar(ruling, f, { factionId: foe.entity.id })
 }

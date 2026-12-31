@@ -44,6 +44,20 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'war-is-yours',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Lead your faction in war',
+    body: [
+      'If your character leads a faction, it no longer starts or joins wars without you. You declare war in a scene, over a place or on a rival, in your own words.',
+      'Send your army where you want it: hold a crossing, sit on their trade, guard home. While it is away the war goes on without its full strength.',
+      'Offer peace, answer an offer, or leave a war you joined for a friend. A losing enemy may come to you first. Your fighters and your ordinary people will feel differently about all of it.',
+      'You are told when somebody declares war on you or offers terms.',
+      'The page for your faction has lost its buttons. It now tells you how things stand, and everything a leader decides, from laws to peace, is decided in a scene.',
+      'Fixed: MythOS could forget you led a faction if it was a quiet one, and miss your orders. If an order cannot be carried out, you now hear why.',
+    ],
+  },
+  {
     id: 'truer-worlds',
     version: '1.4',
     date: '2026-12-31',

@@ -205,7 +205,7 @@ export function mapNpcsForPrompt(discoveredNpcs: any[], discoveredNpcNameById: M
  * as something no player could know in-fiction. `discoveredFactions` is
  * already capForPrompt'd by the caller, same reasoning as mapNpcsForPrompt.
  */
-export function mapFactionsForPrompt(discoveredFactions: any[]) {
+export function mapFactionsForPrompt(discoveredFactions: any[], turn: number) {
   return discoveredFactions.map(f => ({
     id: f.id,
     name: f.name,
@@ -218,7 +218,7 @@ export function mapFactionsForPrompt(discoveredFactions: any[]) {
     // faction — see the PLAYER-LED FACTIONS prompt instruction.
     leader_character_id: f.leaderCharacterId,
     laws: (f.laws ?? []).map((l: { kind: FactionLawKind }) => LAWS[l.kind].label),
-    ...(f.leaderCharacterId ? courtForPrompt(f) : {}),
+    ...(f.leaderCharacterId ? courtForPrompt(f, turn) : {}),
   }))
 }
 
@@ -319,6 +319,9 @@ export function mapWarsForPrompt(
         momentum: describeWarMomentum(w.momentum),
         turns_elapsed: turnsElapsed(simulationTurn, simTurn(w.startedTurn)),
         armies: describeArmies(w.armies ?? []),
+        ...(w.peaceOfferedById && !w.peaceRefused
+          ? { peace_offer: `${allFactions.find(f => f.id === w.peaceOfferedById)?.name || 'One side'} has offered peace and is waiting for an answer` }
+          : {}),
         ...(origins.has(w.id) ? { how_it_began: origins.get(w.id) } : {})
       }
     })

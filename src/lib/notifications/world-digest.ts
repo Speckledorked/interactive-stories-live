@@ -209,6 +209,18 @@ function warJoinedLines(names: string[]): string[] {
   ]
 }
 
+function peaceLines(names: string[]): string[] {
+  const who = joinNames(names)
+  const verb = names.length === 1 ? 'has' : 'have'
+  return [`${who} ${verb} made peace.`, `The fighting is over for ${who}: peace has been agreed.`]
+}
+
+function warLeftLines(names: string[]): string[] {
+  const who = joinNames(names)
+  const verb = names.length === 1 ? 'has' : 'have'
+  return [`${who} ${verb} left the war and gone home.`]
+}
+
 function battleLines(names: string[]): string[] {
   const who = joinNames(names)
   const verb = names.length === 1 ? 'has' : 'have'
@@ -419,6 +431,8 @@ const LINE_GENERATORS: Record<string, (names: string[], changes: WorldChange[]) 
   warDeclared: warDeclaredLines,
   warJoined: warJoinedLines,
   battle: battleLines,
+  peaceMade: peaceLines,
+  warLeft: warLeftLines,
   warResolved: warResolvedLines,
   warEnded: warResolvedLines,
   collapsed: collapsedLines,
@@ -499,6 +513,8 @@ const TITLE_VARIANTS: Record<string, string[]> = {
   warDeclared: ['War Declared', 'The Drums Start', 'Swords Drawn'],
   warJoined: ['New Ally in the War', 'Another Banner Joins', 'The War Widens'],
   battle: ['A Battle Won', 'Armies Meet', 'Blood in the Field'],
+  peaceMade: ['Peace Is Made', 'The Swords Go Down', 'Terms Agreed'],
+  warLeft: ['One Fewer Banner', 'An Ally Goes Home', 'Out of the War'],
   warResolved: ['War Ended', 'The Fighting Stops', 'Terms Reached'],
   warEnded: ['War Ended', 'The Fighting Stops', 'Terms Reached'],
   collapsed: ['A Power Has Fallen', 'A Banner Comes Down', 'The End of a Power'],

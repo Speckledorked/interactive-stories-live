@@ -197,7 +197,9 @@ export async function applyNpcChanges(
           worldChanges.push(sceneWorldChange(
             campaignId, 'NPC', npc.id, npc.name, 'isAlive',
             npc.isAlive ? 'alive' : 'deceased', updateData.isAlive ? 'alive' : 'deceased', 'Scene resolution',
-            updateData.isAlive === false ? 'MAJOR' : 'NORMAL', npc.factionId ? [npc.factionId] : []
+            updateData.isAlive === false ? 'MAJOR' : 'NORMAL',
+            // Who did it, so a promise they made about this person can tell.
+            [npc.factionId, updateData.isAlive === false ? attacker?.id : null].filter((id): id is string => Boolean(id))
           ))
         }
 

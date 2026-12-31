@@ -142,7 +142,7 @@ export const EVENT_CAUSES: Record<string, CauseRule> = {
 
   // related: who spoke.
   'faction.testimony': (_c, related) => [
-    { type: ['character.promiseBroken', 'character.promiseKept'], involves: related, within: RECENT },
+    { type: ['character.promiseBroken', 'character.promiseFailed', 'character.promiseKept'], involves: related, within: RECENT },
     { type: ['npc.importance', 'npc.harm', 'npc.allegiance'], target: related },
   ],
   // related: who they left, when they left somebody.
@@ -175,6 +175,7 @@ export const EVENT_CAUSES: Record<string, CauseRule> = {
   // promise itself, which is the old value of the keeping or breaking.
   'character.promiseKept': (c) => [{ type: 'character.promiseMade', target: [c.entityId], newValue: [String(c.previousValue)] }],
   'character.promiseBroken': (c) => [{ type: 'character.promiseMade', target: [c.entityId], newValue: [String(c.previousValue)] }],
+  'character.promiseFailed': (c) => [{ type: 'character.promiseMade', target: [c.entityId], newValue: [String(c.previousValue)] }],
   // related: whoever used to be offering it.
   'quest.giver': (_c, related) => [died(related), collapsed(related)],
 }
@@ -187,7 +188,7 @@ export const ROOT_EVENTS: Record<string, string> = {
 }
 
 /** Decided in a scene, but the end of something an earlier one began. */
-const REACHES_BACK = new Set(['promiseKept', 'promiseBroken'])
+const REACHES_BACK = new Set(['promiseKept', 'promiseBroken', 'promiseFailed'])
 
 export function causesOf(change: WorldChange): CauseRef[] {
   // What a scene or a repair did was decided there, not by earlier events.

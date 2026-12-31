@@ -262,12 +262,16 @@ export const DebtChangeSchema = z.object({
 
 // A promise this character made, or the end of one (lib/game/pledges.ts).
 export const PromiseChangeSchema = z.object({
-  action: z.enum(['make', 'keep', 'break', 'release', 'extend']),
+  action: z.enum(['make', 'keep', 'break', 'release', 'extend', 'fail']),
   to: z.string().max(SHORT_TEXT).optional(),
   description: z.string(),
   weight: z.enum(['casual', 'given', 'sworn']).optional(),
   due_in_days: z.number().min(0).max(3650).optional(),
-  outcome: z.string().optional()
+  needs_alive: z.string().max(SHORT_TEXT).optional(),
+  about: z.array(z.string().max(SHORT_TEXT)).optional(),
+  outcome: z.string().optional(),
+  at_fault: z.boolean().optional(),
+  they_know: z.boolean().optional()
 })
 
 // Urban Shadows faction standing: a social-position shift with a real

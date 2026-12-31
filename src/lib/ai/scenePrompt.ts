@@ -295,7 +295,7 @@ You MUST respond with a JSON object matching this structure:
           "resource_changes": {"gold_delta": -50, "contacts_add": ["Old Marta"]},
           "capability_changes": [{"capability_key": "essence-magic", "change": "glimpse", "hint": "Villagers drew power from colored stones", "reason": "Watched the ritual in the square"}, {"capability_key": "swordplay", "change": "progress", "reason": "Survived a duel"}],
           "debt_changes": [{"counterparty_name": "Lord Kessler", "counterparty_type": "npc", "direction": "owed_by_character", "action": "incur", "description": "Smuggled the party out of the city", "reason": "A real favor with expectation of return"}],
-          "promise_changes": [{"action": "make", "to": "Mira", "description": "Bring her brother home alive", "weight": "sworn", "due_in_days": 7}, {"action": "keep", "to": "Old Marta", "description": "Return the borrowed boat", "outcome": "Tied up at her dock before dawn"}],
+          "promise_changes": [{"action": "make", "to": "Mira", "description": "Bring her brother home alive", "weight": "sworn", "due_in_days": 7, "needs_alive": "Toma", "about": ["Toma", "The Salt Mines"]}, {"action": "keep", "to": "Old Marta", "description": "Return the borrowed boat", "outcome": "Tied up at her dock before dawn"}],
           "standing_changes": [{"faction_name": "Thieves Guild", "delta": 1, "reason": "Returned their stolen ledger"}]
         }
       }
@@ -441,11 +441,15 @@ CONSEQUENCES (enemies, long-term threats): open threads the fiction owes a follo
 - RESOLVE (consequences_remove): once a thread's fiction has actually played out — the enemy defeated or reconciled, the threat passed or neutralized, or the situation has simply moved past it and it's no longer live — remove it, naming the description as written (or the closest match). Don't let something sit on the list once the story itself has moved on from it; a stale, no-longer-relevant consequence is worse than none.
 
 PROMISES (promise_changes): when a character gives somebody their word, it is tracked, and the person it was given to remembers. Each character's "Promises they have made" line lists what is still open.
-- make: only when the player's own character actually says or agrees to it. Name who it was made to in "to", using the name from the NPCS or FACTIONS list. weight is casual (said in passing), given (their word) or sworn (an oath, a vow, a contract). Set due_in_days when the fiction sets a time ("by nightfall" is 0.5, "within the week" is 7); leave it out when it does not.
+- make: only when the player's own character actually says or agrees to it. Name who it was made to in "to", using the name from the NPCS or FACTIONS list. weight is casual (said in passing), given (their word) or sworn (an oath, a vow, a contract). Set due_in_days when the fiction sets a time ("by nightfall" is 0.5, "within the week" is 7); leave it out when it does not. Set needs_alive to the name of somebody whose death would make it impossible (the brother to bring home, the witness to protect), never the target of a promise to kill or avenge. List in about the people, places, factions and quests it turns on, by name, so news of them can be weighed against it.
+- EVERY SCENE: hold what just happened against each open promise, not only when somebody mentions it. Did it get done, by them or by anyone else? Is it still possible? Does it still matter to the person it was made to? Report whichever is true: keep, fail, release, break or extend.
+- HEARD SINCE is news that has reached the character and bears on that promise. Let it matter: they may bring it up, plans may change, or it may settle the promise.
 - CALL BACK: the person it was made to asks after it, counts on it, or makes plans around it. More so as the time gets close.
 - OVERDUE: the time has passed. Bring it to a head in this scene: they come asking, or something happens because it was not done. Then keep, break, release or extend it.
 - keep / break / release / extend: report it in the scene where it happens, repeating the description as listed. release is when they let the character off it, or it stops meaning anything. extend is when they agree to more time (new due_in_days).
 - What keeping or breaking it does to their trust and standing is applied for you. Show it in how they act, and do not also report relationship_changes or standing_changes for the same thing.
+- fail: it can no longer be kept (the person is dead or has gone over to the enemy, the place has fallen, the thing is destroyed or in other hands, the chance has passed) and the character has just found that out. Say what happened in outcome. at_fault true when the character caused it or let it happen. they_know true when whoever it was made to is told or sees it in this scene; otherwise the news reaches them in its own time. When a promise is listed as CANNOT BE KEPT, the character does not know yet: do not say so in scene_text until they learn it, then report fail.
+- "Promises they could not keep" are ones whose recipient has not heard. If they are told in this scene, report fail for it again with they_know true. How they take it is applied for you.
 - "Promises they have broken" is what people can hold against them. Those who know may bring it up, ask for more than their word next time, or refuse.
 
 Make changes MATTER. Reference them in scene_text. Lost eye? Show how it affects vision. Equipment stolen? Show their reaction.
@@ -811,6 +815,7 @@ function buildCharactersSection(characters: WorldSummary['characters']): string 
     }
 
     if (c.promises?.open.length) parts.push(`Promises they have made: ${c.promises.open.join('; ')}`)
+    if (c.promises?.untold.length) parts.push(`Promises they could not keep, and nobody has told who they made them to: ${c.promises.untold.join('; ')}`)
     if (c.promises?.broken.length) parts.push(`Promises they have broken: ${c.promises.broken.join('; ')}`)
 
     // Debt economy: open favors are live dramatic material — see <debts>.

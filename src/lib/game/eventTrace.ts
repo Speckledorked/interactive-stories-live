@@ -63,6 +63,7 @@ const NAMEABLE: Record<string, (ids: string[]) => string[]> = {
   'npc.allegiance': (ids) => ids,
   'character.promiseKept': (ids) => ids,
   'character.promiseBroken': (ids) => ids,
+  'character.promiseFailed': (ids) => ids,
 }
 
 export async function getTraceEvent(campaignId: string, eventId: string): Promise<TraceEvent | null> {

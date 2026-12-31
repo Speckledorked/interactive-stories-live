@@ -87,6 +87,14 @@ describe('an NPC leader', () => {
       }
   })
 
+  it('drops a costly law once it has done its work', () => {
+    const under = (stability: number, resources: number) => decideLaw(house({ stability, resources, laws: [law('CLOSED_BORDERS')] }), false)
+    expect(under(90, 50)).toMatchObject({ kind: 'CLOSED_BORDERS', enact: false })
+    // Still needed, or cheap enough not to matter.
+    expect(under(50, 50)).toBeNull()
+    expect(under(90, 90)).toBeNull()
+  })
+
   it('grants what most of their people want and the faction can bear', () => {
     const ask = { kind: 'PETITION', law: 'LIGHT_DUES', repeal: false } as any
     const commons = [person('a', 'COMMONS'), person('b', 'COMMONS')]

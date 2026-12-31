@@ -49,6 +49,11 @@ export function underLaws(value: number, push: number): number {
   return push < 0 ? Math.min(value, Math.max(LAW_FLOOR, value + push)) : value
 }
 
+/** Whether a law is worth what it takes from the stores: when they are full,
+ *  or when things at home are not yet steady. */
+const worthPaying = (f: Ruled, law: FactionLawKind): boolean =>
+  LAWS[law].resources >= 0 || band(f.resources) === 'HIGH' || band(f.stability) !== 'HIGH'
+
 /** Pure: the law an NPC leader would change now, and what drives them to it. */
 export function decideLaw(f: Ruled, atWar: boolean): { kind: FactionLawKind; enact: boolean; causes: CauseRef[] } | null {
   const leader = npcLeader(f)
@@ -64,6 +69,10 @@ export function decideLaw(f: Ruled, atWar: boolean): { kind: FactionLawKind; ena
   if (has('HEAVY_DUES') && (stability === 'LOW' || resources === 'HIGH')) return change('HEAVY_DUES', false, ...(stability === 'LOW' ? [shaken] : []))
   if (has('CALL_TO_ARMS') && !atWar && (resources === 'LOW' || military === 'HIGH')) return change('CALL_TO_ARMS', false, ...(resources === 'LOW' ? [poor] : []))
   if (has('MARTIAL_LAW') && stability === 'HIGH') return change('MARTIAL_LAW', false)
+  // And what has done its work. A costly law kept for good would hold them
+  // exactly where they are, with every gain going to pay for it.
+  const spent = f.laws.find((l) => !worthPaying(f, l.kind) && !(atWar && l.kind === 'CALL_TO_ARMS'))
+  if (spent) return change(spent.kind, false)
   if (has('CLOSED_BORDERS') && resources === 'LOW') return change('CLOSED_BORDERS', false, poor)
   if (has('OPEN_BORDERS') && stability === 'LOW') return change('OPEN_BORDERS', false, shaken)
   if (f.laws.length >= MOST_LAWS) return null
@@ -75,7 +84,7 @@ export function decideLaw(f: Ruled, atWar: boolean): { kind: FactionLawKind; ena
   if (stability === 'LOW' && !has(hard ? 'MARTIAL_LAW' : 'OPEN_COUNCIL')) return change(hard ? 'MARTIAL_LAW' : 'OPEN_COUNCIL', true, shaken)
   if (resources === 'LOW' && stability !== 'LOW' && !has('HEAVY_DUES')) return change('HEAVY_DUES', true, poor)
   if (resources === 'HIGH' && camp === 'COMMONS' && !has('LIGHT_DUES')) return change('LIGHT_DUES', true)
-  if (camp === 'ORDER' && resources !== 'LOW' && !has('CLOSED_BORDERS')) return change('CLOSED_BORDERS', true)
+  if (camp === 'ORDER' && resources !== 'LOW' && worthPaying(f, 'CLOSED_BORDERS') && !has('CLOSED_BORDERS')) return change('CLOSED_BORDERS', true)
   if (camp === 'COFFERS' && stability !== 'LOW' && !has('OPEN_BORDERS')) return change('OPEN_BORDERS', true)
   return null
 }
@@ -90,7 +99,7 @@ export function decideAnswer(f: Ruled, matter: Ruled['matters'][number]): Answer
   const law = LAWS[matter.law!]
   const way = matter.repeal ? -1 : 1
   const full = f.laws.length >= MOST_LAWS && !f.laws.some((l) => l.kind === law.against)
-  if (!matter.repeal && full) return 'REFUSE'
+  if (!matter.repeal && (full || !worthPaying(f, matter.law!))) return 'REFUSE'
   if ((band(f.resources) === 'LOW' && law.resources * way < 0) || (band(f.stability) === 'LOW' && law.stability * way < 0)) return 'REFUSE'
   const wanted = f.members.reduce((sum, m) => sum + way * feelsAbout(campOf(m), matter.law!) * m.importance, 0)
   return wanted > 0 ? 'GRANT' : 'REFUSE'
@@ -160,9 +169,10 @@ export async function tickPolitics(ctx: TickContext): Promise<TickHandlerResult>
     }
 
     const newest = Math.max(-LAW_SETTLES, ...f.laws.map((l) => l.turnEnacted))
-    if (f.leaderCharacterId || turnNumber - newest < LAW_SETTLES || roll(turnNumber, f.id, 'law') >= LAW_PCT) continue
+    if (f.leaderCharacterId || turnNumber - newest < LAW_SETTLES) continue
     const wants = decideLaw(f, wars.some((w) => w.factionId === f.id))
-    if (wants) changes.push(...(await changeLaw({ ...ruling, causes: wants.causes }, f, wants.kind, wants.enact, true)))
+    // A new law takes somebody getting round to it. Ending a bad one does not wait.
+    if (wants && (!wants.enact || roll(turnNumber, f.id, 'law') < LAW_PCT)) changes.push(...(await changeLaw({ ...ruling, causes: wants.causes }, f, wants.kind, wants.enact, true)))
   }
   return { changes }
 }

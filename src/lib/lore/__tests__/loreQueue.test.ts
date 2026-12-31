@@ -26,6 +26,7 @@ vi.mock('../loreImportService', () => ({
 vi.mock('../reseedWorld', () => ({
   clearPendingWorldSeed: vi.fn().mockResolvedValue(undefined),
 }))
+vi.mock('@/lib/game/worldIdentity', () => ({ settleAfterImport: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('../reseedQueue', () => ({
   kickReseedJob: vi.fn().mockResolvedValue(undefined),
 }))

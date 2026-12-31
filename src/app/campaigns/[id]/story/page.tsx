@@ -1074,7 +1074,7 @@ export default function StoryPage() {
           // publishes its own height (see TavernHeader), so the extra row
           // costs nothing in page offset.
           <div className="max-w-7xl mx-auto px-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 border-t border-myth-border pt-2 pb-0">
-            <nav className="flex min-w-0 items-center gap-2 overflow-x-auto text-sm">
+            <nav className="flex min-w-0 items-center gap-2 scroll-row text-sm">
               <SubNavTabs tabs={storyTabs} activeKey="story" itemClassName="whitespace-nowrap flex-shrink-0" />
             </nav>
             <div className="flex items-center gap-2 flex-shrink-0 pb-1.5">
@@ -1141,7 +1141,7 @@ export default function StoryPage() {
               same scroll; picking one scopes the action box, chat, map,
               and turn tracker below to just that scene. */}
           {availableScenes.length > 1 && (
-            <div className="flex gap-2 overflow-x-auto pb-1">
+            <div className="flex gap-2 scroll-row pb-1">
               {availableScenes.map(scene => (
                 <button
                   key={scene.id}

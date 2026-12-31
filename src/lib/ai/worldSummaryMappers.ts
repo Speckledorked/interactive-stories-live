@@ -32,6 +32,7 @@ import type { PledgeNews } from '@/lib/game/pledgeNews'
 import { summarizeStandings } from '@/lib/game/standing'
 import { npcTies, type TieEntry } from '@/lib/game/tieGraph'
 import type { GroupedWitness } from '@/lib/game/eventWitness'
+import { nameStats } from '@/lib/game/statLabels'
 
 // Depth-hardening #37 (see README): hard per-category caps on the live
 // world-state payload, applied via capForPrompt — a backstop against
@@ -92,7 +93,8 @@ export function mapCharactersForPrompt(
   // Living people the party has met. Anyone else's feelings stay unsaid.
   npcNameById: ReadonlyMap<string, string> = new Map(),
   nowHours = 0,
-  pledgeNews?: PledgeNews
+  pledgeNews?: PledgeNews,
+  statLabels?: unknown
 ) {
   return characters.map(c => ({
     id: c.id,
@@ -105,7 +107,8 @@ export function mapCharactersForPrompt(
     // told about it again. Read here exactly like description/backstory.
     appearance: c.appearance,
     personality: c.personality,
-    stats: c.stats,
+    // By this world's own names, so the story never uses the engine's.
+    stats: nameStats(c.stats, statLabels),
     backstory: c.backstory,
     goals: c.goals,
     location: c.currentLocation,

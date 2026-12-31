@@ -6,7 +6,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { authenticatedFetch } from '@/lib/clientAuth'
-import { statLabelFor, StatKey } from '@/lib/game/statLabels'
+import { foldStats, gatherStats, statLabelFor, StatKey } from '@/lib/game/statLabels'
 import { IconButton } from '@/components/ui/icon-button'
 import { archetypeLoadout, type ArchetypeCard } from '@/lib/game/archetypeLoadout'
 import { parseAdvancementTrack } from '@/lib/game/advancementTrack'
@@ -102,7 +102,7 @@ export default function EnhancedCreateCharacterForm({
       hot: 0,
       sharp: 0,
       weird: 0,
-    },
+    } as Record<string, number>,
     moves: [] as string[],
     perks: [] as Array<{ id: string; name: string; description: string; tags?: string[] }>,
 
@@ -278,7 +278,7 @@ export default function EnhancedCreateCharacterForm({
     setFormData(prev => ({
       ...prev,
       originFamiliarity: loadout.originFamiliarity,
-      ...(loadout.stats ? { stats: { ...prev.stats, ...loadout.stats } } : {}),
+      ...(loadout.stats ? { stats: foldStats(loadout.stats, statLabels, true) } : {}),
       // Spread over what the player already has: the loadout carries only
       // the slots the card actually names, so an archetype with a weapon
       // and no armor no longer blanks an armor they had chosen. That was
@@ -319,7 +319,7 @@ export default function EnhancedCreateCharacterForm({
   const tabs = [
     { key: 'basics' as TabKey, label: 'Basic Info', icon: User },
     { key: 'character' as TabKey, label: 'Personality & Background', icon: BookOpen },
-    { key: 'stats' as TabKey, label: 'Stats & Abilities', icon: Zap },
+    { key: 'stats' as TabKey, label: 'Attributes & Abilities', icon: Zap },
     { key: 'equipment' as TabKey, label: 'Equipment & Inventory', icon: Backpack },
     { key: 'resources' as TabKey, label: 'Resources & Contacts', icon: Coins },
     { key: 'consequences' as TabKey, label: 'Obligations & Rivals', icon: Swords },
@@ -844,13 +844,13 @@ export default function EnhancedCreateCharacterForm({
           <div className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-myth-ink mb-2">
-                Character Stats
+                Attributes
               </label>
               <p className="text-xs text-myth-ink-faint mb-4">
-                Range: -1 (weak) to +2 (strong). Most stats start at 0 or +1.
+                Range: -1 (weak) to +2 (strong). Most start at 0 or +1.
               </p>
               <div className="space-y-3">
-                {Object.entries(formData.stats).map(([stat, value]) => {
+                {Object.entries(gatherStats(formData.stats, statLabels)).map(([stat, value]) => {
                   // Per-field fallback to a presentable default rather
                   // than the raw engine key and its PbtA gloss. A
                   // campaign whose stat-label generation failed used to

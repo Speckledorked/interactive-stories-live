@@ -44,6 +44,19 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'your-worlds-own-attributes',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Attributes and abilities from your world',
+    body: [
+      'Character sheets now use the attributes your world really has. If its wiki lists four, your character has those four, by those names. Generic names no longer show up anywhere.',
+      'Abilities come from the wiki too. Plain fantasy ones that older worlds were given are replaced by ones that belong there, and whatever your character has learned carries over.',
+      'A world with no wiki gets attributes and abilities written for its setting.',
+      'For a world you already have, the admin presses the update button on the campaign page.',
+      'The stray scrollbars and the white square on rows of tabs are gone.',
+    ],
+  },
+  {
     id: 'a-map-of-your-own',
     version: '1.4',
     date: '2026-12-31',

@@ -7,6 +7,7 @@ import { NotificationService } from '@/lib/notifications/notification-service'
 import { activeTexts } from './consequenceRecords'
 import type { AdherenceResult } from './outcomeAdherence'
 import type { MoveVarietyResult } from './moveVariety'
+import { statLabelFor, type StatKey, type StoredStatLabels } from './statLabels'
 
 interface WorldStateSnapshot {
   npcs: Record<string, any>
@@ -242,6 +243,7 @@ export async function detectWorldStateChanges(
   }
 
   // Detect character changes (stats, perks, consequences)
+  const { statLabels = null } = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { statLabels: true } })) ?? {}
   for (const character of characters) {
     const before = beforeSnapshot.characters[character.id]
 
@@ -256,7 +258,7 @@ export async function detectWorldStateChanges(
         if (beforeStats[stat] !== value) {
           const change = value - (beforeStats[stat] || 0)
           if (change !== 0) {
-            characterChanges.push(`${stat} ${change > 0 ? '+' : ''}${change}`)
+            characterChanges.push(`${statLabelFor(stat as StatKey, statLabels as StoredStatLabels | null).label} ${change > 0 ? '+' : ''}${change}`)
           }
         }
       }

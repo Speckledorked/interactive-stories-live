@@ -1,12 +1,13 @@
 // What an update can do to a world, in the order it is done. Import-free, so
 // the browser can use it.
 
-export const UPDATE_STEPS = ['lore', 'world', 'moves', 'origins', 'map', 'voices', 'banner', 'portraits'] as const
+export const UPDATE_STEPS = ['lore', 'world', 'identity', 'moves', 'origins', 'map', 'voices', 'banner', 'portraits'] as const
 export type UpdateStepKey = (typeof UPDATE_STEPS)[number]
 
 export const STEP_LABELS: Record<UpdateStepKey, string> = {
   lore: 'Go back to the wiki for its most important pages',
   world: 'Fill the world in from its lore',
+  identity: 'Use this world\'s own attributes and abilities',
   moves: 'Fit moves and world rules to the setting',
   origins: 'Add origin cards, ranks and themes',
   map: 'Draw the map from the world\'s real geography',

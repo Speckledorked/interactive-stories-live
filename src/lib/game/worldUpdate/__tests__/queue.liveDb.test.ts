@@ -10,6 +10,7 @@ vi.mock('@/lib/lore/reseedWorld', () => ({ reseedWorldFromLore: vi.fn() }))
 vi.mock('@/lib/lore/loreDigest', () => ({ buildLoreDigest: vi.fn(async () => null) }))
 vi.mock('@/lib/ai/moveFlavor', async (original) => ({ ...(await original<object>()), generateMoveFlavor: vi.fn() }))
 vi.mock('@/lib/ai/worldRulesGenerator', () => ({ generateWorldRules: vi.fn(async () => []), generatedRulesToWorldRules: vi.fn() }))
+vi.mock('../../worldIdentity', async (original) => ({ ...(await original<object>()), settleIdentity: vi.fn() }))
 vi.mock('../../worldExtrasBackfill', () => ({ fillWorldExtras: vi.fn() }))
 vi.mock('../../worldMap/chart', () => ({ chartWorld: vi.fn() }))
 vi.mock('../../campaignHeroImage', () => ({ generateCampaignHeroImage: vi.fn() }))
@@ -24,6 +25,7 @@ import { reseedWorldFromLore } from '@/lib/lore/reseedWorld'
 import { generateCampaignHeroImage } from '../../campaignHeroImage'
 import { playStyleFor } from '../../playStyles'
 import { generatePortrait } from '../../portraits'
+import { settleIdentity } from '../../worldIdentity'
 import { fillWorldExtras } from '../../worldExtrasBackfill'
 import { chartWorld } from '../../worldMap/chart'
 import { processWorldUpdate, startWorldUpdate, worldUpdateView } from '../queue'
@@ -62,6 +64,10 @@ describeIfDb('updating a world (real database)', () => {
       await prisma.campaignArchetype.create({ data: { campaignId, name: 'Smith', description: 'd', originFamiliarity: 'NATIVE' } as any })
       return { status: 'filled', archetypesCreated: 1, corruptionThemeSet: false, corruptionThemeName: null, advancementTrackSet: false } as any
     })
+    vi.mocked(settleIdentity).mockImplementation(async () => {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { statLabels: { hard: { label: 'Power', from: 'Attributes' } } } })
+      return { attributes: ['Power', 'Speed'], fromLore: true, abilities: { added: ['A'], renamed: [['Cantrips', 'Spell Aptitude']], dropped: [] }, failed: false }
+    })
     vi.mocked(chartWorld).mockImplementation(async () => {
       await prisma.campaign.update({ where: { id: campaignId }, data: { mapSeas: [] } })
       return { placed: 1, added: [], fromWikiMap: 0 }
@@ -90,7 +96,7 @@ describeIfDb('updating a world (real database)', () => {
   it('does everything an old world lacks, waiting for the wiki, and then has nothing left to do', async () => {
     const before = await worldUpdateView(campaignId)
     expect(before).toMatchObject({ prompt: true, retry: false, job: null })
-    expect(before.missing).toEqual(['lore', 'world', 'moves', 'origins', 'map', 'voices', 'banner', 'portraits'])
+    expect(before.missing).toEqual(['lore', 'world', 'identity', 'moves', 'origins', 'map', 'voices', 'banner', 'portraits'])
 
     expect(await startWorldUpdate(campaignId, userId)).toBe('started')
     expect(await startWorldUpdate(campaignId, userId)).toBe('running')
@@ -105,6 +111,7 @@ describeIfDb('updating a world (real database)', () => {
     const done = await steps()
     expect(Object.values(done).every((s) => s.state === 'done')).toBe(true)
     expect(done.world.note).toBe('Added 2 factions.')
+    expect(done.identity.note).toBe('Attributes, from the wiki: Power, Speed. Cantrips is now Spell Aptitude. Added 1 ability.')
     expect(done.portraits.note).toBe('Painted 1.')
     expect(await prisma.move.count({ where: { campaignId } })).toBe(playStyleFor(null as any).moves.length)
 

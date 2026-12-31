@@ -29,6 +29,7 @@ import { proficiencyBand, ProficiencyBand } from './capabilities'
 import { effectiveStandingModifier } from './standing'
 import { checkCorruptionGate } from './corruptionGates'
 import { conditionStatModifier } from './harm'
+import { gatherStats, governingStat, statLabelFor, statsForPrompt, type StatKey, type StoredStatLabels } from './statLabels'
 import { reflectedRapportModifier, describeReflectedRapport } from './socialTies'
 import { TIE_INCLUDE, npcTies } from './tieGraph'
 import { debtModifier, debtsWithCounterparty, describeDebtLeverage, DebtsForRoll } from './debts'
@@ -100,6 +101,8 @@ export interface ActionMechanics {
   characterName: string
   moveName: string
   statKey: string
+  /** What this world calls that stat. The key is never shown. */
+  statLabel?: string
   statMod: number
   capabilityName: string | null
   capabilityMod: number
@@ -165,7 +168,6 @@ import { rollD6 } from './rng'
 // Pure mechanics
 // ---------------------------------------------------------------------------
 
-export const PBTA_STAT_KEYS = ['cool', 'hard', 'hot', 'sharp', 'weird'] as const
 
 /**
  * How much a relevant capability shifts the roll. Urban Shadows blend:
@@ -435,6 +437,8 @@ export interface RollContext {
    * doesn't track positions.
    */
   sceneId?: string | null
+  /** Campaign.statLabels: what the stats are called, and which share one. */
+  statLabels?: unknown
 }
 
 export function computeMechanics(
@@ -449,9 +453,8 @@ export function computeMechanics(
   const move = playStyle.moves.find(m => m.name === classification.move_name)
   if (!move) return null
 
-  const statKey = PBTA_STAT_KEYS.includes(classification.stat_key as any)
-    ? classification.stat_key
-    : 'cool'
+  const statKey = governingStat(classification.stat_key, context.statLabels)
+  const statLabel = statLabelFor(statKey, context.statLabels as StoredStatLabels | null).label
   const statMod = Math.max(-3, Math.min(3, Number(character.stats?.[statKey]) || 0))
 
   let capabilityName: string | null = null
@@ -545,7 +548,10 @@ export function computeMechanics(
   // because this one can be POSITIVE — Enraged genuinely helps you hit
   // someone and genuinely hurts you talking to them, and a single
   // undirected number could express neither.
-  const conditionStatMod = conditionStatModifier(character.conditions as any, statKey)
+  const conditionStatMod = conditionStatModifier(
+    (character.conditions as any[] | null)?.map((c) => ({ ...c, statModifiers: gatherStats(c?.statModifiers, context.statLabels) })) as any,
+    statKey
+  )
 
   // Perk/Ability situational bonus: never trust the classifier's pick
   // blindly — re-check it against the character's actual signatures
@@ -580,6 +586,7 @@ export function computeMechanics(
     characterName: character.name,
     moveName: moveFlavor?.name || move.name,
     statKey,
+    statLabel,
     statMod,
     capabilityName,
     capabilityMod,
@@ -789,7 +796,8 @@ async function classifyActions(
   npcNames: string[],
   campaignId: string,
   sceneId: string,
-  playStyle: PlayStyle
+  playStyle: PlayStyle,
+  statLabels: unknown
 ): Promise<ClassificationAttempt> {
   // Provider fallback (see lib/ai/classification.ts): OpenAI first,
   // Anthropic second. A provider that is not configured is skipped, not
@@ -831,7 +839,7 @@ MOVES:
 ${playStyle.moves.map(m => `- "${m.name}": ${m.trigger}`).join('\n')}
 - "no_roll": pure dialogue, planning, observation without pressure, or trivial activity — nothing is risked, so no dice
 
-STATS (pick the one that governs the attempt): cool (nerve/composure), hard (force/violence), hot (charm/manipulation), sharp (perception/wits), weird (the strange/supernatural).
+STATS (pick the one that governs the attempt): ${statsForPrompt(statLabels)}.
 ${factionNames.length > 0 ? `\nFACTIONS in this world: ${factionNames.join(', ')}\n` : ''}${npcNames.length > 0 ? `\nNPCs in this world: ${npcNames.join(', ')}\n` : ''}
 ACTIONS:
 ${actionLines}
@@ -981,7 +989,7 @@ export async function resolveActionMechanics(
       // the track disables itself when the theme is null.
       prisma.campaign.findUnique({
         where: { id: campaignId },
-        select: { corruptionTheme: true, playStyle: true },
+        select: { corruptionTheme: true, playStyle: true, statLabels: true },
       }),
       // Every OUTSTANDING debt held by an acting character. Fetched once
       // per exchange and matched in memory, rather than a query per action
@@ -1081,7 +1089,8 @@ export async function resolveActionMechanics(
       npcRows.map(n => n.name),
       campaignId,
       sceneId,
-      playStyle
+      playStyle,
+      campaignRow?.statLabels
     )
     const classifications = attempt.classifications
     if (classifications.length === 0) {
@@ -1209,6 +1218,7 @@ export async function resolveActionMechanics(
         locationConditionScore,
         sceneId,
         playStyle,
+        statLabels: campaignRow?.statLabels,
       })
       if (rolled) mechanics.push(rolled)
     }
@@ -1238,7 +1248,7 @@ export async function resolveActionMechanics(
             modifier: m.statMod + m.capabilityMod + m.standingMod + m.relationshipMod + m.reflectedMod + m.debtMod + m.weatherMod + m.contestedMod + m.siteConditionMod + m.zoneMod + m.conditionMod + m.conditionStatMod + m.signatureMod + m.harmPenalty,
             total: m.total,
             outcome: m.outcome,
-            description: `${m.moveName} (+${m.statKey}${m.capabilityName ? `, ${m.capabilityName}` : ''}${m.factionName ? `, standing w/ ${m.factionName}` : ''}${m.npcName ? `, rapport w/ ${m.npcName}` : ''}${m.debtMod ? `, ${m.debtCounterparty}` : ''}${m.weatherCondition ? `, ${m.weatherCondition.toLowerCase()}` : ''}${m.contestedMod ? ', contested ground' : ''}${m.siteConditionMod ? `, ${m.siteConditionMod > 0 ? 'thriving' : 'ruined'} surroundings` : ''}${m.zoneMod ? `, ${m.engagement} ${describeZone(m.zonePosition)}` : ''}${m.conditionMod ? `, ${m.conditionMod} condition penalty` : ''}${m.signatureName ? `, ${m.signatureName}` : ''}${m.harmPenalty ? ', impaired' : ''})`,
+            description: `${m.moveName} (+${statName(m)}${m.capabilityName ? `, ${m.capabilityName}` : ''}${m.factionName ? `, standing w/ ${m.factionName}` : ''}${m.npcName ? `, rapport w/ ${m.npcName}` : ''}${m.debtMod ? `, ${m.debtCounterparty}` : ''}${m.weatherCondition ? `, ${m.weatherCondition.toLowerCase()}` : ''}${m.contestedMod ? ', contested ground' : ''}${m.siteConditionMod ? `, ${m.siteConditionMod > 0 ? 'thriving' : 'ruined'} surroundings` : ''}${m.zoneMod ? `, ${m.engagement} ${describeZone(m.zonePosition)}` : ''}${m.conditionMod ? `, ${m.conditionMod} condition penalty` : ''}${m.signatureName ? `, ${m.signatureName}` : ''}${m.harmPenalty ? ', impaired' : ''})`,
             },
             select: { id: true },
           })
@@ -1352,6 +1362,8 @@ export function selectPrimaryOutcomeBand(actionMechanics: ActionMechanics[]): Ac
 // Display helpers
 // ---------------------------------------------------------------------------
 
+const statName = (m: ActionMechanics) => m.statLabel ?? statLabelFor(m.statKey as StatKey, null).label
+
 export function describeOutcomeBand(outcome: ActionMechanics['outcome']): string {
   switch (outcome) {
     case 'strongHit': return 'STRONG HIT (they succeed cleanly)'
@@ -1363,14 +1375,14 @@ export function describeOutcomeBand(outcome: ActionMechanics['outcome']): string
 /** Receipt line for the transparency panel — the only place numbers surface. */
 export function formatRollReceipt(m: ActionMechanics): string {
   const mods = [
-    `${m.statMod >= 0 ? '+' : ''}${m.statMod} ${m.statKey}`,
+    `${m.statMod >= 0 ? '+' : ''}${m.statMod} ${statName(m)}`,
     ...(m.capabilityName ? [`${m.capabilityMod >= 0 ? '+' : ''}${m.capabilityMod} ${m.capabilityName}`] : []),
     ...(m.factionName ? [`${m.standingMod >= 0 ? '+' : ''}${m.standingMod} standing (${m.factionName})`] : []),
     ...(m.npcName ? [`${m.relationshipMod >= 0 ? '+' : ''}${m.relationshipMod} rapport (${m.npcName})`] : []),
     ...(m.weatherCondition ? [`${m.weatherMod} ${m.weatherCondition.toLowerCase()}`] : []),
     ...(m.reflectedMod ? [`${m.reflectedMod >= 0 ? '+' : ''}${m.reflectedMod} ${describeReflectedRapport(m.reflectedMod)}`] : []),
     ...(m.debtMod ? [`${m.debtMod >= 0 ? '+' : ''}${m.debtMod} ${m.debtCounterparty}`] : []),
-    ...(m.conditionStatMod ? [`${m.conditionStatMod >= 0 ? '+' : ''}${m.conditionStatMod} condition (${m.statKey})`] : []),
+    ...(m.conditionStatMod ? [`${m.conditionStatMod >= 0 ? '+' : ''}${m.conditionStatMod} condition (${statName(m)})`] : []),
     ...(m.contestedMod ? [`${m.contestedMod} contested ground`] : []),
     ...(m.siteConditionMod ? [`${m.siteConditionMod >= 0 ? '+' : ''}${m.siteConditionMod} ${m.siteConditionMod > 0 ? 'thriving' : 'ruined'} surroundings`] : []),
     ...(m.zoneMod ? [`${m.zoneMod >= 0 ? '+' : ''}${m.zoneMod} ${m.engagement} range (${describeZone(m.zonePosition)})`] : []),

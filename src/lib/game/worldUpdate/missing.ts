@@ -1,6 +1,8 @@
 // Which parts of the game a world was made too early to have.
 
 import { prisma } from '@/lib/prisma'
+import { isStockAbility } from '@/lib/templates/campaign-templates'
+import { attributesFromLore } from '../worldIdentity'
 import { playStyleFor } from '../playStyles'
 import { UPDATE_STEPS, type UpdateStep, type UpdateStepKey } from './steps'
 
@@ -44,16 +46,17 @@ export const unpainted = (campaignId: string, statuses: string[], take: number) 
 ])
 
 export async function missingFrom(campaignId: string): Promise<{ missing: UpdateStepKey[]; prompt: boolean }> {
-  const [campaign, updates, wikis, lore, reseed, moves, origins, places, voiceless, [characters, npcs]] = await Promise.all([
+  const [campaign, updates, wikis, lore, reseed, abilities, moves, origins, places, voiceless, [characters, npcs]] = await Promise.all([
     prisma.campaign.findUnique({
       where: { id: campaignId },
-      select: { playStyle: true, worldRules: true, corruptionTheme: true, advancementTrack: true, harmTheme: true, mapSeas: true, heroImageUrl: true, heroImageStatus: true },
+      select: { playStyle: true, statLabels: true, worldRules: true, corruptionTheme: true, advancementTrack: true, harmTheme: true, mapSeas: true, heroImageUrl: true, heroImageStatus: true },
     }),
     prisma.worldUpdateJob.findMany({ where: { campaignId, status: { in: ['COMPLETED', 'FAILED'] } }, select: { steps: true, createdAt: true, finishedAt: true }, orderBy: { createdAt: 'desc' }, take: 20 }),
     wikiImports(campaignId),
     // The lore nothing has yet been built from. A creation-time import builds its own world.
     prisma.loreImportJob.findFirst({ where: { campaignId, status: 'COMPLETED', reseedStartedAt: null, entriesCreated: { gt: 0 } }, select: { createdAt: true }, orderBy: { createdAt: 'desc' } }),
     prisma.reseedJob.findFirst({ where: { campaignId, status: 'COMPLETED' }, select: { createdAt: true }, orderBy: { createdAt: 'desc' } }),
+    prisma.campaignCapability.findMany({ where: { campaignId }, select: { name: true, domain: true } }),
     prisma.move.findMany({ where: { campaignId, baseMoveKey: { not: null } }, select: { baseMoveKey: true } }),
     prisma.campaignArchetype.count({ where: { campaignId } }),
     prisma.location.count({ where: { campaignId } }),
@@ -70,10 +73,16 @@ export async function missingFrom(campaignId: string): Promise<{ missing: Update
   const built = Math.max(reseed?.createdAt.getTime() ?? 0, lastDone('world')?.finishedAt?.getTime() ?? 0)
 
   const revisit = !lastDone('lore') && wikisToRevisit(wikis).length > 0
+  // Attributes and abilities that are not this world's own: never named, stock,
+  // or made before its lore was read for them.
+  const identity = !campaign.statLabels || abilities.some(isStockAbility) ||
+    (!lastDone('identity') && !attributesFromLore(campaign.statLabels) && wikis.some((w) => w.status === 'COMPLETED' || w.essentialPages > 0))
   const wanted: Record<UpdateStepKey, boolean> = {
     lore: revisit,
     world: revisit || (lore !== null && lore.createdAt.getTime() > built),
-    moves: playStyleFor(campaign.playStyle).moves.some((m) => !flavored.has(m.key)) || (!campaign.worldRules && !lastDone('moves')),
+    identity,
+    // Naming the attributes can leave moves that speak of the old ones.
+    moves: identity || playStyleFor(campaign.playStyle).moves.some((m) => !flavored.has(m.key)) || (!campaign.worldRules && !lastDone('moves')),
     origins: origins === 0 || (!lastDone('origins') && !(campaign.corruptionTheme && campaign.advancementTrack && campaign.harmTheme)),
     map: revisit || (campaign.mapSeas === null && places > 0),
     voices: voiceless > 0,

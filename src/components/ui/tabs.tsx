@@ -53,7 +53,7 @@ export function Tabs<K extends string = string>({
       role="tablist"
       aria-label={ariaLabel}
       className={cn(
-        'flex items-center overflow-x-auto',
+        'flex items-center scroll-row',
         underline ? 'gap-2 border-b border-myth-border' : 'gap-2 rounded-lg bg-myth-surface-sunken p-1',
         className
       )}

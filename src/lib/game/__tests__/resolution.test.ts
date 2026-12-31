@@ -535,7 +535,7 @@ describe('receipts and band text', () => {
     const receipt = formatRollReceipt(m)
     expect(receipt).toContain('Act Under Fire')
     expect(receipt).toContain('2d6 (4+4)')
-    expect(receipt).toContain('+1 cool')
+    expect(receipt).toContain('+1 Composure')
     expect(receipt).toContain('+1 Kendo forms')
     expect(receipt).toContain('= 10 — strong hit')
   })
@@ -672,7 +672,7 @@ describe('computeMechanics condition stat effects (#88)', () => {
   })
 
   it('names the stat in the receipt when it mattered', () => {
-    expect(formatRollReceipt(roll('hard', [enraged]))).toContain('condition (hard)')
+    expect(formatRollReceipt(roll('hard', [enraged]))).toContain('condition (Force)')
     expect(formatRollReceipt(roll('sharp', [enraged]))).not.toContain('condition (')
   })
 })

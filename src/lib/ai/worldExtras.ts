@@ -25,6 +25,7 @@ import {
   type AdvancementTrackOutcome,
 } from '@/lib/game/advancementTrack'
 import { chatApiKey } from '@/lib/ai/provider'
+import { foldStats } from '@/lib/game/statLabels'
 
 // Not exported: only referenced structurally (via GeneratedArchetype.startingTie)
 // by the one external importer, GeneratedWorldExtras — nothing imports this
@@ -105,7 +106,7 @@ export async function generateWorldExtras(
   const capabilityKeys = capabilities.map(c => `${slugifyCapabilityKey(c.name)} (${c.domain}, tier ${c.tier}${c.isSecret ? ', secret' : ''})`)
   const statLine = statLabels
     ? Object.entries(statLabels).map(([k, v]) => `${k} = "${v.label}"`).join(', ')
-    : 'cool, hard, hot, sharp, weird (generic names)'
+    : 'not named yet, so do not mention any stat by name'
 
   const prompt = `You are designing character-creation content for a tabletop RPG campaign.
 
@@ -255,7 +256,7 @@ Rules for locations:
           for (const key of ['cool', 'hard', 'hot', 'sharp', 'weird']) {
             candidate[key] = Number(a.suggested_stats[key]) || 0
           }
-          if (validateStats(candidate).valid) suggestedStats = candidate
+          if (validateStats(candidate).valid) suggestedStats = foldStats(candidate, statLabels, true)
         }
 
         let startingTie: GeneratedArchetypeTie | null = null

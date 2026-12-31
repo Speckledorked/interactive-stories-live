@@ -369,6 +369,11 @@ export function getTemplate(id: string): CampaignTemplate | undefined {
   return CAMPAIGN_TEMPLATES.find(t => t.id === id)
 }
 
+/** One of the plain fantasy abilities a world gets when its own could not be
+ *  made. The other templates' belong to the setting they were written for. */
+export const isStockAbility = (a: { name: string; domain: string }): boolean =>
+  (FANTASY_TEMPLATE.capabilityTemplates ?? []).some((t) => t.name === a.name && t.domain === a.domain)
+
 export interface GeneratedFactionOverride {
   name: string
   description: string

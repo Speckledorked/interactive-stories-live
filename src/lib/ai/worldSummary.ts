@@ -186,7 +186,7 @@ export async function buildOptimizedWorldSummary(
   const [worldMeta, characters, allNpcs, allFactions, locations, clocks, activeWars, activeQuests] = await Promise.all([
     prisma.worldMeta.findUnique({
       where: { campaignId },
-      include: { campaign: { select: { calendarConfig: true } } },
+      include: { campaign: { select: { calendarConfig: true, statLabels: true } } },
     }),
     prisma.character.findMany({
       where: { campaignId, isAlive: true },
@@ -350,7 +350,7 @@ CAMPAIGN OVERVIEW (${summary.campaignPhase} phase, ${summary.totalScenes} scenes
     // Include campaign summary in a special field (we'll handle this in the prompt)
     _campaignSummary: campaignSummaryText,
 
-    characters: mapCharactersForPrompt(promptCharacters, witnessByCharacterId, metNpcNames(allNpcs), worldMeta.totalElapsedGameHours, await loadPledgeNews(campaignId, promptCharacters.flatMap(c => c.pledges ?? []))),
+    characters: mapCharactersForPrompt(promptCharacters, witnessByCharacterId, metNpcNames(allNpcs), worldMeta.totalElapsedGameHours, await loadPledgeNews(campaignId, promptCharacters.flatMap(c => c.pledges ?? [])), worldMeta.campaign?.statLabels),
 
     // Only relevant, discovered NPCs — fog of war: relevance alone isn't
     // enough, the party has to have actually encountered them.
@@ -539,7 +539,7 @@ export async function buildWorldSummaryForAI(
       campaign.calendarConfig ? (campaign.calendarConfig as unknown as GeneratedCalendar) : null
     )),
 
-    characters: mapCharactersForPrompt(promptCharacters, witnessByCharacterId, metNpcNames(npcs), worldMeta.totalElapsedGameHours, await loadPledgeNews(campaignId, promptCharacters.flatMap(c => c.pledges ?? []))),
+    characters: mapCharactersForPrompt(promptCharacters, witnessByCharacterId, metNpcNames(npcs), worldMeta.totalElapsedGameHours, await loadPledgeNews(campaignId, promptCharacters.flatMap(c => c.pledges ?? [])), campaign.statLabels),
 
     npcs: mapNpcsForPrompt(discoveredNpcs, discoveredNpcNameById, npcWitnessByNpcId, withFeelings),
 

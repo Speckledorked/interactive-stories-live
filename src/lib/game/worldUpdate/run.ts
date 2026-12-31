@@ -10,6 +10,7 @@ import { buildLoreDigest } from '@/lib/lore/loreDigest'
 import { kickLoreImportJob } from '@/lib/lore/loreQueue'
 import { reseedWorldFromLore } from '@/lib/lore/reseedWorld'
 import { generateCampaignHeroImage } from '../campaignHeroImage'
+import { chartHomes } from '../homeWorld'
 import { playStyleFor } from '../playStyles'
 import { claimPortrait, generatePortrait } from '../portraits'
 import { chartWorld } from '../worldMap/chart'
@@ -140,6 +141,8 @@ async function map(campaignId: string): Promise<Outcome> {
   const campaign = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { mapSeas: true } })
   const charted = await chartWorld(campaignId, campaign.mapSeas === null ? 'redraw' : 'extend')
   if (!charted && campaign.mapSeas === null) throw new StepProblem('The geography could not be worked out, so the old map stays for now.', true)
+  const failed = await chartHomes(campaignId)
+  if (failed > 0) throw new StepProblem('The map is up to date, but where an outsider comes from could not be worked out.', true)
   return { note: charted ? `${count(charted.placed, 'place')} on the map${charted.added.length > 0 ? `, ${charted.added.length} of them new` : ''}.` : 'Everywhere was already on it.' }
 }
 

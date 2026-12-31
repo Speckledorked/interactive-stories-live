@@ -71,7 +71,7 @@ export function describePlace(place: Place, trade: string | null, fled: boolean)
 }
 
 function describeGround(place: Place): string {
-  return [place.terrain ? TERRAIN[place.terrain] : null, place.region].filter(Boolean).join(', ')
+  return [place.world ? `on another world, ${place.world}` : null, place.terrain ? TERRAIN[place.terrain] : null, place.region].filter(Boolean).join(', ')
 }
 
 export interface PlacesForPrompt {

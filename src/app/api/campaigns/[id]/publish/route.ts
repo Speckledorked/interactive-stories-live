@@ -120,7 +120,8 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
         take: 20,
       }),
       prisma.location.findMany({
-        where: { campaignId },
+        // Where one player's character came from is not part of this world.
+        where: { campaignId, world: null },
         select: { name: true, description: true, locationType: true, mapX: true, mapY: true, landmass: true, region: true, terrain: true },
         orderBy: { name: 'asc' },
         take: 30,

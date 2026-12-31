@@ -11,6 +11,7 @@ import { detectApiBase, fetchWikiMaps, type WikiMap } from '@/lib/lore/mediaWiki
 import { deriveResourceSlots } from '../resourceSlots'
 import { arrange, chartedOn, roadsBetween } from './geography'
 import type { Spot } from './layout'
+import { asSketch, layOut } from './otherWorld'
 import { namedOn, placeOnPicture, readNames, type Picture } from './picture'
 
 /** How many places a map should have for there to be something to look at. */
@@ -75,27 +76,20 @@ async function wikiMaps(campaignId: string): Promise<WikiMap[]> {
   }
 }
 
-/** Our map's spots as the 0 to 100 the sketch is made in. */
-function asSketch(spots: Map<string, Spot>): Map<string, Spot> {
-  const all = [...spots.values()]
-  if (all.length === 0) return new Map()
-  const x = Math.min(...all.map((s) => s.x)), y = Math.min(...all.map((s) => s.y))
-  const size = Math.max(...all.map((s) => s.x - x), ...all.map((s) => s.y - y), 1)
-  return new Map([...spots].map(([id, s]) => [id, { x: Math.round(10 + ((s.x - x) / size) * 80), y: Math.round(10 + ((s.y - y) / size) * 80) }]))
-}
-
 /**
  * Null when there was nothing to chart or it could not be read, in which case
  * nothing at all has changed.
  */
 export async function chartWorld(campaignId: string, mode: ChartMode): Promise<Charted | null> {
-  const [campaign, places, factions, loreCount] = await Promise.all([
+  const [campaign, places, factions, loreCount, worlds] = await Promise.all([
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { title: true, description: true, universe: true, mapSeas: true, mapPicture: true } }),
     prisma.location.findMany({
-      where: { campaignId }, select: { id: true, name: true, description: true, locationType: true, mapX: true, mapY: true, landmass: true, region: true }, orderBy: { id: 'asc' },
+      // Other worlds have maps to themselves (homeWorld.ts).
+      where: { campaignId, world: null }, select: { id: true, name: true, description: true, locationType: true, mapX: true, mapY: true, landmass: true, region: true }, orderBy: { id: 'asc' },
     }),
     prisma.faction.findMany({ where: { campaignId, isActive: true }, select: { id: true, name: true }, take: 30 }),
     prisma.loreEntry.count({ where: { campaignId } }),
+    prisma.location.findMany({ where: { campaignId, world: { not: null } }, select: { world: true }, distinct: ['world'] }),
   ])
   if (!campaign) return null
   // There is nothing real to fit new places into on a map that was made up.
@@ -116,7 +110,7 @@ export async function chartWorld(campaignId: string, mode: ChartMode): Promise<C
     title: campaign.title, universe: campaign.universe || 'Original',
     description: [campaign.description, overview].filter(Boolean).join('\n\n'),
     places: places.map((p) => ({ name: p.name, description: p.description, type: p.locationType, x: held.get(p.id)?.x ?? null, y: held.get(p.id)?.y ?? null })),
-    factions: factions.map((f) => f.name), pages, more,
+    factions: factions.map((f) => f.name), pages, more, worlds: worlds.map((w) => w.world!),
   })
   if (!drawn) return null
   return prisma.$transaction((tx) => save(tx, { campaignId, drawn, maps, places, factions, fixed, held, picture }), { timeout: 30_000 })
@@ -134,7 +128,29 @@ interface Findings {
   picture: Picture | null
 }
 
-async function save(tx: Tx, { campaignId, drawn, maps, places, factions, fixed, held, picture }: Findings): Promise<Charted> {
+/** Places that turn out to be on another world go onto a map of that one. */
+async function moveAbroad(tx: Tx, campaignId: string, drawn: SketchedGeography, places: Findings['places']): Promise<Set<string>> {
+  const gone = new Set<string>()
+  const worlds = new Map<string, Map<string, Spot>>()
+  for (const p of drawn.places) {
+    const id = p.world && places.find((o) => o.name.toLowerCase() === p.name.toLowerCase())?.id
+    if (!id) continue
+    gone.add(id)
+    const there = worlds.get(p.world!) ?? new Map<string, Spot>()
+    if (p.x !== null && p.y !== null) there.set(id, { x: p.x, y: p.y })
+    worlds.set(p.world!, there)
+    await tx.location.update({ where: { id }, data: { world: p.world, mapX: null, mapY: null, landmass: p.landmass, region: p.region, terrain: p.terrain } })
+  }
+  if (gone.size === 0) return gone
+  const ids = [...gone]
+  await tx.locationAdjacency.deleteMany({ where: { campaignId, OR: [{ locationAId: { in: ids } }, { locationBId: { in: ids } }] } })
+  for (const [world, sketch] of worlds) await layOut(tx, campaignId, world, sketch)
+  return gone
+}
+
+async function save(tx: Tx, { campaignId, drawn, maps, places: listed, factions, fixed, held, picture }: Findings): Promise<Charted> {
+  const abroad = await moveAbroad(tx, campaignId, drawn, listed.filter((p) => !fixed.has(p.id)))
+  const places = listed.filter((p) => !abroad.has(p.id))
   const names = new Set(places.map((p) => p.name.toLowerCase()))
   const added: Array<{ id: string; name: string; region: string | null }> = []
   for (const place of drawn.added.filter((a: AddedPlace) => !names.has(a.name.toLowerCase()))) {
@@ -181,10 +197,12 @@ async function save(tx: Tx, { campaignId, drawn, maps, places, factions, fixed, 
   }
   if (fixed.size === 0) {
     await tx.campaign.update({ where: { id: campaignId }, data: { mapSeas: picture ? [] : drawn.seas.map((s) => ({ name: s.name, ...carry(s) })) } })
-    await tx.locationAdjacency.deleteMany({ where: { campaignId } })
+    // Roads on other worlds are none of this map's business.
+    const ids = all.map((p) => p.id)
+    await tx.locationAdjacency.deleteMany({ where: { campaignId, OR: [{ locationAId: { in: ids } }, { locationBId: { in: ids } }] } })
   }
   const roads = roadsBetween(all.map((p) => ({ id: p.id, ...spots.get(p.id)! })))
     .filter((r) => !fixed.has(r.locationAId) || !fixed.has(r.locationBId))
   if (roads.length > 0) await tx.locationAdjacency.createMany({ data: roads.map((r) => ({ campaignId, ...r })), skipDuplicates: true })
-  return { placed: all.length - fixed.size, added: added.map((a) => a.name), fromWikiMap: charted.size }
+  return { placed: all.length - fixed.size + abroad.size, added: added.map((a) => a.name), fromWikiMap: charted.size }
 }

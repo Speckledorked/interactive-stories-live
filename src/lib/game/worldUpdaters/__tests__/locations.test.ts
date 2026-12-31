@@ -132,6 +132,7 @@ describe('resolveOrCreateLocationId', () => {
       data: {
         campaignId: 'camp1',
         name: 'The Rookery',
+        world: null,
         isDiscovered: true,
         // #378: the input the whole logistics subsystem gates on, which
         // had no writer anywhere — so its extraction and route-creation

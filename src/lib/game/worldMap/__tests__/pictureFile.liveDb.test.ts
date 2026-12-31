@@ -106,7 +106,7 @@ describeIfDb('a map picture of their own (real database)', () => {
 
   it('is not undone by charting the world again', async () => {
     await setPicture(campaignId, await gold())
-    vi.mocked(sketchGeography).mockResolvedValue({ places: [], seas: [{ name: 'S', x: 1, y: 1 }], added: [{ name: 'Far Isle', x: 1, y: 1, landmass: null, region: null, terrain: 'island', bearings: [], description: 'd', type: null, owner: null }] })
+    vi.mocked(sketchGeography).mockResolvedValue({ places: [], seas: [{ name: 'S', x: 1, y: 1 }], added: [{ name: 'Far Isle', x: 1, y: 1, world: null, landmass: null, region: null, terrain: 'island', bearings: [], description: 'd', type: null, owner: null }] })
     await prisma.location.create({ data: { campaignId, name: 'Somewhere' } })
     await chartWorld(campaignId, 'redraw')
     const now = await spots()

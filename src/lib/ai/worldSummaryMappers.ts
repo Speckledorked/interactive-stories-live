@@ -127,6 +127,7 @@ export function mapCharactersForPrompt(
     // Knowledge-relative sheet: qualitative bands + known-domains only —
     // raw proficiency numbers never reach a prompt (fog of war inward).
     origin_familiarity: c.originFamiliarity,
+    homeland: [c.homeland, c.homeWorld && !c.homeland?.toLowerCase().includes(c.homeWorld.toLowerCase()) ? `the world called ${c.homeWorld}` : null].filter(Boolean).join(', ') || undefined,
     capabilities: summarizeCapabilities(c.capabilities),
     // Structured, permanent declarative knowledge (#173/#174) — distinct
     // from capabilities above (system existence + proficiency). See
@@ -227,7 +228,7 @@ export function mapFactionsForPrompt(discoveredFactions: any[]) {
  */
 export function mapLocationsForPrompt(locations: any[], discoveredFactionIds: Set<string>, places: PlacesForPrompt) {
   // Where the party stands always makes the list, then places in trouble.
-  const matters = (l: any) => (places.here.has(l.id) ? 4 : 0) + (l.isContested ? 2 : 0) + (l.conditionScore < 50 ? 1 : 0)
+  const matters = (l: any) => (places.here.has(l.id) ? 4 : 0) + (l.isContested ? 2 : 0) + (l.conditionScore < 50 ? 1 : 0) - (l.world ? 1 : 0)
   return capForPrompt(locations, MAX_LOCATIONS_IN_PROMPT, matters).map(l => ({
     name: l.name,
     description: l.description || '',

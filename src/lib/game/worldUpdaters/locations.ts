@@ -116,6 +116,7 @@ export async function applyLocationChanges(
           name: locChange.name,
           description: locChange.description || null,
           locationType: locChange.location_type || null,
+          world: await worldOfNewPlace(tx, campaignId, locationsForResolution, locChange.world),
           // #378: a location born mid-story produces something too. The
           // whole logistics subsystem gates on this being non-empty, and
           // it had no writer anywhere — see game/resourceSlots.ts.
@@ -152,6 +153,24 @@ export async function applyLocationChanges(
 }
 
 /**
+ * Which world a new place is on: the one it was said to be on, or else the one
+ * the party is on. Null is the story's own, by whatever name it was called.
+ */
+async function worldOfNewPlace(tx: Db, campaignId: string, places: Array<{ id: string; world?: string | null; landmass?: string | null }>, said?: string): Promise<string | null> {
+  const name = said?.trim()
+  if (name) {
+    const known = places.find((p) => p.world?.toLowerCase() === name.toLowerCase())?.world
+    if (known) return known
+    const campaign = await tx.campaign.findUnique({ where: { id: campaignId }, select: { title: true, universe: true } })
+    const own = [campaign?.title, campaign?.universe, ...places.filter((p) => !p.world).map((p) => p.landmass)]
+    return own.some((n) => n?.toLowerCase() === name.toLowerCase()) ? null : name.slice(0, 60)
+  }
+  if (!places.some((p) => p.world)) return null
+  const last = await tx.character.findFirst({ where: { campaignId, isAlive: true, locationId: { not: null } }, orderBy: { updatedAt: 'desc' }, select: { locationId: true } })
+  return places.find((p) => p.id === last?.locationId)?.world ?? null
+}
+
+/**
  * Resolve a reported location name to its Location row's id — creating
  * the row if none exists yet, the same "a character standing there is
  * itself a discovery event" behavior the old auto-register pass had, now
@@ -183,7 +202,9 @@ export async function resolveOrCreateLocationId(
   tx: Db,
   campaignId: string,
   locationName: string | null | undefined,
-  sceneOrigin: boolean
+  sceneOrigin: boolean,
+  /** The world it is on if it is new. Left out, the one the story is on now. */
+  world?: string | null
 ): Promise<string | null> {
   const name = locationName?.trim()
   if (!name) return null
@@ -212,6 +233,7 @@ export async function resolveOrCreateLocationId(
       data: {
         campaignId,
         name,
+        world: world === undefined ? await worldOfNewPlace(tx, campaignId, candidates) : world,
         isDiscovered: sceneOrigin,
         // #378: same reasoning as the richer create path above — this is
         // the MAIN way real new places appear (a character moving

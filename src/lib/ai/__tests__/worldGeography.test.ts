@@ -17,12 +17,21 @@ describe('readGeography', () => {
       ],
       seas: [{ name: 'The Narrow Sea', x: 60, y: 40 }, { name: 'Nowhere Sea' }],
     }, request)!
-    expect(read.places).toEqual([{ name: 'Valehold', x: 100, y: 50, landmass: 'Weald', region: null, terrain: null, bearings: [] }])
+    expect(read.places).toEqual([{ name: 'Valehold', x: 100, y: 50, world: null, landmass: 'Weald', region: null, terrain: null, bearings: [] }])
     expect(read.added).toEqual([{
-      name: 'High Pass', x: 40, y: 10, landmass: null, region: null, terrain: 'mountains', bearings: [{ is: 'north', of: 'Valehold' }],
+      name: 'High Pass', x: 40, y: 10, world: null, landmass: null, region: null, terrain: 'mountains', bearings: [{ is: 'north', of: 'Valehold' }],
       description: 'A pass.', type: 'landmark', owner: 'House Vale',
     }])
     expect(read.seas).toEqual([{ name: 'The Narrow Sea', x: 60, y: 40 }])
+  })
+
+  it('sets places on another world apart, by the name that world already has', () => {
+    const places = ['Valehold', 'Mill', 'Fen', 'Perth'].map((name) => ({ name, description: null, type: null, x: null, y: null }))
+    const raw = (...worlds: Array<string | undefined>) => ({ places: places.map((p, i) => ({ name: p.name, x: 1, y: 1, world: worlds[i] })) })
+    const ask = { ...request, places, title: 'The Vale', worlds: ['Earth'] }
+    expect(readGeography(raw(undefined, 'the vale', undefined, 'earth'), ask)!.places.map((p) => p.world)).toEqual([null, null, null, 'Earth'])
+    // Nearly everything on "another" world means that is this one.
+    expect(readGeography(raw('Weald', 'Weald', 'Weald'), ask)!.places.every((p) => p.world === null)).toBe(true)
   })
 
   it('adds no more than it was asked to, and is null for nonsense', () => {

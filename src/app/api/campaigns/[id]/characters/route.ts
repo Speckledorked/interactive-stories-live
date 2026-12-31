@@ -1,5 +1,6 @@
 // src/app/api/campaigns/[id]/characters/route.ts
 import { withoutHiddenFeelings } from '@/lib/game/regard'
+import { chartHome } from '@/lib/game/homeWorld'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getUser } from '@/lib/auth'
@@ -101,6 +102,12 @@ export async function POST(
     }
 
     const character = await createCharacter(campaignId, user.userId, body)
+
+    // Their own world, on a map of its own. The character stands without it,
+    // and "Update this world" tries again for anybody it did not work for.
+    if (character.originFamiliarity === 'OUTSIDER') {
+      await chartHome(campaignId, character.id).catch((err) => console.error('Charting where they come from failed (non-critical):', err))
+    }
 
     // #508: which path they took. Client-reported and normalised to a
     // closed set — see creationPath.ts on why that is acceptable for this

@@ -15,6 +15,7 @@ vi.mock('@/lib/prisma', () => ({
     // #373: the social channel — word also travels through who an NPC
     // knows, not only through the map.
     npcTie: { findMany: vi.fn(async () => []) },
+    location: { findMany: vi.fn(async () => []) },
     eventWitness: { findMany: vi.fn(), createMany: vi.fn() },
     locationAdjacency: { findMany: vi.fn() },
   },

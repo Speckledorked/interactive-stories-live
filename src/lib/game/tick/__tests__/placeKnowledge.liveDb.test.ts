@@ -4,15 +4,19 @@
 //   RUN_DB_TESTS=1 npx vitest run placeKnowledge.liveDb
 
 import { readFileSync } from 'fs'
-import { describe, it, expect, beforeEach, afterEach, afterAll } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest'
 import { prisma } from '@/lib/prisma'
 import { buildWorldSummaryForAI } from '@/lib/ai/worldSummary'
+import { sketchHome } from '@/lib/ai/homeWorld'
+import { chartHomes } from '../../homeWorld'
 import { learnPlaces } from '../../placeKnowledge'
 import { simTurn } from '../../turnClock'
 import { worldMapFor } from '../../worldMap/view'
 import { tickInformation } from '../informationTick'
 import { tickPlaceKnowledge } from '../placeKnowledgeTick'
 import { persistWorldEvents } from '../worldEventLog'
+
+vi.mock('@/lib/ai/homeWorld', async (real) => ({ ...(await real<object>()), sketchHome: vi.fn() }))
 
 const describeIfDb = process.env.RUN_DB_TESTS === '1' ? describe : describe.skip
 
@@ -46,6 +50,7 @@ describeIfDb('what each character knows of places (real database)', () => {
   }
 
   beforeEach(async () => {
+    vi.mocked(sketchHome).mockReset()
     campaignId = (await prisma.campaign.create({ data: { title: 'Knowledge', aiSystemPrompt: 't', initialWorldSeed: 't' } })).id
     await prisma.worldMeta.create({ data: { campaignId, simulationTurn: 10 } })
     ids.Vale = (await prisma.faction.create({ data: { campaignId, name: 'Vale', isDiscovered: true } })).id
@@ -67,7 +72,7 @@ describeIfDb('what each character knows of places (real database)', () => {
     await ruin('Coldharbour', 11)
     await turn(11)
     expect(await onMap('Ash', 'Coldharbour')).toMatchObject({ condition: 'RUINED', known: 'NOW', here: ['Ash'] })
-    expect(await onMap('Wren', 'Coldharbour')).toMatchObject({ condition: 'STABLE', known: 'TOLD', here: [] })
+    expect(await onMap('Wren', 'Coldharbour')).toMatchObject({ condition: 'STABLE', known: 'NAMED', here: [] })
     for (const n of [12, 13, 14, 15]) await turn(n)
     expect((await onMap('Wren', 'Coldharbour'))!.condition).toBe('STABLE')
     await turn(16)
@@ -108,6 +113,66 @@ describeIfDb('what each character knows of places (real database)', () => {
     expect(admin.places).toHaveLength(2)
     expect((await map('Late', { role: 'ADMIN', everything: true })).places).toHaveLength(4)
     expect((await map('Late', { everything: true })).places).toHaveLength(2)
+  })
+
+  it('starts each of them with the map they would have', async () => {
+    await prisma.scene.deleteMany({ where: { campaignId } })
+    await place('Near Ruin', { locationType: 'ruin', ownerFactionId: null, population: null })
+    await place('Far Ruin', { locationType: 'ruin', ownerFactionId: null, population: null })
+    await road('Millford', 'Near Ruin', 1)
+    await road('Coldharbour', 'Far Ruin', 9)
+    await join('Local', 'Coldharbour', { homeland: 'Millford' })
+    await join('Newcomer', 'Millford', { originFamiliarity: 'NEWCOMER' })
+    await join('Outsider', 'Millford', { originFamiliarity: 'OUTSIDER' })
+    const knows = async (who: string) => Object.fromEntries((await map(who)).places.map((p) => [p.name, p.known]))
+    expect(await knows('Local')).toEqual({ Millford: 'VISITED', 'Near Ruin': 'TOLD', Coldharbour: 'NOW' })
+    expect(await knows('Newcomer')).toEqual({ Millford: 'NOW', Coldharbour: 'NAMED' })
+    expect(await knows('Outsider')).toEqual({ Millford: 'NOW' })
+  })
+
+  it('gives an outsider their own world, which nobody here knows until it is spoken of', async () => {
+    const at = (name: string, x: number, y: number) => ({ name, description: `${name}.`, type: 'city', x, y, landmass: 'Australia', region: null, terrain: 'coast' as const, population: 300_000 })
+    vi.mocked(sketchHome).mockResolvedValue({ world: 'Earth', startsThere: false, places: [at('Melbourne', 60, 80), at('Sydney', 70, 70), at('Millford', 10, 10)] })
+    await join('Jason', 'Millford', { originFamiliarity: 'OUTSIDER', homeland: 'Melbourne' })
+    expect(await chartHomes(campaignId)).toBe(0)
+    expect(await chartHomes(campaignId)).toBe(0)
+    expect(sketchHome).toHaveBeenCalledTimes(1)
+
+    const his = await map('Jason')
+    expect(his.places.map((p) => [p.name, p.world, p.known]).sort()).toEqual([['Melbourne', 'Earth', 'VISITED'], ['Millford', null, 'NOW'], ['Sydney', 'Earth', 'TOLD']])
+    // One road there, and none between the worlds.
+    const earth = await prisma.location.findMany({ where: { campaignId, world: 'Earth' }, select: { id: true } })
+    const edges = await prisma.locationAdjacency.findMany({ where: { campaignId } })
+    const isEarth = (id: string) => earth.some((p) => p.id === id)
+    expect(edges.filter((e) => isEarth(e.locationAId) !== isEarth(e.locationBId))).toEqual([])
+    expect(edges.filter((e) => isEarth(e.locationAId))).toHaveLength(1)
+
+    expect((await map('Ash')).places.some((p) => p.world)).toBe(false)
+    const told = Object.fromEntries((await buildWorldSummaryForAI(campaignId)).worldSummary.locations!.map((l) => [l.name, [l.known_to, l.ground]]))
+    expect(told.Melbourne).toEqual(['only Jason', expect.stringContaining('another world, Earth')])
+    await learnPlaces(prisma, campaignId, simTurn(11), { text: 'He speaks of Melbourne.', characterIds: [ids.Ash] })
+    expect(await onMap('Ash', 'Melbourne')).toMatchObject({ known: 'NAMED', world: 'Earth' })
+
+    // Gone home, he hears nothing of what happens here.
+    await prisma.character.update({ where: { id: ids.Jason }, data: { locationId: (await prisma.location.findFirstOrThrow({ where: { campaignId, name: 'Sydney' } })).id } })
+    await ruin('Coldharbour', 12)
+    for (const n of [12, 14, 20, 30]) await turn(n)
+    expect(await prisma.eventWitness.count({ where: { characterId: ids.Jason } })).toBe(0)
+    expect(await prisma.eventWitness.count({ where: { characterId: ids.Wren } })).toBeGreaterThan(0)
+    // Somewhere new he finds there is there.
+    const { resolveOrCreateLocationId } = await import('../../worldUpdaters/locations')
+    const id = await resolveOrCreateLocationId(prisma, campaignId, 'Bondi', true)
+    expect(await prisma.location.findUniqueOrThrow({ where: { id: id! } })).toMatchObject({ world: 'Earth' })
+  })
+
+  it('leaves an outsider for another try when their world cannot be worked out', async () => {
+    vi.mocked(sketchHome).mockResolvedValue(null)
+    await join('Jason', 'Millford', { originFamiliarity: 'OUTSIDER' })
+    expect(await chartHomes(campaignId)).toBe(1)
+    vi.mocked(sketchHome).mockResolvedValue({ world: null, places: [], startsThere: false })
+    expect(await chartHomes(campaignId)).toBe(0)
+    expect(await prisma.character.findUniqueOrThrow({ where: { id: ids.Jason } })).toMatchObject({ homeWorld: '' })
+    expect((await map('Jason')).places).toHaveLength(1)
   })
 
   it('leaves everybody already playing with the map they had', async () => {

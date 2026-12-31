@@ -150,7 +150,8 @@ export async function resolveCompletedAmbitions(
     if (outcome.success && ambitionGoal === 'EXPAND') {
       const [locations, rivalIds, adjacencyRows, homeLocation] = await Promise.all([
         prisma.location.findMany({
-          where: { campaignId },
+          // Nobody's borders reach another world.
+          where: { campaignId, world: null },
           select: { id: true, name: true, ownerFactionId: true, isContested: true },
         }),
         findRivalIds(factionTies(faction)),

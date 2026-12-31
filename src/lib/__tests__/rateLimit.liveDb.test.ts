@@ -13,7 +13,7 @@
 //
 //   RUN_DB_TESTS=1 npx vitest run rateLimit.liveDb
 
-import { describe, it, expect, afterEach, afterAll } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest'
 import { PrismaClient } from '@prisma/client'
 import { checkRateLimit } from '../rateLimit'
 
@@ -27,7 +27,15 @@ describeIfDb('checkRateLimit — real database (#295)', () => {
   const testKey = `1.2.3.4+ratelimit-live-test-${Date.now()}@example.com`
   const bucket = 'live-db-test-bucket'
 
+  // Windows start on the clock minute, so a run that straddles one would
+  // count its requests in two windows. Hold the clock still for each test.
+  beforeEach(() => {
+    const now = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(now)
+  })
+
   afterEach(async () => {
+    vi.restoreAllMocks()
     await prisma.rateLimitCounter.deleteMany({ where: { key: { startsWith: `${testKey}:` } } })
   })
 

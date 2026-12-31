@@ -83,6 +83,7 @@ describe('POST', () => {
     db.campaign.findUnique.mockResolvedValue({
       id: 'camp1', title: 'T', description: 'd', universe: 'Original', statLabels: null,
       corruptionTheme: { name: 'The Rot' },
+      harmTheme: { name: 'Wounds' },
       advancementTrack: { tiers: [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }], slotGroups: [] },
     })
     const response = await POST(req(), { params: { id: 'camp1' } })
@@ -100,6 +101,7 @@ describe('POST', () => {
     db.campaign.findUnique.mockResolvedValue({
       id: 'camp1', title: 'T', description: 'd', universe: 'Original', statLabels: null,
       corruptionTheme: { name: 'The Rot' },
+      harmTheme: { name: 'Wounds' },
       advancementTrack: null,
     })
     ;(generateWorldExtras as any).mockResolvedValue({
@@ -166,6 +168,7 @@ describe('POST', () => {
     ;(generateWorldExtras as any).mockResolvedValue({
       archetypes: [{ name: 'The Outsider', description: 'd', originFamiliarity: 'stranger', backstoryPrompts: [], glimpseCapabilityKeys: [] }],
       corruptionTheme: { name: 'The Rot' },
+      harmTheme: { name: 'Wounds' },
       advancementTrack: null, advancementTrackOutcome: 'declined',
     })
     db.campaignArchetype.createMany.mockResolvedValue({ count: 1 })

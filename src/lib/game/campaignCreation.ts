@@ -19,7 +19,7 @@ import {
 } from '@/lib/templates/campaign-templates'
 import { generateWorldFromTemplate, GeneratedCapability, GeneratedStatLabels, GeneratedFront, GeneratedNPC, GeneratedLocation } from '@/lib/ai/worldGenerator'
 import { generateWorldExtras, GeneratedWorldExtras } from '@/lib/ai/worldExtras'
-import { generateMoveFlavor, GeneratedMoveFlavor } from '@/lib/ai/moveFlavor'
+import { generateMoveFlavor, moveRows, GeneratedMoveFlavor } from '@/lib/ai/moveFlavor'
 import { generateCalendar } from '@/lib/ai/calendarGenerator'
 import { generateWorldRules, generatedRulesToWorldRules, GeneratedWorldRule } from '@/lib/ai/worldRulesGenerator'
 import { DEFAULT_CALENDAR, formatInGameDate, type GeneratedCalendar } from '@/lib/game/calendar'
@@ -350,19 +350,7 @@ export async function createCampaign(input: CreateCampaignInput) {
     // defaultMoves. Absence (no API key, generation failed) just means
     // resolution.ts falls back to each move's own generic display text.
     if (generatedMoveFlavor && generatedMoveFlavor.length > 0) {
-      const rollTypeByKey = new Map(playStyle.moves.map(m => [m.key, m.rollType]))
-      await tx.move.createMany({
-        data: generatedMoveFlavor.map(m => ({
-          campaignId: newCampaign.id,
-          baseMoveKey: m.baseMoveKey,
-          name: m.name,
-          trigger: m.trigger,
-          description: m.description,
-          rollType: rollTypeByKey.get(m.baseMoveKey) || null,
-          outcomes: m.outcomes,
-          category: 'basic',
-        })),
-      })
+      await tx.move.createMany({ data: moveRows(newCampaign.id, generatedMoveFlavor, playStyle.moves) })
       console.log(`🎲 Flavored ${generatedMoveFlavor.length} moves for "${title}"`)
     }
 

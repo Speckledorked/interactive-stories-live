@@ -44,6 +44,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'update-this-world',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'One button to bring an older world up to date',
+    body: [
+      'If your world was made before some of what the game can do now, its admin sees an update on the campaign page. One press does all of it: goes back to the wiki for its most important pages, fills in missing places and people, draws the map, and adds origin cards, voices, a banner and portraits.',
+      'It only adds. Your story, characters and factions stay as they are, though places may move on the map.',
+      'You can close the page while it works, and it tells you when it is done. If a part does not work it says which and why, and lets you try just that part again when that could help.',
+      'It is also at the top of the campaign settings.',
+    ],
+  },
+  {
     id: 'true-geography',
     version: '1.4',
     date: '2026-12-31',

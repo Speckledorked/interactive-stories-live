@@ -206,26 +206,45 @@ async function planWikiPages(
   const owned = await ownedWikiPages(job.campaignId)
   const fresh = candidates.filter(p => !owned.has(wikiPageKey(pageUrl(apiBase, p.title)) ?? ''))
 
-  const plan = fresh.length > 0
-    ? await planEssentials(apiBase, fresh, excludeCategories, WIKI_PAGES_BEFORE_RESEED)
-    : { order: [], kinds: {} }
+  const plan = await planEssentials(apiBase, candidates, excludeCategories, WIKI_PAGES_BEFORE_RESEED)
+  // Pages from before imports were sorted: mark the essential ones in place.
+  const isOwned = (title: string) => owned.has(wikiPageKey(pageUrl(apiBase, title)) ?? '')
+  const [held, wanted] = [plan.order.filter(isOwned), plan.order.filter(t => !isOwned(t))]
+  await markEssentials(job.campaignId, held.filter(t => Object.hasOwn(plan.kinds, t)).map(title => ({
+    title, kind: plan.kinds[title], sourceUrl: owned.get(wikiPageKey(pageUrl(apiBase, title))!)!,
+  })))
   return {
-    titles: plan.order.slice(0, WIKI_MAX_PAGES),
-    kinds: plan.kinds,
+    titles: wanted.slice(0, WIKI_MAX_PAGES),
+    kinds: Object.fromEntries(Object.entries(plan.kinds).filter(([title]) => !isOwned(title))),
     available: fresh.length,
     skipped: candidates.length - fresh.length,
   }
 }
 
-/** Pages this campaign already holds, from any earlier import. */
-async function ownedWikiPages(campaignId: string): Promise<Set<string>> {
+/** Tag pages already held the way a new import would have. */
+async function markEssentials(campaignId: string, pages: Array<{ title: string; kind: LoreKind; sourceUrl: string }>): Promise<void> {
+  for (const kind of new Set(pages.map(p => p.kind))) {
+    const ofKind = pages.filter(p => p.kind === kind)
+    const where = { campaignId, sourceUrl: { in: ofKind.map(p => p.sourceUrl) } }
+    await prisma.loreEntry.updateMany({
+      where: { ...where, tags: { isEmpty: true }, title: { in: ofKind.flatMap(p => [p.title, `${p.title} (part 1)`]) } },
+      data: { tags: [kind, LEAD_TAG] },
+    })
+    await prisma.loreEntry.updateMany({ where: { ...where, tags: { isEmpty: true } }, data: { tags: [kind] } })
+  }
+}
+
+/** Pages this campaign already holds, from any earlier import, and where each is filed. */
+async function ownedWikiPages(campaignId: string): Promise<Map<string, string>> {
   const rows = await prisma.loreEntry.findMany({
     where: { campaignId, sourceUrl: { not: null } },
     select: { sourceUrl: true },
     distinct: ['sourceUrl'],
   })
-  const keys = rows.map(r => wikiPageKey(r.sourceUrl!)).filter((k): k is string => k !== null)
-  return new Set(keys)
+  return new Map(rows.flatMap(r => {
+    const key = wikiPageKey(r.sourceUrl!)
+    return key ? [[key, r.sourceUrl!] as const] : []
+  }))
 }
 
 /** Host + title, so the same page matches however its URL was written. */

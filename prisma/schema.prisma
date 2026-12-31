@@ -610,6 +610,9 @@ model Campaign {
   // serverless invocation's time budget.
   reseedJobs ReseedJob[]
 
+  // "Update this world": bringing a world up to what the game can do now.
+  worldUpdateJobs WorldUpdateJob[]
+
   // Quest tracking: named objectives the AI GM opens/progresses/closes
   // through play (quest_changes in world_updates — see lib/game/stateUpdater.ts).
   quests Quest[]
@@ -3873,6 +3876,31 @@ model ReseedJob {
   // The completed run's summary (ReseedSummary), so the admin UI can
   // render exactly what changed without re-deriving it.
   summary Json?
+
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  startedAt  DateTime?
+  finishedAt DateTime?
+
+  @@index([campaignId, status])
+}
+
+// One press of "Update this world" (lib/game/worldUpdate). `steps` is what it
+// set out to do and what came of each, in order: UpdateStep[] in steps.ts.
+model WorldUpdateJob {
+  id         String   @id @default(cuid())
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  status    ReseedJobStatus @default(PENDING)
+  attempts  Int             @default(0) // at the current step
+  lastError String?
+  steps     Json
+  // Who pressed it, to be told how it went. No relation: they may be gone.
+  startedBy String
+
+  // See the identical field on ReseedJob.
+  alertedStuckAt DateTime?
 
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt

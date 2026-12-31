@@ -12,6 +12,7 @@
 // by, and it is worth testing directly.
 
 import { playStyleFor } from '@/lib/game/playStyles'
+import { timeScaleLabel } from '@/lib/game/timeScale'
 
 /** Shape of the simulation settings the admin page loads. */
 export interface SimulationSummaryInput {
@@ -21,6 +22,7 @@ export interface SimulationSummaryInput {
   defaultNpcCap: number
   worldTurnHours: number | null
   defaultWorldTurnHours: number
+  timeScaleHoursPerRealHour: number | null
   mapGenerationEnabled: boolean
   sceneImageGenerationEnabled: boolean
 }
@@ -63,6 +65,7 @@ export function simulationSummary(settings: SimulationSummaryInput): string {
   const parts = [
     `${factions} factions and ${npcs} NPCs per world turn`,
     `world advances every ${hours} in-game ${hours === 1 ? 'hour' : 'hours'}`,
+    `time between scenes: ${timeScaleLabel(settings.timeScaleHoursPerRealHour).replace(/^.*?: /, '')}`,
   ]
 
   // The paid toggles are named only when ON. Off is the default and the

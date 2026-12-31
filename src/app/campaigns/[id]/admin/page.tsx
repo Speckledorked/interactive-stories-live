@@ -1,6 +1,7 @@
 // src/app/campaigns/[id]/admin/page.tsx
 'use client'
 
+import { TIME_SCALE_OPTIONS, timeScaleLabel } from '@/lib/game/timeScale'
 import { PLAY_STYLE_LIST, playStyleFor } from '@/lib/game/playStyles'
 import { useEffect, useState } from 'react'
 import type { HealthBand } from '@/lib/game/campaignHealthBands'
@@ -219,6 +220,7 @@ export default function AdminPage() {
     sceneImageGenerationEnabled: boolean
     defaultFactionCap: number
     defaultNpcCap: number
+    timeScaleHoursPerRealHour: number | null
     defaultWorldTurnHours: number
   } | null>(null)
   const [worldEvents, setWorldEvents] = useState<any[]>([])
@@ -647,6 +649,7 @@ export default function AdminPage() {
           factionCap: simulationSettings.factionCap,
           npcCap: simulationSettings.npcCap,
           worldTurnHours: simulationSettings.worldTurnHours,
+          timeScaleHoursPerRealHour: simulationSettings.timeScaleHoursPerRealHour,
           mapGenerationEnabled: simulationSettings.mapGenerationEnabled,
           sceneImageGenerationEnabled: simulationSettings.sceneImageGenerationEnabled,
         }),
@@ -1490,6 +1493,42 @@ export default function AdminPage() {
                           })
                         }
                       />
+                    </div>
+
+                    <div className="mt-4">
+                      <label htmlFor="time-speed" className="block text-sm font-medium text-myth-ink-muted mb-1">
+                        Time between scenes
+                      </label>
+                      <p className="text-xs text-myth-ink-faint mb-2">
+                        How fast the calendar moves while nobody is playing. It catches up once a day.
+                        Faster time changes the seasons sooner, but factions and people still act about once a
+                        day, and the date can jump in the middle of an open scene. Nearly still leaves the world
+                        mostly waiting for you.
+                      </p>
+                      <Select
+                        id="time-speed"
+                        wrapperClassName="w-full max-w-xs"
+                        value={String(
+                          simulationSettings.timeScaleHoursPerRealHour === 1
+                            ? null
+                            : simulationSettings.timeScaleHoursPerRealHour
+                        )}
+                        onChange={(e) =>
+                          setSimulationSettings({
+                            ...simulationSettings,
+                            timeScaleHoursPerRealHour: e.target.value === 'null' ? null : Number(e.target.value),
+                          })
+                        }
+                      >
+                        {TIME_SCALE_OPTIONS.map((option) => (
+                          <option key={String(option.value)} value={String(option.value)}>{option.label}</option>
+                        ))}
+                        {timeScaleLabel(simulationSettings.timeScaleHoursPerRealHour).startsWith('Custom') && (
+                          <option value={String(simulationSettings.timeScaleHoursPerRealHour)}>
+                            {timeScaleLabel(simulationSettings.timeScaleHoursPerRealHour)}
+                          </option>
+                        )}
+                      </Select>
                     </div>
                     <Button
                       variant="primary"

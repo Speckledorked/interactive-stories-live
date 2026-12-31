@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { getUser } from '@/lib/auth'
 import { DEFAULT_FACTION_CAP, DEFAULT_NPC_CAP, MAX_FACTION_CAP, MAX_NPC_CAP } from '@/lib/game/tick/caps'
 import { DEFAULT_WORLD_TURN_HOURS } from '@/lib/game/tick/pacing'
+import { isValidTimeScale } from '@/lib/game/timeScale'
 import { getCampaignMembership, requireCampaignAdmin } from '@/lib/db/campaignAccess'
 
 export async function GET(
@@ -32,7 +33,7 @@ export async function GET(
       }),
       prisma.campaign.findUnique({
         where: { id: campaignId },
-        select: { mapGenerationEnabled: true, sceneImageGenerationEnabled: true },
+        select: { mapGenerationEnabled: true, sceneImageGenerationEnabled: true, timeScaleHoursPerRealHour: true },
       }),
     ])
 
@@ -42,6 +43,7 @@ export async function GET(
       worldTurnHours: worldMeta?.worldTurnHours ?? null,
       mapGenerationEnabled: campaign?.mapGenerationEnabled ?? false,
       sceneImageGenerationEnabled: campaign?.sceneImageGenerationEnabled ?? false,
+      timeScaleHoursPerRealHour: campaign?.timeScaleHoursPerRealHour ?? null,
       defaultFactionCap: DEFAULT_FACTION_CAP,
       defaultNpcCap: DEFAULT_NPC_CAP,
       defaultWorldTurnHours: DEFAULT_WORLD_TURN_HOURS,
@@ -118,19 +120,29 @@ export async function PATCH(
       )
     }
 
-    const campaignUpdateData: { mapGenerationEnabled?: boolean; sceneImageGenerationEnabled?: boolean } = {}
+    // Null means the default rate, and is stored as null.
+    if (body.timeScaleHoursPerRealHour != null && !isValidTimeScale(body.timeScaleHoursPerRealHour)) {
+      return NextResponse.json({ error: 'That time speed is out of range' }, { status: 400 })
+    }
+
+    const campaignUpdateData: {
+      mapGenerationEnabled?: boolean
+      sceneImageGenerationEnabled?: boolean
+      timeScaleHoursPerRealHour?: number | null
+    } = {}
+    if (body.timeScaleHoursPerRealHour !== undefined) campaignUpdateData.timeScaleHoursPerRealHour = body.timeScaleHoursPerRealHour
     if (body.mapGenerationEnabled !== undefined) campaignUpdateData.mapGenerationEnabled = body.mapGenerationEnabled
     if (body.sceneImageGenerationEnabled !== undefined) campaignUpdateData.sceneImageGenerationEnabled = body.sceneImageGenerationEnabled
 
     const updatedCampaign = Object.keys(campaignUpdateData).length === 0
       ? await prisma.campaign.findUnique({
           where: { id: campaignId },
-          select: { mapGenerationEnabled: true, sceneImageGenerationEnabled: true },
+          select: { mapGenerationEnabled: true, sceneImageGenerationEnabled: true, timeScaleHoursPerRealHour: true },
         })
       : await prisma.campaign.update({
           where: { id: campaignId },
           data: campaignUpdateData,
-          select: { mapGenerationEnabled: true, sceneImageGenerationEnabled: true },
+          select: { mapGenerationEnabled: true, sceneImageGenerationEnabled: true, timeScaleHoursPerRealHour: true },
         })
 
     const worldMeta = await prisma.worldMeta.update({
@@ -149,6 +161,7 @@ export async function PATCH(
       worldTurnHours: worldMeta.worldTurnHours,
       mapGenerationEnabled: updatedCampaign?.mapGenerationEnabled ?? false,
       sceneImageGenerationEnabled: updatedCampaign?.sceneImageGenerationEnabled ?? false,
+      timeScaleHoursPerRealHour: updatedCampaign?.timeScaleHoursPerRealHour ?? null,
       defaultFactionCap: DEFAULT_FACTION_CAP,
       defaultNpcCap: DEFAULT_NPC_CAP,
       defaultWorldTurnHours: DEFAULT_WORLD_TURN_HOURS,

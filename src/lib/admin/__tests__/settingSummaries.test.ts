@@ -20,6 +20,7 @@ const base: SimulationSummaryInput = {
   defaultNpcCap: 40,
   worldTurnHours: null,
   defaultWorldTurnHours: 6,
+  timeScaleHoursPerRealHour: null,
   mapGenerationEnabled: false,
   sceneImageGenerationEnabled: false,
 }
@@ -78,6 +79,12 @@ describe('world simulation', () => {
     const summary = simulationSummary({ ...base, factionCap: 30, worldTurnHours: 1 })
     expect(summary).toContain('30 factions')
     expect(summary).toContain('every 1 in-game hour')
+  })
+
+  it('says how fast time passes between scenes', () => {
+    expect(simulationSummary(base)).toContain('a day for a day')
+    expect(simulationSummary({ ...base, timeScaleHoursPerRealHour: 7 })).toContain('about a week a day')
+    expect(simulationSummary({ ...base, timeScaleHoursPerRealHour: 12 })).toContain('12 in-game days a day')
   })
 
   it('names a paid generator only when it is on', () => {

@@ -99,7 +99,7 @@ describe('PATCH', () => {
     expect(db.campaign.update).toHaveBeenCalledWith({
       where: { id: 'camp1' },
       data: { sceneImageGenerationEnabled: true },
-      select: { mapGenerationEnabled: true, sceneImageGenerationEnabled: true },
+      select: { mapGenerationEnabled: true, sceneImageGenerationEnabled: true, timeScaleHoursPerRealHour: true },
     })
     expect(body.sceneImageGenerationEnabled).toBe(true)
   })
@@ -113,7 +113,7 @@ describe('PATCH', () => {
     expect(db.campaign.update).toHaveBeenCalledWith({
       where: { id: 'camp1' },
       data: { mapGenerationEnabled: true, sceneImageGenerationEnabled: true },
-      select: { mapGenerationEnabled: true, sceneImageGenerationEnabled: true },
+      select: { mapGenerationEnabled: true, sceneImageGenerationEnabled: true, timeScaleHoursPerRealHour: true },
     })
   })
 
@@ -190,5 +190,28 @@ describe('unauthenticated access (#426)', () => {
     const response = await GET(getRequest(), { params: { id: 'camp1' } })
 
     expect(response.status).toBe(401)
+  })
+})
+
+describe('PATCH time speed', () => {
+  beforeEach(() => {
+    db.worldMeta.update.mockResolvedValue({ factionCap: null, npcCap: null, worldTurnHours: null })
+    db.campaign.update.mockImplementation(({ data }: any) => Promise.resolve(data))
+  })
+
+  it('saves a speed, and null to go back to the default', async () => {
+    for (const timeScaleHoursPerRealHour of [7, null]) {
+      const response = await PATCH(patchRequest({ timeScaleHoursPerRealHour }), { params: { id: 'camp1' } })
+      expect((await response.json()).timeScaleHoursPerRealHour).toBe(timeScaleHoursPerRealHour)
+      expect(db.campaign.update).toHaveBeenLastCalledWith(expect.objectContaining({ data: { timeScaleHoursPerRealHour } }))
+    }
+  })
+
+  it('refuses a speed that would freeze, reverse or run away with the calendar', async () => {
+    for (const timeScaleHoursPerRealHour of [0, -1, 721, '7']) {
+      const response = await PATCH(patchRequest({ timeScaleHoursPerRealHour }), { params: { id: 'camp1' } })
+      expect(response.status).toBe(400)
+    }
+    expect(db.campaign.update).not.toHaveBeenCalled()
   })
 })

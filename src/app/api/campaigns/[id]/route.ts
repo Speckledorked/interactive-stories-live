@@ -2,6 +2,7 @@
 // Get specific campaign details
 // GET /api/campaigns/:id
 
+import { isValidTimeScale } from '@/lib/game/timeScale'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { visibleTo } from '@/lib/api/visibility'
@@ -225,7 +226,7 @@ export async function PATCH(
     // afternoon.
     if (timeScaleHoursPerRealHour !== undefined && timeScaleHoursPerRealHour !== null) {
       const rate = Number(timeScaleHoursPerRealHour)
-      if (!Number.isFinite(rate) || rate <= 0 || rate > 24 * 30) {
+      if (!isValidTimeScale(rate)) {
         return NextResponse.json<ErrorResponse>(
           { error: 'Time scale must be a positive number of in-game hours per real hour, at most 720' },
           { status: 400 }

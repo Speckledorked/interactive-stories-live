@@ -7,7 +7,7 @@ vi.mock('@/lib/prisma', () => ({
     locationAdjacency: { findMany: vi.fn() },
     war: { findMany: vi.fn() },
     army: { findMany: vi.fn(async () => []) },
-    faction: { findUnique: vi.fn(), update: vi.fn() },
+    faction: { findMany: vi.fn(async () => []), findUnique: vi.fn(), update: vi.fn() },
   },
 }))
 
@@ -375,7 +375,7 @@ describe('tickLogistics (DB handler)', () => {
     vi.mocked(prisma.supplyRoute.findMany).mockResolvedValueOnce([
       { id: 'route1', fromLocationId: 'loc1', toLocationId: 'loc2', isBlockaded: false },
     ] as any)
-    vi.mocked(prisma.war.findMany).mockResolvedValueOnce([{ contestedLocationId: 'loc1' }] as any)
+    vi.mocked(prisma.war.findMany).mockResolvedValueOnce([{ contestedLocationId: 'loc1', participants: [] }] as any)
 
     const result = await tickLogistics(baseCtx())
 
@@ -411,7 +411,7 @@ describe('tickLogistics (DB handler)', () => {
     vi.mocked(prisma.supplyRoute.findMany).mockResolvedValueOnce([
       { id: 'route1', fromLocationId: 'loc1', toLocationId: 'loc2', isBlockaded: true },
     ] as any)
-    vi.mocked(prisma.war.findMany).mockResolvedValueOnce([{ contestedLocationId: 'loc1' }] as any)
+    vi.mocked(prisma.war.findMany).mockResolvedValueOnce([{ contestedLocationId: 'loc1', participants: [] }] as any)
 
     await tickLogistics(baseCtx())
 

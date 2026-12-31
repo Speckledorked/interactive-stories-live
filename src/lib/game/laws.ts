@@ -20,6 +20,10 @@ export interface Law {
   label: string
   /** What it does, as somebody living under it would put it. */
   does: string
+  /** What somebody walking in would meet, for the storyteller. */
+  here: string
+  /** What it makes a crime, for judging whether an action breaks it. */
+  forbids: string | null
   /** Moved every turn it stands. */
   resources: number
   stability: number
@@ -35,35 +39,67 @@ export interface Law {
 export const LAWS: Record<FactionLawKind, Law> = {
   HEAVY_DUES: {
     label: 'Heavy dues', does: 'Everybody pays more. The stores fill and tempers fray.',
+    here: 'Collectors are at the gate and in the market, everything costs more, and people hide what they have. Expect to be charged for coming in, trading or staying.',
+    forbids: 'dodging what is owed: smuggling, lying to a collector, trading where the collectors cannot see',
     resources: 2, stability: -1, military: 0, hold: -1, pleases: ['COFFERS'], angers: ['COMMONS'], against: 'LIGHT_DUES',
   },
   LIGHT_DUES: {
     label: 'Light dues', does: 'Everybody pays less. People breathe easier and the stores run down.',
+    here: 'Little is asked of anybody, stalls are busy, and public works go undone for want of money.',
+    forbids: null,
     resources: -2, stability: 1, military: 0, hold: 1, pleases: ['COMMONS'], angers: ['COFFERS'], against: 'HEAVY_DUES',
   },
   CALL_TO_ARMS: {
     label: 'Call to arms', does: 'Anybody able can be made to serve. The ranks grow and the work at home goes undone.',
+    here: 'Recruiters go door to door and stop able strangers in the street. Everybody fit to serve is on the rolls or explaining why not, and workshops and fields stand short of hands.',
+    forbids: 'refusing, hiding from or lying to the recruiters, or helping somebody else get out of serving',
     resources: -1, stability: 0, military: 2, hold: 0, pleases: ['SWORDS'], angers: ['COMMONS'], against: null,
   },
   MARTIAL_LAW: {
     label: 'Martial law', does: 'Curfews, patrols and hard sentences. Quiet, at a price in coin and goodwill.',
+    here: 'There is a curfew after dark. Patrols stop people and ask their business, weapons are taken or tied down, gatherings are broken up, and sentences are quick and hard.',
+    forbids: 'drawing a weapon, fighting, going about after dark, gathering a crowd, or resisting or lying to a patrol',
     resources: -1, stability: 1, military: 0, hold: -1, pleases: ['ORDER', 'SWORDS'], angers: ['COMMONS'], against: 'OPEN_COUNCIL',
   },
   OPEN_COUNCIL: {
     label: 'Open council', does: 'Decisions are argued in the open. People feel heard, and nothing is done quickly.',
+    here: 'Decisions are argued in public and anybody may stand up and speak, so everything takes time and everybody has an opinion on it.',
+    forbids: null,
     resources: 0, stability: 1, military: -1, hold: 1, pleases: ['COMMONS', 'COFFERS'], angers: ['ORDER', 'SWORDS'], against: 'MARTIAL_LAW',
   },
   CLOSED_BORDERS: {
     label: 'Closed borders', does: 'Strangers are turned away, and most refugees with them. Safer, and poorer.',
+    here: 'Strangers are stopped, questioned and turned back. Those already inside are watched and asked for papers or somebody to vouch for them, and foreign goods are scarce.',
+    forbids: 'getting a stranger or foreign goods in or out unseen, or passing for somebody who belongs',
     resources: -1, stability: 1, military: 0, hold: 0, pleases: ['ORDER'], angers: ['COFFERS'], against: 'OPEN_BORDERS',
   },
   OPEN_BORDERS: {
     label: 'Open borders', does: 'Anybody may come and trade or stay. Coin and refugees arrive, and so does trouble.',
+    here: 'The roads are full, foreign traders and newcomers are everywhere, and nobody asks who you are.',
+    forbids: null,
     resources: 1, stability: -1, military: 0, hold: 0, pleases: ['COFFERS'], angers: ['ORDER'], against: 'CLOSED_BORDERS',
   },
 }
 export const LAW_KINDS = Object.keys(LAWS) as FactionLawKind[]
 export const MOST_LAWS = 3
+
+/** Pure: the laws somebody standing here lives with, as the storyteller is told them. */
+export const lawsOnTheGround = (kinds: FactionLawKind[]): string =>
+  kinds.map((kind) => `${LAWS[kind].label}. ${LAWS[kind].here}`).join(' ')
+
+/** Pure: what the laws here make a crime. Null where nothing is. */
+export function crimesHere(kinds: FactionLawKind[]): string | null {
+  const crimes = kinds.flatMap((kind) => (LAWS[kind].forbids ? `${LAWS[kind].label.toLowerCase()} (${LAWS[kind].forbids})` : []))
+  return crimes.length > 0 ? crimes.join('; ') : null
+}
+
+/** Somebody a faction thinks this well of is let past where others are stopped. */
+const LAW_LOOKS_AWAY = 2
+
+/** Pure: whether the law here is any trouble to them. Not to whoever makes
+ *  it, nor to somebody its keepers trust. */
+export const lawBinds = (characterId: string, leaderCharacterId: string | null, standing: number): boolean =>
+  leaderCharacterId !== characterId && standing < LAW_LOOKS_AWAY
 
 /** To a request, the first two; to somebody trying to take over, the rest. */
 export type Answer = 'GRANT' | 'REFUSE' | 'FACE' | 'BUY_OFF' | 'CAST_OUT' | 'STEP_DOWN'

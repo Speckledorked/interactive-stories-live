@@ -1041,6 +1041,7 @@ model FactionLaw {
   turnRepealed Int? // SIMULATION turn. Null while it stands.
 
   faction Faction @relation(fields: [factionId], references: [id], onDelete: Cascade)
+  levies  Debt[]
 
   @@index([factionId, turnRepealed])
 }
@@ -1245,6 +1246,11 @@ model Debt {
   counterpartyId   String?
   counterpartyName String
 
+  /// Service owed under a call to arms. One for each time the law comes in.
+  lawId  String?
+  /// When the player was told of it.
+  toldAt DateTime?
+
   description String // what the favor was — the fiction that created it
   status      DebtStatus @default(OUTSTANDING)
   resolution  String? // how it ended (honored, refused, forgiven...)
@@ -1254,11 +1260,14 @@ model Debt {
   createdAt    DateTime  @default(now())
   resolvedAt   DateTime?
 
-  campaign  Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  campaign  Campaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  character Character   @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  law       FactionLaw? @relation(fields: [lawId], references: [id], onDelete: SetNull)
 
+  @@unique([characterId, lawId])
   @@index([campaignId])
   @@index([characterId, status])
+  @@index([lawId])
 }
 
 //

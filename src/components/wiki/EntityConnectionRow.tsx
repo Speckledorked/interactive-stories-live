@@ -76,7 +76,7 @@ export function EntityConnectionRow({ connections }: { connections: EntityConnec
           state with immediate consequences for anyone standing in it. */}
       {cutOff && <TagRow tags={['Cut off']} />}
       <NameLine label="Supplied from" names={open} />
-      <NameLine label="Blockaded" names={blockaded} />
+      <NameLine label="Cut off from" names={blockaded} />
       {fleeingTo.length > 0 && (
         <div className="flex min-w-0 items-baseline gap-2">
           <span className="flex-shrink-0 font-mono text-[10px] uppercase tracking-wider text-myth-ink-faint">

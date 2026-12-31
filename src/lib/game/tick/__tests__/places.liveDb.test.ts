@@ -61,7 +61,7 @@ describeIfDb('places as the storyteller sees them (real database)', () => {
   it.each([buildWorldSummaryForAI, buildOptimizedWorldSummary])('tells it what has become of a place and how far it is', async (build) => {
     let prompt = await told(build)
     expect(line(prompt, 'Ashgate')).toContain('Lies in the mountains | Right now: in ruins; all but empty of people; many of its people have fled lately')
-    expect(line(prompt, 'Coldharbour')).toContain('home to thousands; trade on one of its roads is blockaded')
+    expect(line(prompt, 'Coldharbour')).toContain('home to thousands; trade on one of its roads is not getting through')
     expect(line(prompt, 'The Heron')).toContain('THE PARTY IS HERE')
     expect(line(prompt, 'Millford [')).toContain('THE PARTY IS HERE | Lies on a river, The Vale')
     expect(prompt).toContain('From Millford, on foot: Ashgate about 2 days; Coldharbour about 3 days')
@@ -69,7 +69,7 @@ describeIfDb('places as the storyteller sees them (real database)', () => {
 
     await prisma.supplyRoute.updateMany({ where: { campaignId }, data: { isBlockaded: true } })
     prompt = await told(build)
-    expect(line(prompt, 'Millford [')).toContain('cut off: the trade that supplies it is blockaded')
+    expect(line(prompt, 'Millford [')).toContain('cut off: the trade that supplies it is not getting through')
   })
 
   it('makes a journey take as long as the road', async () => {

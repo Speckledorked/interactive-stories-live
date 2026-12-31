@@ -48,6 +48,7 @@ import { elapsedInGameHours, resolveWorldTurnHours } from './tick/pacing'
 import { learnPlaces } from './placeKnowledge'
 import { hoursTravelled, whereTheyStand } from './travelTime'
 import { ensureSurgeCorruptionChanges } from './corruption'
+import { ensureCaughtCosts } from './standing'
 import { aggregateInventoryItems, describeAggregatedItem } from './itemRegistry'
 import { reportError } from '@/lib/monitoring'
 import { checkAndCreateMilestone } from './campaignMilestone'
@@ -303,6 +304,13 @@ async function performResolution(
       ensureSurgeCorruptionChanges(aiResponse.world_updates as any, surgedCharacters)
       console.log(`😈 Corruption surge invoked by: ${surgedCharacters.map(c => c.characterName).join(', ')}`)
     }
+
+    ensureCaughtCosts(
+      aiResponse.world_updates as any,
+      (aiRequest.action_mechanics || []).flatMap((m) =>
+        m.lawBroken && m.outcome === 'miss' ? [{ characterId: m.characterId, characterName: m.characterName, lawOf: m.lawBroken }] : []
+      )
+    )
 
     // 6. Apply world updates to database
     console.log('💾 Applying world updates...')

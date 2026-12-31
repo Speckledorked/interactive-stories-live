@@ -81,6 +81,8 @@ const ROSTER_EXEMPT_HANDLERS = new Set([
   'territoryLoyaltyTick.ts',
   // Debts and loans are per-CONTRACT, not per-faction.
   'economyTick.ts',
+  // Goods cross everybody's land, rostered or not.
+  'logisticsTick.ts',
 ])
 
 describe('tick handlers do not resolve their own entity roster (#375)', () => {

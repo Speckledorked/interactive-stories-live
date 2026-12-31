@@ -260,6 +260,14 @@ const PHRASINGS: Record<string, Phrasing> = {
 
   // --- factions: how they are run ---
   'faction.lawEnacted': { kind: 'power', values: Object.fromEntries(LAW_KINDS.map((kind) => [kind, (n: string) => `${n} now lives under ${LAWS[kind].label.toLowerCase()}.`])) },
+  'faction.borderTrade': {
+    kind: 'power',
+    values: {
+      CUT: (n) => `${n} has lost trade to a neighbor's closed borders.`,
+      FLOWING: (n) => `${n} is growing richer on trade with a neighbor.`,
+      HELD: (n) => `${n} cannot get its goods past a neighbor's closed borders.`,
+    },
+  },
   'faction.lawRepealed': { kind: 'power', flat: (n) => `${n} has done away with one of its laws.` },
   'faction.petition': { kind: 'power', flat: (n) => `Somebody in ${n} has put a request to its leader.` },
   'faction.petitionRefused': { kind: 'power', flat: (n) => `${n} has turned down one of its own.` },

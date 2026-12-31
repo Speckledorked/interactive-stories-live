@@ -237,6 +237,7 @@ export function mapLocationsForPrompt(locations: any[], discoveredFactionIds: Se
     state: places.state.get(l.id) || undefined,
     known_to: places.knownTo.get(l.id),
     party_is_here: places.here.has(l.id) || undefined,
+    law: places.law.get(l.id),
     // World Sim Phase 1: persistent weather, ticked independently of the
     // player. Reference this in narration instead of inventing weather.
     weather: l.weather,

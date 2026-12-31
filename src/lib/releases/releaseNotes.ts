@@ -44,6 +44,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'laws-you-can-feel',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Laws you can feel',
+    body: [
+      'The law where you are standing now shows. Under martial law there are patrols and a curfew. Under heavy dues there are collectors at the gate. Behind closed borders, strangers get questions.',
+      'You can break the law, but it is harder with its keepers about, and being caught costs you with whoever made it. Leaders and people they trust are let past.',
+      'A call to arms can call you. If you are on that ground when the recruiters come, you owe service until you serve, get out of it, or the law ends. You will be told.',
+      'Border laws reach the neighbors. Closing a border costs everybody who traded across it, and can hold up goods that have no other way home. Opening one makes the neighbors richer too.',
+    ],
+  },
+  {
     id: 'secrets-used',
     version: '1.4',
     date: '2026-12-31',

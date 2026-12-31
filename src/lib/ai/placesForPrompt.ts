@@ -3,6 +3,7 @@
 
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { MOST_LAWS, lawsOnTheGround } from '@/lib/game/laws'
 import { describeJourney, roadsFrom } from '@/lib/game/journeys'
 import { deriveConditionTags } from '@/lib/game/tick/locationConditionTick'
 import { resolveWorldTurnHours } from '@/lib/game/tick/pacing'
@@ -53,7 +54,7 @@ export function describeTrade(placeId: string, trade: Trade[], known: Map<string
   }
   const shut = mine.filter((t) => t.isBlockaded || stormy(t.fromLocationId) || stormy(t.toLocationId))
   if (shut.length === 0) return null
-  const why = shut.some((t) => t.isBlockaded) ? 'blockaded' : 'closed by the weather'
+  const why = shut.some((t) => t.isBlockaded) ? 'not getting through' : 'held up by the weather'
   if (shut.length === mine.length) return `cut off: the trade that supplies it is ${why}, so goods are running short`
   const names = shut.flatMap((t) => known.get(t.fromLocationId === placeId ? t.toLocationId : t.fromLocationId)?.name ?? [])
   return `trade ${names.length > 0 ? `with ${names.join(' and ')}` : 'on one of its roads'} is ${why}`
@@ -77,6 +78,8 @@ function describeGround(place: Place): string {
 export interface PlacesForPrompt {
   /** Places the party is standing in, or on whose ground they are. */
   here: ReadonlySet<string>
+  /** The law where the party stands, in words. */
+  law: ReadonlyMap<string, string>
   state: ReadonlyMap<string, string>
   ground: ReadonlyMap<string, string>
   /** Who in the scene knows a place, where not all of them do. */
@@ -85,7 +88,7 @@ export interface PlacesForPrompt {
   journeys: string[]
 }
 
-const NOWHERE: PlacesForPrompt = { here: new Set(), state: new Map(), ground: new Map(), knownTo: new Map(), journeys: [] }
+const NOWHERE: PlacesForPrompt = { here: new Set(), law: new Map(), state: new Map(), ground: new Map(), knownTo: new Map(), journeys: [] }
 
 /** Pure. "Ford is about 2 days on foot, in the hills". */
 export function describeJourneys(standing: string[], places: Place[], edges: AdjacencyEdge[], hoursPerStep: number): { here: Set<string>; journeys: string[] } {
@@ -136,8 +139,18 @@ export async function loadPlacesForPrompt(
   const fled = new Set(flights.map((f) => f.targetId))
   const standing = [...new Set(characters.flatMap((c) => c.locationId ?? []))].sort()
   const { here, journeys } = describeJourneys(standing, places, edges, resolveWorldTurnHours(meta))
+  const holders = await prisma.faction.findMany({
+    where: { campaignId, isActive: true, id: { in: [...here].flatMap((id) => known.get(id)?.ownerFactionId ?? []) } },
+    select: { id: true, laws: { where: { turnRepealed: null }, orderBy: { turnEnacted: 'asc' }, take: MOST_LAWS, select: { kind: true } } },
+    take: here.size,
+  })
+  const lawOf = new Map(holders.map((f) => [f.id, lawsOnTheGround(f.laws.map((l) => l.kind))]))
   return {
     here,
+    law: new Map([...here].flatMap((id) => {
+      const law = lawOf.get(known.get(id)?.ownerFactionId ?? '')
+      return law ? [[id, law] as const] : []
+    })),
     journeys,
     knownTo: new Map(places.flatMap((p) => {
       const who = started.filter((c) => knows.has(`${c.id}:${p.id}`) || c.locationId === p.id)

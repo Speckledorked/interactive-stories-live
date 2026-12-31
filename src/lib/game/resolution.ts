@@ -27,6 +27,7 @@ import { isViolent, outcomeForStyle, playStyleFor, type PlayStyle } from './play
 import { MAX_CORRUPTION, CORRUPTION_SURGE_BONUS, hasCorruptionTheme } from './corruption'
 import { proficiencyBand, ProficiencyBand } from './capabilities'
 import { effectiveStandingModifier } from './standing'
+import { crimesHere, lawBinds } from './laws'
 import { checkCorruptionGate } from './corruptionGates'
 import { conditionStatModifier } from './harm'
 import { gatherStats, governingStat, statLabelFor, statsForPrompt, type StatKey, type StoredStatLabels } from './statLabels'
@@ -68,6 +69,8 @@ export interface ActionClassification {
   // (see lib/game/corruption.ts) — grants the surge bonus at roll time.
   // Optional: absent means false.
   accepts_bargain?: boolean
+  /** The action does what a law in force where they stand forbids. */
+  breaks_law?: boolean
   // The id of a listed perk/signature-ability whose trigger the classifier
   // judged this action clearly matches, or null. Perks ("+1 forward when
   // you have time to prepare") and earned Abilities
@@ -121,6 +124,9 @@ export interface ActionMechanics {
   // distinctly from conditionMod/conditionStatMod below — those are the
   // CHARACTER's status effects, this is the LOCATION's.
   siteConditionMod: number
+  /** Whose law this broke, and what being watched for it cost. */
+  lawBroken: string | null
+  lawMod: number
   harmPenalty: number
   // Sum of active conditions' rollModifier (see conditionPenalty below).
   conditionMod: number
@@ -429,6 +435,8 @@ export interface RollContext {
   isContestedLocation?: boolean | null
   /** #109 — see locationConditionPenalty. */
   locationConditionScore?: number | null
+  /** Whose law is in force where they stand, when it binds them. */
+  lawOf?: string | null
   /**
    * The scene this roll belongs to. Required for a zone to count at all:
    * resolveZoneForScene discards a stored position from a different scene,
@@ -448,7 +456,7 @@ export function computeMechanics(
   rng: Rng,
   context: RollContext = {}
 ): ActionMechanics | null {
-  const { faction, relationship, debts, weather, moveFlavor, isContestedLocation, locationConditionScore, sceneId, playStyle = playStyleFor(null) } = context
+  const { faction, relationship, debts, weather, moveFlavor, isContestedLocation, locationConditionScore, lawOf, sceneId, playStyle = playStyleFor(null) } = context
   if (classification.move_name === 'no_roll') return null
   const move = playStyle.moves.find(m => m.name === classification.move_name)
   if (!move) return null
@@ -521,6 +529,10 @@ export function computeMechanics(
   // locationConditionPenalty above.
   const siteConditionMod = locationConditionPenalty(locationConditionScore)
 
+  // Breaking the law with its keepers about is harder than the same act elsewhere.
+  const lawBroken = classification.breaks_law && lawOf ? lawOf : null
+  const lawMod = lawBroken ? -1 : 0
+
   // Debt leverage with whoever this action is aimed at: a favor they owe
   // you helps, one you owe them hurts. See debtModifier.
   const debtMod = debtModifier(debts)
@@ -570,7 +582,7 @@ export function computeMechanics(
 
   const harmMod = harmPenalty(character.harm)
   const dice: [number, number] = [rollD6(rng), rollD6(rng)]
-  const total = dice[0] + dice[1] + statMod + capabilityMod + standingMod + relationshipMod + reflectedMod + debtMod + weatherMod + contestedMod + siteConditionMod + zoneMod + conditionMod + conditionStatMod + signatureMod + harmMod + corruptionSurgeBonus
+  const total = dice[0] + dice[1] + statMod + capabilityMod + standingMod + relationshipMod + reflectedMod + debtMod + weatherMod + contestedMod + siteConditionMod + lawMod + zoneMod + conditionMod + conditionStatMod + signatureMod + harmMod + corruptionSurgeBonus
   const violent = isViolent(move.key, engagement)
   const outcome = outcomeForStyle(playStyle, total, violent)
   // Flavor overrides display only, and only where it actually supplied text
@@ -599,6 +611,8 @@ export function computeMechanics(
     isContestedLocation: Boolean(isContestedLocation),
     contestedMod,
     siteConditionMod,
+    lawBroken,
+    lawMod,
     reflectedMod,
     debtCounterparty,
     debtMod,
@@ -749,6 +763,7 @@ export function parseClassifications(
       faction_name: factionName,
       npc_name: npcName,
       accepts_bargain: c.accepts_bargain,
+      breaks_law: c.breaks_law,
       matched_signature_id: c.matched_signature_id || null,
       engagement: isEngagement(c.engagement) ? c.engagement : null,
       moves_to_zone: isZonePosition(c.moves_to_zone) ? c.moves_to_zone : null,
@@ -797,7 +812,9 @@ async function classifyActions(
   campaignId: string,
   sceneId: string,
   playStyle: PlayStyle,
-  statLabels: unknown
+  statLabels: unknown,
+  /** What is a crime where each of them stands, by character. */
+  crimes: ReadonlyMap<string, string>
 ): Promise<ClassificationAttempt> {
   // Provider fallback (see lib/ai/classification.ts): OpenAI first,
   // Anthropic second. A provider that is not configured is skipped, not
@@ -827,7 +844,7 @@ async function classifyActions(
       // isn't one — closing the quote and continuing was the whole
       // escape. delimitPlayerText also strips the fence from the input,
       // so a player cannot emit a closing marker.
-      return `${i}. ${character?.name || 'Unknown'} [currently ${band}]${knownCaps ? ` [known abilities: ${knownCaps}]` : ''}${signatures ? ` [perks/signature abilities: ${signatures}]` : ''}${character?.pendingBargainOffer ? ` [OPEN BARGAIN: ${character.pendingBargainOffer}]` : ''}\n${delimitPlayerText(a.actionText)}`
+      return `${i}. ${character?.name || 'Unknown'} [currently ${band}]${knownCaps ? ` [known abilities: ${knownCaps}]` : ''}${signatures ? ` [perks/signature abilities: ${signatures}]` : ''}${character?.pendingBargainOffer ? ` [OPEN BARGAIN: ${character.pendingBargainOffer}]` : ''}${crimes.has(actionCharacterIds[i]) ? ` [AGAINST THE LAW HERE: ${crimes.get(actionCharacterIds[i])}]` : ''}\n${delimitPlayerText(a.actionText)}`
     })
     .join('\n')
 
@@ -850,11 +867,12 @@ Rules:
 - faction_name: if the action is social/political leverage aimed at (or invoking the name/backing of) one of the listed FACTIONS — negotiating with its members, trading on its reputation, moving through its territory openly — name that faction exactly as listed; else null. Physical actions with no social dimension get null.
 - npc_name: if the action is aimed at persuading, appealing to, threatening, or otherwise leveraging ONE SPECIFIC NPC's personal opinion of the character (not their faction's) — name that NPC exactly as listed; else null. An action can name a faction OR an NPC OR neither, but naming both only makes sense if the character is explicitly working an individual within their own institution.
 - accepts_bargain: true ONLY if that action's line shows an [OPEN BARGAIN: ...] AND the action clearly reaches for / accepts / draws on that offered power. Refusing it, ignoring it, or doing something unrelated is false. Actions with no open bargain are always false.
-- matched_signature_id: if that action's line lists [perks/signature abilities] and this action clearly and specifically matches ONE of their trigger descriptions, return that exact id; else null. Be conservative — most actions match none, and an action can match at most one. Never invent an id not listed for that character.
+${crimes.size > 0 ? `- breaks_law: true ONLY if that action's line shows [AGAINST THE LAW HERE: ...] and the action itself does one of the things listed there. Merely being near it, talking about it or doing something else unpleasant is false.
+` : ''}- matched_signature_id: if that action's line lists [perks/signature abilities] and this action clearly and specifically matches ONE of their trigger descriptions, return that exact id; else null. Be conservative — most actions match none, and an action can match at most one. Never invent an id not listed for that character.
 - engagement: how the action reaches its target. "melee" = bodily, at arm's length (a blade, a fist, a grapple). "ranged" = a weapon or effect crossing open distance (a bow, a thrown knife, a bolt of power). "social" = aimed at a person's mind (persuading, threatening, lying to, appealing to someone present). null = the action isn't reaching for a target at all (bracing a door, searching a room, holding your nerve, running). Most actions are null — do not stretch to fit one.
 - moves_to_zone: the range band the action itself MOVES the character to — "close" (in among them), "near" (a step away), "far" (across the space), "distant" (out of the confrontation). Set this ONLY when the action text explicitly changes their distance (charging in, backing off, taking cover across the room). Return null when the action doesn't move them, which is most of the time — each character's current band is shown in brackets on their line and carries over on its own.
 
-Return JSON: {"classifications": [{"action_index": 0, "move_name": "Act Under Fire", "stat_key": "cool", "capability_key": "Swordplay", "faction_name": null, "npc_name": null, "accepts_bargain": false, "matched_signature_id": null, "engagement": "melee", "moves_to_zone": null}]}`
+Return JSON: {"classifications": [{"action_index": 0, "move_name": "Act Under Fire", "stat_key": "cool", "capability_key": "Swordplay", "faction_name": null, "npc_name": null, "accepts_bargain": false, ${crimes.size > 0 ? '"breaks_law": false, ' : ''}"matched_signature_id": null, "engagement": "melee", "moves_to_zone": null}]}`
 
   const startTime = Date.now()
   for (const provider of providers) {
@@ -975,7 +993,12 @@ export async function resolveActionMechanics(
       // to a currentLocation name-string match — see below) below.
       prisma.location.findMany({
         where: { campaignId },
-        select: { id: true, name: true, weather: true, weatherSeverity: true, isContested: true, conditionScore: true },
+        select: {
+          id: true, name: true, weather: true, weatherSeverity: true, isContested: true, conditionScore: true,
+          ownerFaction: {
+            select: { id: true, name: true, isActive: true, leaderCharacterId: true, laws: { where: { turnRepealed: null }, select: { kind: true } } },
+          },
+        },
       }),
       // Per-campaign move flavor (see lib/ai/moveFlavor.ts) — rows with no
       // baseMoveKey are legacy/export-only content and never matched here.
@@ -1078,6 +1101,20 @@ export async function resolveActionMechanics(
     const conditionScoreByLocationId = new Map(locationRows.map(l => [l.id, l.conditionScore]))
     const conditionScoreByLocationName = new Map(locationRows.map(l => [l.name.toLowerCase(), l.conditionScore]))
 
+    // The laws of whoever holds the ground each of them stands on.
+    const lawOver = new Map<string, string>()
+    const crimes = new Map<string, string>()
+    for (const c of characterRows) {
+      const place = locationRows.find((l) => l.id === c.locationId) ??
+        locationRows.find((l) => !c.locationId && l.name.toLowerCase() === c.currentLocation?.toLowerCase())
+      const holder = place?.ownerFaction
+      if (!holder?.isActive || !lawBinds(c.id, holder.leaderCharacterId, standingsByCharacter.get(c.id)?.get(holder.id) ?? 0)) continue
+      const crime = crimesHere(holder.laws.map((l) => l.kind))
+      if (!crime) continue
+      lawOver.set(c.id, holder.name)
+      crimes.set(c.id, crime)
+    }
+
     const attempt = await classifyActions(
       pendingActions,
       characters,
@@ -1090,7 +1127,8 @@ export async function resolveActionMechanics(
       campaignId,
       sceneId,
       playStyle,
-      campaignRow?.statLabels
+      campaignRow?.statLabels,
+      crimes
     )
     const classifications = attempt.classifications
     if (classifications.length === 0) {
@@ -1216,6 +1254,7 @@ export async function resolveActionMechanics(
         moveFlavor,
         isContestedLocation,
         locationConditionScore,
+        lawOf: lawOver.get(character.id),
         sceneId,
         playStyle,
         statLabels: campaignRow?.statLabels,
@@ -1245,10 +1284,10 @@ export async function resolveActionMechanics(
             userId: action?.userId || '',
             rollType: 'move',
             dice: m.dice,
-            modifier: m.statMod + m.capabilityMod + m.standingMod + m.relationshipMod + m.reflectedMod + m.debtMod + m.weatherMod + m.contestedMod + m.siteConditionMod + m.zoneMod + m.conditionMod + m.conditionStatMod + m.signatureMod + m.harmPenalty,
+            modifier: m.statMod + m.capabilityMod + m.standingMod + m.relationshipMod + m.reflectedMod + m.debtMod + m.weatherMod + m.contestedMod + m.siteConditionMod + m.lawMod + m.zoneMod + m.conditionMod + m.conditionStatMod + m.signatureMod + m.harmPenalty,
             total: m.total,
             outcome: m.outcome,
-            description: `${m.moveName} (+${statName(m)}${m.capabilityName ? `, ${m.capabilityName}` : ''}${m.factionName ? `, standing w/ ${m.factionName}` : ''}${m.npcName ? `, rapport w/ ${m.npcName}` : ''}${m.debtMod ? `, ${m.debtCounterparty}` : ''}${m.weatherCondition ? `, ${m.weatherCondition.toLowerCase()}` : ''}${m.contestedMod ? ', contested ground' : ''}${m.siteConditionMod ? `, ${m.siteConditionMod > 0 ? 'thriving' : 'ruined'} surroundings` : ''}${m.zoneMod ? `, ${m.engagement} ${describeZone(m.zonePosition)}` : ''}${m.conditionMod ? `, ${m.conditionMod} condition penalty` : ''}${m.signatureName ? `, ${m.signatureName}` : ''}${m.harmPenalty ? ', impaired' : ''})`,
+            description: `${m.moveName} (+${statName(m)}${m.capabilityName ? `, ${m.capabilityName}` : ''}${m.factionName ? `, standing w/ ${m.factionName}` : ''}${m.npcName ? `, rapport w/ ${m.npcName}` : ''}${m.debtMod ? `, ${m.debtCounterparty}` : ''}${m.weatherCondition ? `, ${m.weatherCondition.toLowerCase()}` : ''}${m.contestedMod ? ', contested ground' : ''}${m.siteConditionMod ? `, ${m.siteConditionMod > 0 ? 'thriving' : 'ruined'} surroundings` : ''}${m.lawMod ? ', against the law here' : ''}${m.zoneMod ? `, ${m.engagement} ${describeZone(m.zonePosition)}` : ''}${m.conditionMod ? `, ${m.conditionMod} condition penalty` : ''}${m.signatureName ? `, ${m.signatureName}` : ''}${m.harmPenalty ? ', impaired' : ''})`,
             },
             select: { id: true },
           })
@@ -1385,6 +1424,7 @@ export function formatRollReceipt(m: ActionMechanics): string {
     ...(m.conditionStatMod ? [`${m.conditionStatMod >= 0 ? '+' : ''}${m.conditionStatMod} condition (${statName(m)})`] : []),
     ...(m.contestedMod ? [`${m.contestedMod} contested ground`] : []),
     ...(m.siteConditionMod ? [`${m.siteConditionMod >= 0 ? '+' : ''}${m.siteConditionMod} ${m.siteConditionMod > 0 ? 'thriving' : 'ruined'} surroundings`] : []),
+    ...(m.lawMod ? [`${m.lawMod} against the law here`] : []),
     ...(m.zoneMod ? [`${m.zoneMod >= 0 ? '+' : ''}${m.zoneMod} ${m.engagement} range (${describeZone(m.zonePosition)})`] : []),
     ...(m.harmPenalty ? [`${m.harmPenalty} impaired`] : []),
     ...(m.corruptionSurgeBonus ? [`+${m.corruptionSurgeBonus} corruption surge (bargain accepted)`] : []),

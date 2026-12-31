@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { resolveScene, createNewScene, getCurrentScene, getRecentScenes, canUserResolveScene, fallbackSummaryFromSceneText, appendSummarySegment, isFirstSceneExchange } from '../sceneResolver';
+import { learnPlaces } from '../placeKnowledge';
 import { hoursTravelled } from '../travelTime';
 
 // Mock modules
@@ -56,6 +57,8 @@ vi.mock('@/lib/ai/worldState', () => ({
 vi.mock('@/lib/ai/sceneStakes', () => ({
   generateSceneStakes: vi.fn().mockResolvedValue(null),
 }));
+
+vi.mock('../placeKnowledge', () => ({ learnPlaces: vi.fn(async () => undefined) }));
 
 vi.mock('../travelTime', () => ({
   whereTheyStand: vi.fn(async () => new Map()),
@@ -188,6 +191,7 @@ describe('Scene Resolver', () => {
     };
 
     const mockWorldMeta = {
+      simulationTurn: 7,
       id: 'meta-1',
       campaignId: mockCampaignId,
       currentTurnNumber: 5,
@@ -276,6 +280,13 @@ describe('Scene Resolver', () => {
       // mockScene.sceneResolutionText is null — this is the scene's first
       // exchange, so map generation should be enqueued.
       expect(enqueueMapGeneration).toHaveBeenCalledWith(mockCampaignId, mockSceneId, mockAIResponse.scene_text, undefined);
+    });
+
+    it('lets the characters learn of places from the scene', async () => {
+      await resolveScene(mockCampaignId, mockSceneId);
+      expect(learnPlaces).toHaveBeenCalledWith(prisma, mockCampaignId, 7, {
+        text: mockAIResponse.scene_text, characterIds: expect.any(Array),
+      });
     });
 
     it.each([

@@ -5,6 +5,7 @@ import { visibleTo, isCampaignAdmin } from '@/lib/api/visibility'
 import { getUser } from '@/lib/auth'
 import { redactGmNotesList } from '@/lib/game/visibility'
 import { getCampaignMembership, requireCampaignAdmin } from '@/lib/db/campaignAccess'
+import { asBelieved, onlyKnown, placesKnownTo } from '@/lib/game/placeKnowledge'
 import { deriveResourceSlots } from '@/lib/game/resourceSlots'
 import { attachLocationToGraph } from '@/lib/game/locationGraph'
 
@@ -35,10 +36,13 @@ export async function GET(
 
     // Get all locations for the campaign — admins see undiscovered ones too
     // (so they can manage them), others see only what the party has found.
-    const locations = await prisma.location.findMany({
-      where: { campaignId, ...visibleTo('location', membership.role) },
+    // A player gets the ones their characters know, as they know them.
+    const known = await placesKnownTo(campaignId, { userId: user.userId, role: membership.role })
+    const found = await prisma.location.findMany({
+      where: { campaignId, ...visibleTo('location', membership.role), ...onlyKnown(known) },
       orderBy: { name: 'asc' },
     })
+    const locations = found.map((l) => asBelieved(l, known))
 
     return NextResponse.json({ locations: redactGmNotesList(locations, isAdmin) })
   } catch (error) {

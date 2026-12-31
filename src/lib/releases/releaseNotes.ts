@@ -44,6 +44,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'a-map-of-your-own',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Your map is what your character knows',
+    body: [
+      'Each player now sees the world as their own character knows it. You know a place by going there, by being told of it, or because everybody has heard of it.',
+      'What the map says about a place is how it was when you last saw it or had word. A town may fall and you will not know until you go back or the news reaches you. The same goes for armies and wars.',
+      'Characters in the same place tell each other what they know, and MythOS knows who has never heard of somewhere.',
+      'You keep every place you could already see. Admins who also play see their own character\'s map, with a switch below it to show everything.',
+    ],
+  },
+  {
     id: 'the-story-sees-the-world',
     version: '1.4',
     date: '2026-12-31',

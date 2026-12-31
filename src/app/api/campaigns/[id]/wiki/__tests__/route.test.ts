@@ -10,6 +10,9 @@ import { NextRequest } from 'next/server'
 
 vi.mock('@/lib/auth', () => ({ getUser: vi.fn() }))
 vi.mock('@/lib/db/campaignAccess', () => ({ getCampaignMembership: vi.fn() }))
+// What a player's characters know of places is placeKnowledge's own test; here
+// they know them all.
+vi.mock('@/lib/game/placeKnowledge', async (original) => ({ ...(await original<object>()), placesKnownTo: vi.fn(async () => null) }))
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     wikiEntry: { findMany: vi.fn(), create: vi.fn() },

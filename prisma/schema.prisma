@@ -623,6 +623,8 @@ model Campaign {
   pledges    Pledge[]
   secrets    Secret[]
   lies       Lie[]
+
+  placeKnowledge PlaceKnowledge[]
 }
 
 //
@@ -1403,6 +1405,8 @@ model Character {
   liesHeard      LieHearer[]
   secretsKnown   SecretKnower[] @relation("SecretsKnown")
 
+  placeKnowledge PlaceKnowledge[]
+
   @@index([campaignId])
   @@index([userId])
   @@index([locationId])
@@ -2043,8 +2047,8 @@ model Location {
 
   // Where the place sits on the world map (game/worldMap/layout.ts), one unit
   // of road being 100. Null until the map is first drawn, then never moved.
-  mapX Float?
-  mapY Float?
+  mapX     Float?
+  mapY     Float?
   // What kind of ground that is, read from the lore when the world is charted
   // (game/worldMap/chart.ts). terrain is one of geography.ts's TERRAINS.
   landmass String?
@@ -2071,6 +2075,8 @@ model Location {
   // #119: this location's territory-loyalty Arc, if it's ever been
   // contested — see Arc below.
   loyaltyArc       Arc?                @relation("LocationLoyaltyArc")
+
+  placeKnowledge PlaceKnowledge[]
 
   @@unique([campaignId, name])
   @@index([campaignId])
@@ -3736,11 +3742,11 @@ model LoreImportJob {
   // WIKI only: the page titles chosen for this import, in crawl order. A
   // large wiki takes several worker runs; pagesDone is the position in this
   // list the next run resumes from. Emptied on completion.
-  plannedPages String[] @default([])
+  plannedPages   String[] @default([])
   // WIKI only: what kind of page each essential one is (lib/lore/essentials.ts),
   // by title. They are the first essentialPages of plannedPages.
-  pageKinds      Json @default("{}")
-  essentialPages Int  @default(0)
+  pageKinds      Json     @default("{}")
+  essentialPages Int      @default(0)
 
   // When a creation-time import handed off to its ReseedJob, which can be
   // before the crawl finishes. Set = the ReseedJob owns the play lock now.
@@ -4019,6 +4025,36 @@ model WorldEvent {
   @@index([campaignId, targetType, targetId])
   @@index([campaignId, type])
   @@map("world_events")
+}
+
+// What one character knows of one place, as of when they last saw it or had
+// word of it (game/placeKnowledge.ts). No row means they have never heard of
+// it. The columns after `visited` are what they believe, not what is so.
+model PlaceKnowledge {
+  id          String @id @default(cuid())
+  campaignId  String
+  characterId String
+  locationId  String
+
+  // Null when all they have is the name.
+  asOfTurn Int?
+  visited  Boolean @default(false)
+
+  conditionScore Int?
+  population     Int?
+  ownerFactionId String?
+  isContested    Boolean  @default(false)
+  // Trade routes they know to be blockaded there. Plain ids: routes come and go.
+  shutRoutes     String[] @default([])
+
+  campaign  Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  location  Location  @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@unique([characterId, locationId])
+  @@index([campaignId])
+  @@index([locationId])
+  @@map("place_knowledge")
 }
 
 // One event led to another. Written once, when the later event is saved

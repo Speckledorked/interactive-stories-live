@@ -79,11 +79,13 @@ export interface PlacesForPrompt {
   here: ReadonlySet<string>
   state: ReadonlyMap<string, string>
   ground: ReadonlyMap<string, string>
+  /** Who in the scene knows a place, where not all of them do. */
+  knownTo: ReadonlyMap<string, string>
   /** How long the roads are from where the party is. */
   journeys: string[]
 }
 
-const NOWHERE: PlacesForPrompt = { here: new Set(), state: new Map(), ground: new Map(), journeys: [] }
+const NOWHERE: PlacesForPrompt = { here: new Set(), state: new Map(), ground: new Map(), knownTo: new Map(), journeys: [] }
 
 /** Pure. "Ford is about 2 days on foot, in the hills". */
 export function describeJourneys(standing: string[], places: Place[], edges: AdjacencyEdge[], hoursPerStep: number): { here: Set<string>; journeys: string[] } {
@@ -104,12 +106,12 @@ export function describeJourneys(standing: string[], places: Place[], edges: Adj
 export async function loadPlacesForPrompt(
   campaignId: string,
   places: Place[],
-  characters: Array<{ locationId: string | null }>,
+  characters: Array<{ id: string; name: string; locationId: string | null }>,
   meta: { worldTurnHours: number | null },
   turn: SimTurn
 ): Promise<PlacesForPrompt> {
   if (places.length === 0) return NOWHERE
-  const [edges, trade, flights] = await Promise.all([
+  const [edges, trade, flights, knowledge] = await Promise.all([
     prisma.locationAdjacency.findMany({
       where: { campaignId }, orderBy: { id: 'asc' }, take: 2000,
       select: { locationAId: true, locationBId: true, distance: true },
@@ -122,14 +124,25 @@ export async function loadPlacesForPrompt(
       where: { campaignId, type: 'location_population.populationFlight', turnNumber: { gte: turn - LATELY } },
       orderBy: { turnNumber: 'desc' }, take: 100, select: { targetId: true },
     }),
+    prisma.placeKnowledge.findMany({
+      where: { campaignId, characterId: { in: characters.map((c) => c.id) } },
+      orderBy: { id: 'asc' }, take: 5000, select: { characterId: true, locationId: true },
+    }),
   ])
   const known = new Map(places.map((p) => [p.id, p]))
+  const knows = new Set(knowledge.map((k) => `${k.characterId}:${k.locationId}`))
+  // Somebody with nothing written down yet has not started playing.
+  const started = characters.filter((c) => knowledge.some((k) => k.characterId === c.id))
   const fled = new Set(flights.map((f) => f.targetId))
   const standing = [...new Set(characters.flatMap((c) => c.locationId ?? []))].sort()
   const { here, journeys } = describeJourneys(standing, places, edges, resolveWorldTurnHours(meta))
   return {
     here,
     journeys,
+    knownTo: new Map(places.flatMap((p) => {
+      const who = started.filter((c) => knows.has(`${c.id}:${p.id}`) || c.locationId === p.id)
+      return who.length === started.length ? [] : [[p.id, who.length === 0 ? 'nobody here' : `only ${who.map((c) => c.name).join(' and ')}`] as const]
+    })),
     state: new Map(places.map((p) => [p.id, describePlace(p, describeTrade(p.id, trade, known), fled.has(p.id))])),
     ground: new Map(places.map((p) => [p.id, describeGround(p)])),
   }

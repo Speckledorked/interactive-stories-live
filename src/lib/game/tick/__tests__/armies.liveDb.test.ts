@@ -97,12 +97,17 @@ describeIfDb('armies and the map (real database)', () => {
     // Left over from before Gate changed hands: nothing moves on it now.
     await prisma.supplyRoute.create({ data: { campaignId, fromLocationId: ids.Gate, toLocationId: ids.Valehold, controllingFactionId: ids.Vale } })
 
-    const before = await worldMapFor(campaignId, 'PLAYER')
+    // Somebody who leads Vale knows where their own army is.
+    const user = await prisma.user.create({ data: { email: `${campaignId}@test.local`, password: 'x' } })
+    const lead = await prisma.character.create({ data: { campaignId, userId: user.id, name: 'Kess', stats: {}, locationId: ids.Valehold } })
+    await prisma.faction.update({ where: { id: ids.Vale }, data: { leaderCharacterId: lead.id } })
+    const player = { userId: user.id, role: 'PLAYER' }
+    const before = await worldMapFor(campaignId, player)
     expect(before.armies.map((a) => [a.factionId, a.at, a.doing])).toEqual([[ids.Vale, ids.Valehold, 'HOME'], [ids.Ash, ids.Gate, 'HOME']])
     await turn(4)
     await turn(5)
 
-    const map = await worldMapFor(campaignId, 'PLAYER')
+    const map = await worldMapFor(campaignId, player)
     expect(map.places).toHaveLength(4)
     expect(map.roads).toHaveLength(3)
     expect(map.trade).toEqual([{ id: expect.any(String), holderId: ids.Vale, through: [ids.Millford, ids.Valehold], state: 'OPEN' }])
@@ -124,7 +129,7 @@ describeIfDb('armies and the map (real database)', () => {
     // Ford has not been found, and nor has Ash.
     await prisma.location.update({ where: { id: ids.Ford }, data: { isDiscovered: false } })
     await prisma.faction.update({ where: { id: ids.Ash }, data: { isDiscovered: false } })
-    const fogged = await worldMapFor(campaignId, 'PLAYER')
+    const fogged = await worldMapFor(campaignId, player)
     expect(JSON.stringify(fogged)).not.toContain(ids.Ford)
     expect(JSON.stringify(fogged)).not.toContain(ids.Ash)
     expect(JSON.stringify(fogged)).not.toContain('"Ash"')
@@ -132,6 +137,7 @@ describeIfDb('armies and the map (real database)', () => {
     expect(fogged.places.find((p) => p.id === ids.Gate)).toMatchObject({ holderId: null, contested: true })
     expect(fogged.armies).toHaveLength(1)
     expect(await told()).not.toContain('Ford')
-    expect((await worldMapFor(campaignId, 'ADMIN')).places).toHaveLength(4)
+    expect((await worldMapFor(campaignId, { userId: 'somebody', role: 'ADMIN' })).places).toHaveLength(4)
+    await prisma.user.delete({ where: { id: user.id } })
   })
 })

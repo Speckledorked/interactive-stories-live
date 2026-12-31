@@ -10,6 +10,7 @@ import { visibleTo } from '@/lib/api/visibility'
 import { requireAuth } from '@/lib/auth'
 import { ErrorResponse } from '@/types/api'
 import { Prisma, UserRole } from '@prisma/client'
+import { asBelieved, onlyKnown, placesKnownTo } from '@/lib/game/placeKnowledge'
 import { redactGmNotes, redactGmNotesList } from '@/lib/game/visibility'
 import { liveInGameDate } from '@/lib/game/calendar'
 import { liveGameHours } from '@/lib/game/cronHeartbeat'
@@ -35,6 +36,8 @@ export async function GET(
       )
     }
 
+    const known = await placesKnownTo(campaignId, { userId: user.userId, role: membership.role })
+
     // Get campaign with all related data
     const campaign = await prisma.campaign.findUnique({
       where: { id: campaignId },
@@ -57,7 +60,7 @@ export async function GET(
         npcs: { where: visibleTo('npc', membership.role) },
         factions: { where: visibleTo('faction', membership.role) },
         locations: {
-          where: visibleTo('location', membership.role),
+          where: { ...visibleTo('location', membership.role), ...onlyKnown(known) },
           orderBy: { name: 'asc' }
         },
         clocks: { where: visibleTo('clock', membership.role) },
@@ -140,7 +143,7 @@ export async function GET(
       })),
       npcs: redactGmNotesList(campaign.npcs, isAdmin),
       factions: redactGmNotesList(campaign.factions, isAdmin),
-      locations: redactGmNotesList(campaign.locations, isAdmin),
+      locations: redactGmNotesList(campaign.locations.map((l) => asBelieved(l, known)), isAdmin),
       clocks: redactGmNotesList(campaign.clocks, isAdmin),
       timeline: redactGmNotesList(campaign.timeline, isAdmin).map(e =>
         isAdmin ? e : { ...e, summaryGM: null }

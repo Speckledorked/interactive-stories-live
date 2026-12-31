@@ -19,6 +19,9 @@ vi.mock('@/lib/api/visibility', () => ({
 vi.mock('@/lib/game/visibility', () => ({
   redactGmNotesList: vi.fn((list: any, isAdmin: boolean) => isAdmin ? list : list.map((l: any) => ({ ...l, gmNotes: null }))),
 }))
+// What a player's characters know of places is placeKnowledge's own test; here
+// they know them all.
+vi.mock('@/lib/game/placeKnowledge', async (original) => ({ ...(await original<object>()), placesKnownTo: vi.fn(async () => null) }))
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     character: { findFirst: vi.fn(async () => null) },

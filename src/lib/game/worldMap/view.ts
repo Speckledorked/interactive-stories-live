@@ -1,12 +1,15 @@
 // The world map as one viewer may see it.
 //
-// Same fog as everywhere else: only places and factions they have found. A
+// Same fog as everywhere else, and finer: a player sees the places their own
+// characters know of, as those characters last saw them or heard of them
+// (placeKnowledge.ts). An admin who also plays sees it that way too until
+// they ask for everything. Only places and factions they have found. A
 // place held by somebody they have not found reads as held by nobody they
 // know, and a road or an army that would point at a hidden place does not.
 
 import type { WeatherCondition } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
-import { visibleTo, type CampaignRole } from '@/lib/api/visibility'
+import { isCampaignAdmin, visibleTo, type CampaignRole } from '@/lib/api/visibility'
 import { describeWarMomentum } from '@/lib/ai/qualitativeStats'
 import { seatOf } from '../armies'
 import { currentSimulationTurn } from '../tick/simulationClock'
@@ -14,6 +17,8 @@ import { leadersAt } from '../tick/armyTick'
 import { deriveConditionTags, type ConditionTag } from '../tick/locationConditionTick'
 import { band } from '../tick/types'
 import { isSevereWeather } from '../tick/weatherTick'
+import { roadsFrom } from '../journeys'
+import { asBelieved, whatTheyKnow } from '../placeKnowledge'
 import { shortestPath, type AdjacencyEdge } from '../worldGraph'
 import { placeOnMap } from './layout'
 
@@ -35,6 +40,9 @@ export interface MapPlace {
   terrain: string | null
   /** Player characters who are here. */
   here: string[]
+  /** Where what it says comes from: they are there now, were there once, have
+   *  had word of it, or only know there is such a place. */
+  known: 'NOW' | 'VISITED' | 'TOLD' | 'NAMED'
 }
 export interface MapRoad { a: string; b: string }
 export interface MapTrade { id: string; holderId: string; through: string[]; state: 'OPEN' | 'BLOCKADED' | 'STORM' }
@@ -57,6 +65,10 @@ export interface WorldMapView {
   charted: boolean
   /** Whether this viewer may have it laid out afresh. */
   mayRedraw: boolean
+  /** For an admin who also plays: whether they may look past their own
+   *  character's knowledge, and whether they are. */
+  mayLift: boolean
+  lifted: boolean
   /** Named waters near places they have found. */
   seas: Array<{ name: string; x: number; y: number }>
   places: MapPlace[]
@@ -91,8 +103,14 @@ async function drawMissing(
   }
 }
 
-export async function worldMapFor(campaignId: string, role: CampaignRole): Promise<WorldMapView> {
-  const [turn, campaign, places, found, factions, edges, routes, armies, wars, characters, leaderAt] = await Promise.all([
+export interface Viewer { userId: string; role: CampaignRole; everything?: boolean }
+
+export async function worldMapFor(campaignId: string, { userId, role, everything }: Viewer): Promise<WorldMapView> {
+  const own = await prisma.character.findMany({ where: { campaignId, userId, isAlive: true }, select: { id: true, name: true, locationId: true } })
+  const mayLift = isCampaignAdmin(role) && own.length > 0
+  const lifted = isCampaignAdmin(role) && (own.length === 0 || !!everything)
+  const beliefs = lifted ? null : await whatTheyKnow(campaignId, userId)
+  const [turn, campaign, truth, found, factions, edges, routes, armies, wars, characters, leaderAt, heard, leads] = await Promise.all([
     currentSimulationTurn(campaignId),
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { mapSeas: true } }),
     prisma.location.findMany({
@@ -115,22 +133,48 @@ export async function worldMapFor(campaignId: string, role: CampaignRole): Promi
     prisma.war.findMany({
       where: { campaignId, status: 'ESCALATING' },
       select: {
-        id: true, name: true, attackerFactionId: true, defenderFactionId: true, contestedLocationId: true, momentum: true,
+        id: true, name: true, attackerFactionId: true, defenderFactionId: true, contestedLocationId: true, momentum: true, startedTurn: true,
         participants: { select: { factionId: true, side: true } },
       },
     }),
-    prisma.character.findMany({ where: { campaignId, isAlive: true, locationId: { not: null } }, select: { name: true, locationId: true }, orderBy: { name: 'asc' } }),
+    prisma.character.findMany({ where: { campaignId, isAlive: true, locationId: { not: null } }, select: { id: true, name: true, locationId: true }, orderBy: { name: 'asc' } }),
     leadersAt(prisma, campaignId),
+    lifted ? [] : prisma.worldEvent.findMany({
+      where: {
+        campaignId, type: { in: ['faction.warDeclared', 'faction.warJoined', 'faction.armyArrived'] },
+        witnesses: { some: { characterId: { in: own.map((c) => c.id) } } },
+      },
+      select: { type: true, targetId: true, relatedIds: true, turnNumber: true },
+    }),
+    prisma.faction.findMany({ where: { campaignId, leaderCharacterId: { in: own.map((c) => c.id) } }, select: { id: true } }),
   ])
-  await drawMissing(campaignId, places, edges)
+  await drawMissing(campaignId, truth, edges)
 
-  const known = new Set(found.map((l) => l.id))
+  // The places as they are, or as this viewer believes them to be.
+  const places = truth.map((p) => asBelieved(p, beliefs))
+  const known = new Set(found.filter((l) => !beliefs || beliefs.has(l.id)).map((l) => l.id))
+  // Where they can see for themselves: where they stand, and the town it is in.
+  const standing = new Set(own.flatMap((c) => (c.locationId ? [c.locationId, roadsFrom(c.locationId, truth, edges)?.at.id ?? c.locationId] : [])))
+  const sees = (id: string | null) => lifted || (!!id && standing.has(id))
+  const led = new Set(leads.map((f) => f.id))
   const powers = new Map(factions.map((f) => [f.id, f]))
   const at = new Map(places.map((p) => [p.id, p]))
   const seen = (id: string | null): string | null => (id && known.has(id) ? id : null)
-  const stormy = (id: string) => isSevereWeather(at.get(id)!.weather, at.get(id)!.weatherSeverity)
+  const stormy = (id: string) => sees(id) && isSevereWeather(at.get(id)!.weather, at.get(id)!.weatherSeverity)
   const people = places.map((p) => p.population ?? 0).sort((a, b) => a - b)
   const share = (n: number) => people.filter((p) => p <= n).length / people.length
+
+  const shut = (r: { id: string; isBlockaded: boolean; fromLocationId: string; toLocationId: string }) => {
+    if (!beliefs || sees(r.fromLocationId) || sees(r.toLocationId)) return r.isBlockaded
+    return [r.fromLocationId, r.toLocationId].some((id) => beliefs.get(id)?.shutRoutes.includes(r.id))
+  }
+  /** They were there, they run one side of it, or word of it has reached them. */
+  const knowsOf = (w: (typeof wars)[number]) => {
+    const sides = w.participants.map((p) => p.factionId)
+    return sees(w.contestedLocationId) || sides.some((id) => led.has(id)) ||
+      heard.some((e) => e.turnNumber >= w.startedTurn && sides.includes(e.targetId) && e.relatedIds.some((id) => sides.includes(id)))
+  }
+  const talkedOf = wars.filter(knowsOf)
 
   const trade: MapTrade[] = []
   for (const r of routes) {
@@ -143,7 +187,7 @@ export async function worldMapFor(campaignId: string, role: CampaignRole): Promi
     trade.push({
       id: r.id, holderId: from.ownerFactionId,
       through: path?.every((id) => known.has(id)) ? path : [from.id, to.id],
-      state: r.isBlockaded ? 'BLOCKADED' : stormy(from.id) || stormy(to.id) ? 'STORM' : 'OPEN',
+      state: shut(r) ? 'BLOCKADED' : stormy(from.id) || stormy(to.id) ? 'STORM' : 'OPEN',
     })
   }
 
@@ -160,6 +204,8 @@ export async function worldMapFor(campaignId: string, role: CampaignRole): Promi
       continue
     }
     if (!known.has(army.locationId)) continue
+    const arrived = heard.some((e) => e.type === 'faction.armyArrived' && e.targetId === f.id && e.turnNumber === army.turnArrived)
+    if (!sees(army.locationId) && !sees(army.nextLocationId) && !led.has(f.id) && !arrived) continue
     const war = wars.find((w) => w.id === army.warId)
     const side = war?.participants.find((p) => p.factionId === f.id)?.side
     const next = seen(army.nextLocationId)
@@ -176,6 +222,7 @@ export async function worldMapFor(campaignId: string, role: CampaignRole): Promi
     turn,
     charted: Array.isArray(campaign?.mapSeas),
     mayRedraw: role === 'ADMIN',
+    mayLift, lifted,
     seas: ((campaign?.mapSeas ?? []) as unknown as WorldMapView['seas'])
       .filter((s) => places.some((p) => known.has(p.id) && Math.hypot(p.mapX! - s.x, p.mapY! - s.y) < SEA_IN_SIGHT)),
     places: places.filter((p) => known.has(p.id)).map((p) => ({
@@ -185,11 +232,12 @@ export async function worldMapFor(campaignId: string, role: CampaignRole): Promi
       size: !p.population ? 1 : share(p.population) > 0.8 ? 3 : share(p.population) > 0.4 ? 2 : 1,
       about: p.description, landmass: p.landmass, region: p.region, terrain: p.terrain,
       stormy: stormy(p.id) ? p.weather : null,
-      here: characters.filter((c) => c.locationId === p.id).map((c) => c.name),
+      here: characters.filter((c) => c.locationId === p.id && (sees(p.id) || own.some((o) => o.id === c.id))).map((c) => c.name),
+      known: sees(p.id) ? 'NOW' : beliefs?.get(p.id)?.asOfTurn == null ? 'NAMED' : beliefs.get(p.id)!.visited ? 'VISITED' : 'TOLD',
     })),
     roads: edges.filter((e) => known.has(e.locationAId) && known.has(e.locationBId)).map((e) => ({ a: e.locationAId, b: e.locationBId })),
     trade, armies: hosts,
-    wars: wars.filter((w) => powers.has(w.attackerFactionId) && powers.has(w.defenderFactionId)).map((w) => ({
+    wars: talkedOf.filter((w) => powers.has(w.attackerFactionId) && powers.has(w.defenderFactionId)).map((w) => ({
       id: w.id, name: w.name, attackerId: w.attackerFactionId, defenderId: w.defenderFactionId,
       placeId: seen(w.contestedLocationId), standing: describeWarMomentum(w.momentum),
     })),

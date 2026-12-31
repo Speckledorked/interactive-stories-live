@@ -10,13 +10,16 @@ import { worldMapFor } from '@/lib/game/worldMap/view'
 
 export const maxDuration = 60
 
+/** Only an admin gets what they ask for here; view.ts decides. */
+const wantsAll = (request: NextRequest) => request.nextUrl.searchParams.get('everything') === '1'
+
 export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
   try {
     const user = await getUser(request)
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const membership = await getCampaignMembership(user.userId, params.id)
     if (!membership) return NextResponse.json({ error: 'You are not a member of this campaign' }, { status: 403 })
-    return NextResponse.json(await worldMapFor(params.id, membership.role))
+    return NextResponse.json(await worldMapFor(params.id, { userId: user.userId, role: membership.role, everything: wantsAll(request) }))
   } catch (error) {
     console.error('Get world map error:', error)
     return NextResponse.json({ error: 'Could not draw the map' }, { status: 500 })
@@ -36,7 +39,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     if (!limit.allowed) return rateLimitExceededResponse(limit)
     const charted = await chartWorld(params.id, 'redraw')
     if (!charted) return NextResponse.json({ error: 'The map could not be redrawn just now. Nothing has changed.' }, { status: 502 })
-    return NextResponse.json({ added: charted.added, map: await worldMapFor(params.id, membership.role) })
+    return NextResponse.json({ added: charted.added, map: await worldMapFor(params.id, { userId: user.userId, role: membership.role, everything: wantsAll(request) }) })
   } catch (error) {
     console.error('Redraw world map error:', error)
     return NextResponse.json({ error: 'The map could not be redrawn just now. Nothing has changed.' }, { status: 500 })

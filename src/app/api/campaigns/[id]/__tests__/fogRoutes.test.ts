@@ -20,6 +20,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
 
+const { KESS } = vi.hoisted(() => ({
+  KESS: [{ placeKnowledge: [{ locationId: 'ford', asOfTurn: 3, visited: true, conditionScore: 12, population: 400, ownerFactionId: 'vale', isContested: false, shutRoutes: [] }] }],
+}))
+
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     campaignMembership: { findUnique: vi.fn(), findFirst: vi.fn() },
@@ -28,6 +32,8 @@ vi.mock('@/lib/prisma', () => ({
     faction: { findMany: vi.fn(async () => []) },
     location: { findMany: vi.fn(async () => []) },
     clock: { findMany: vi.fn(async () => []) },
+    // What this player's character knows of places (placeKnowledge.ts).
+    character: { findMany: vi.fn(async () => KESS) },
   },
 }))
 // The routes reach for three different auth helpers — getUser on the
@@ -146,8 +152,21 @@ describe('GET /campaigns/[id] — the aggregate route', () => {
 
     expect(relationWhere('npcs')).toEqual({ isDiscovered: true })
     expect(relationWhere('factions')).toEqual({ isDiscovered: true })
-    expect(relationWhere('locations')).toEqual({ isDiscovered: true })
+    expect(relationWhere('locations')).toEqual({ isDiscovered: true, id: { in: ['ford'] } })
     expect(relationWhere('clocks')).toEqual({ isHidden: false })
+  })
+
+  it('tells a player of a place only as their own character knows it', async () => {
+    const ford = { id: 'ford', name: 'Ford', conditionScore: 90, population: 2, ownerFactionId: 'ash', isContested: true }
+    asRole('PLAYER')
+    db.campaign.findUnique.mockResolvedValue({ ...(await db.campaign.findUnique()), locations: [ford] })
+    const body = await (await getCampaign(req(''), params)).json()
+    expect(body.campaign.locations).toMatchObject([{ conditionScore: 12, population: 400, ownerFactionId: 'vale', isContested: false }])
+
+    db.location.findMany.mockResolvedValue([ford])
+    const list = await (await getLocations(req('locations'), params)).json()
+    expect(list.locations).toMatchObject([{ conditionScore: 12, ownerFactionId: 'vale' }])
+    expect(db.location.findMany.mock.calls[0][0].where).toMatchObject({ id: { in: ['ford'] } })
   })
 
   it('opens all of them for an admin', async () => {

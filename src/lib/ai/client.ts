@@ -245,6 +245,8 @@ export interface AIGMResponse {
         // this faction makes a strategic decision in-scene — see
         // schema.ts's FactionChangesSchema for the full reasoning.
         goal?: 'EXPAND' | 'DEFEND' | 'ENRICH' | 'DESTABILIZE_RIVAL' | 'CONSOLIDATE'
+        // Word a player character deliberately put about, true or not.
+        rumor_spread?: 'WEAK' | 'STRONG'
       }
     }>
     location_changes?: Array<{

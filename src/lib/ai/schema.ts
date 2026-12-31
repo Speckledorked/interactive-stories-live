@@ -480,7 +480,10 @@ export const FactionChangesSchema = z.object({
     // (Faction.leaderCharacterId) — for any other faction the deterministic
     // tick reassesses this automatically, and setting it here would just be
     // overwritten next turn.
-    goal: z.enum(['EXPAND', 'DEFEND', 'ENRICH', 'DESTABILIZE_RIVAL', 'CONSOLIDATE']).optional()
+    goal: z.enum(['EXPAND', 'DEFEND', 'ENRICH', 'DESTABILIZE_RIVAL', 'CONSOLIDATE']).optional(),
+    // Word a player character deliberately put about, true or not. It
+    // spreads like any other news and leaders act on it: tick/hearsay.ts.
+    rumor_spread: z.enum(['WEAK', 'STRONG']).optional()
   })
 })
 

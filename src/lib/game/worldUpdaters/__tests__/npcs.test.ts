@@ -8,6 +8,8 @@ const makeTx = () => ({
     update: vi.fn(async () => ({})),
     create: vi.fn(async ({ data }: any) => ({ id: 'new-npc', ...data })),
   },
+  npcTie: { findMany: vi.fn(async (): Promise<any[]> => []) },
+  character: { update: vi.fn(async (_args: any) => ({})) },
 })
 
 let tx: ReturnType<typeof makeTx>
@@ -24,6 +26,38 @@ const npc = (over: Partial<NPC> = {}): NPC =>
 
 const character = (over: Partial<Character> = {}): Character =>
   ({ id: 'char1', name: 'Jason', equipment: { weapon: 'longsword' }, inventory: { items: [] }, ...over } as Character)
+
+describe('applyNpcChanges, the dead have friends', () => {
+  const kill = (by?: string) =>
+    ({ npc_name_or_id: 'npc1', changes: { harm_damage: 6, harm_damage_dealt_by: by } }) as NpcChange
+  const person = (id: string, isAlive = true) => ({ id, name: id, isAlive })
+
+  it('turns every living friend of the dead against the character who did it', async () => {
+    tx.npcTie.findMany.mockResolvedValue([
+      { npcA: person('npc1'), npcB: person('widow') },
+      { npcA: person('brother'), npcB: person('npc1') },
+      { npcA: person('npc1'), npcB: person('ghost', false) },
+    ])
+    const jason = character({ relationships: { widow: { trust: 10, tension: 80, respect: 5, fear: 0 } } } as any)
+    await applyNpcChanges(tx as any, 'camp1', [kill('Jason')], [npc()], [jason], true)
+
+    const expected = {
+      widow: { trust: -30, tension: 100, respect: 5, fear: 0 },
+      brother: { trust: -40, tension: 40, respect: 0, fear: 0 },
+    }
+    expect(tx.character.update).toHaveBeenCalledWith({ where: { id: 'char1' }, data: { relationships: expected } })
+    // The character updater runs next from this same object and writes it back whole.
+    expect(jason.relationships).toEqual(expected)
+  })
+
+  it('blames nobody for a wound, a death with no known killer, or someone already dead', async () => {
+    const wound = { npc_name_or_id: 'npc1', changes: { harm_damage: 2, harm_damage_dealt_by: 'Jason' } } as NpcChange
+    await applyNpcChanges(tx as any, 'camp1', [wound], [npc()], [character()], true)
+    await applyNpcChanges(tx as any, 'camp1', [kill()], [npc()], [character()], true)
+    await applyNpcChanges(tx as any, 'camp1', [kill('Jason')], [npc({ isAlive: false })], [character()], true)
+    expect(tx.npcTie.findMany).not.toHaveBeenCalled()
+  })
+})
 
 describe('applyNpcChanges — resolving and updating', () => {
   it('updates an existing NPC and reports it as involved', async () => {

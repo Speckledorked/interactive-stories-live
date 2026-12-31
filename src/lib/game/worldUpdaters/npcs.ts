@@ -20,6 +20,44 @@ export interface NpcChangesResult {
   worldChanges: WorldChange[]
 }
 
+/** What killing somebody costs with each person who counted them a friend,
+ *  on the -100..100 rapport meters. */
+export const GRUDGE_TRUST_DELTA = -40
+export const GRUDGE_TENSION_DELTA = 40
+
+const clampMeter = (value: number) => Math.max(-100, Math.min(100, value))
+
+/**
+ * The dead have friends. Everyone living on record as an ALLY of the NPC a
+ * player character just killed now holds it against that character.
+ *
+ * `killer.relationships` is updated in memory as well as in the database:
+ * applyCharacterChanges runs next in the same transaction, works from this
+ * same object, and writes the whole map back.
+ */
+async function applyGrudges(tx: Db, campaignId: string, dead: NPC, killer: Character): Promise<void> {
+  const friend = { select: { id: true, name: true, isAlive: true } }
+  const ties = await tx.npcTie.findMany({
+    where: { campaignId, type: 'ALLY', OR: [{ npcAId: dead.id }, { npcBId: dead.id }] },
+    select: { npcA: friend, npcB: friend },
+  })
+  const mourners = ties.map((t) => (t.npcA.id === dead.id ? t.npcB : t.npcA)).filter((n) => n.isAlive)
+  if (mourners.length === 0) return
+
+  const relationships = { ...((killer.relationships as Record<string, Record<string, number>> | null) ?? {}) }
+  for (const mourner of mourners) {
+    const current = relationships[mourner.id] ?? { trust: 0, tension: 0, respect: 0, fear: 0 }
+    relationships[mourner.id] = {
+      ...current,
+      trust: clampMeter((Number(current.trust) || 0) + GRUDGE_TRUST_DELTA),
+      tension: clampMeter((Number(current.tension) || 0) + GRUDGE_TENSION_DELTA),
+    }
+    console.log(`  🖤 ${mourner.name} will not forgive ${killer.name} for ${dead.name}`)
+  }
+  await tx.character.update({ where: { id: killer.id }, data: { relationships } })
+  killer.relationships = relationships
+}
+
 /**
  * `npcsForResolution` is mutated (a newly-created stub NPC is pushed onto
  * it) so a later npc_change in the same batch referencing the same new
@@ -48,6 +86,7 @@ export async function applyNpcChanges(
     if (npc) {
       involvedNpcIds.add(npc.id)
       const updateData: any = {}
+      let attacker: Character | null = null
 
       // Append to GM notes if provided
       if (npcChange.changes.notes_append) {
@@ -75,7 +114,7 @@ export async function applyNpcChanges(
         let weaponBonus = 0
         if (npcChange.changes.harm_damage_dealt_by) {
           const attackerResolution = resolveEntityByNameOrId(charactersForResolution, npcChange.changes.harm_damage_dealt_by)
-          const attacker = attackerResolution.kind === 'found' ? attackerResolution.entity : null
+          attacker = attackerResolution.kind === 'found' ? attackerResolution.entity : null
           if (attacker) {
             const weaponName = (attacker.equipment as any)?.weapon || ''
             weaponBonus = resolveDamageBonus(attacker.inventory as any, weaponName)
@@ -169,6 +208,10 @@ export async function applyNpcChanges(
         })
 
         console.log(`  👤 Updated NPC: ${npc.name}`)
+
+        if (npc.isAlive && updateData.isAlive === false && attacker) {
+          await applyGrudges(tx, campaignId, npc, attacker)
+        }
       }
     } else if (npcResolution.kind === 'not_found' && (npcChange.is_new || npcChange.changes.description)) {
       // Auto-create a stub NPC when the AI introduces a new character mid-scene.

@@ -10,6 +10,7 @@ vi.mock('@/lib/prisma', () => ({
     // War declarations read NPC leaders (ambition gate) and FactionDebt (defaulted-debt gate).
     nPC: { findMany: vi.fn(async () => []) },
     factionDebt: { findMany: vi.fn(async () => []) },
+    eventWitness: { findMany: vi.fn(async () => []) },
   },
 }))
 

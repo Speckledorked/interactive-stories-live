@@ -73,7 +73,13 @@ function maxBeliefDistance(a: BeliefVector, b: BeliefVector): number {
 export function decideRelationshipTick(
   a: { goal: FactionGoal; stability: number },
   b: { goal: FactionGoal; stability: number },
-  opts?: { atWar?: boolean; beliefA?: BeliefVector | null; beliefB?: BeliefVector | null }
+  opts?: {
+    atWar?: boolean
+    beliefA?: BeliefVector | null
+    beliefB?: BeliefVector | null
+    /** What the two leaders are to each other, politics aside. */
+    leaderTie?: 'ALLY' | 'RIVAL'
+  }
 ): { type: RelationshipType; pin?: RivalryPin } {
   // Blood outlasts paperwork: a pair actively shooting at each other stays
   // RIVAL no matter what the goal labels say this tick. Without the pin, a
@@ -91,14 +97,18 @@ export function decideRelationshipTick(
   }
   // Two factions chasing the same finite thing (territory, wealth) are
   // natural competitors.
+  //
+  // Unless their leaders are friends: that will not make allies of them,
+  // but it keeps competition from becoming enmity while it lasts.
   if (a.goal === b.goal && (a.goal === 'EXPAND' || a.goal === 'ENRICH')) {
-    return { type: 'RIVAL' }
+    return { type: opts?.leaderTie === 'ALLY' ? 'NEUTRAL' : 'RIVAL' }
   }
   // Two factions that are both stable and both looking inward aren't
-  // stepping on each other's toes — a natural non-aggression pact.
+  // stepping on each other's toes — a natural non-aggression pact. Two
+  // leaders with a grudge will not sign one.
   const bothInward = (a.goal === 'DEFEND' || a.goal === 'CONSOLIDATE') && (b.goal === 'DEFEND' || b.goal === 'CONSOLIDATE')
   if (bothInward && band(a.stability) !== 'LOW' && band(b.stability) !== 'LOW') {
-    return { type: 'ALLY' }
+    return { type: opts?.leaderTie === 'RIVAL' ? 'NEUTRAL' : 'ALLY' }
   }
   return { type: 'NEUTRAL' }
 }
@@ -168,6 +178,38 @@ export async function tickFactionRelationships(ctx: TickContext): Promise<TickHa
   })
   const defaultedPairKeys = new Set(freshDefaults.map((d) => pairKey(d.debtorFactionId, d.creditorFactionId)))
 
+  // How the leaders themselves stand with each other. npcSocietyTick runs
+  // later in the pass, so this is last turn's answer, the same one-tick lag
+  // as goals. It holds a pair at NEUTRAL only until the personal tie fades
+  // (npcSocietyTick's tieFades), so it delays politics and never freezes it.
+  const leaders = await ctx.db.nPC.findMany({
+    where: {
+      campaignId: ctx.campaignId,
+      isAlive: true,
+      factionRole: 'LEADER',
+      factionId: { in: factions.map((f) => f.id) },
+    },
+    select: { id: true, factionId: true },
+    orderBy: [{ importance: 'desc' }, { id: 'asc' }],
+  })
+  const factionByLeader = new Map<string, string>()
+  const led = new Set<string>()
+  for (const leader of leaders) {
+    if (!leader.factionId || led.has(leader.factionId)) continue
+    led.add(leader.factionId)
+    factionByLeader.set(leader.id, leader.factionId)
+  }
+  const leaderIds = [...factionByLeader.keys()]
+  const leaderTieRows = leaderIds.length > 1
+    ? await ctx.db.npcTie.findMany({
+        where: { campaignId: ctx.campaignId, npcAId: { in: leaderIds }, npcBId: { in: leaderIds } },
+        select: { npcAId: true, npcBId: true, type: true },
+      })
+    : []
+  const leaderTieByPair = new Map(
+    leaderTieRows.map((t) => [pairKey(factionByLeader.get(t.npcAId)!, factionByLeader.get(t.npcBId)!), t.type])
+  )
+
   const { changes, upserts, deletes } = tickPairwiseTies({
     campaignId: ctx.campaignId,
     entityType: 'FACTION',
@@ -182,6 +224,7 @@ export async function tickFactionRelationships(ctx: TickContext): Promise<TickHa
         atWar: warPairKeys.has(pairKey(a.id, b.id)),
         beliefA: parseBeliefVector(a.beliefVector),
         beliefB: parseBeliefVector(b.beliefVector),
+        leaderTie: leaderTieByPair.get(pairKey(a.id, b.id)),
       })
       // A fresh default strains this pair one step toward hostility —
       // applied to the decided type so the engine's upsert/delete/change
@@ -197,6 +240,15 @@ export async function tickFactionRelationships(ctx: TickContext): Promise<TickHa
     }),
     buildNeutralChange: (a, b, previous) => {
       const strained = defaultedPairKeys.has(pairKey(a.id, b.id))
+      const leaderTie = leaderTieByPair.get(pairKey(a.id, b.id))
+      if (!strained && leaderTie === previous.type) {
+        return {
+          reason: leaderTie === 'RIVAL'
+            ? `${a.name} and ${b.name} are no longer rivals, though their leaders have not forgiven each other`
+            : `${a.name} and ${b.name} are no longer allies, though their leaders are still on good terms`,
+          significant: true,
+        }
+      }
       return {
         reason: strained
           ? `${a.name} and ${b.name} are no longer ${previous.type === 'RIVAL' ? 'rivals' : 'allies'} — a defaulted debt strains the relationship`

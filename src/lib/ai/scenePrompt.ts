@@ -308,7 +308,8 @@ You MUST respond with a JSON object matching this structure:
     ],
     "faction_changes": [
       {"faction_name_or_id": "EXISTING_FACTION", "changes": {"gm_notes_append": "New development..."}},
-      {"faction_name_or_id": "PLAYER_LED_FACTION", "changes": {"goal": "EXPAND", "current_plan": "Massing at the border for a spring offensive"}}
+      {"faction_name_or_id": "PLAYER_LED_FACTION", "changes": {"goal": "EXPAND", "current_plan": "Massing at the border for a spring offensive"}},
+      {"faction_name_or_id": "FACTION_BEING_TALKED_ABOUT", "changes": {"rumor_spread": "WEAK"}}
     ],
     "location_changes": [
       {"name": "The Rusty Flagon", "is_new": true, "description": "A dimly-lit tavern reeking of pipe smoke and old ale.", "location_type": "inn"},
@@ -611,6 +612,9 @@ REGISTER NEW FACTIONS: Whenever you name an organization, gang, guild, house, or
 PLAYER-LED FACTIONS: Factions marked "LED BY PLAYER CHARACTER: <name>" in the FACTIONS list are led by that player character. If that player makes a genuine strategic decision as the leader this scene (e.g. "As Duke, I commit our forces to retaking the border fort" or "I redirect the guild toward trade instead of war"), set changes.goal on that faction to the matching value (EXPAND, DEFEND, ENRICH, DESTABILIZE_RIVAL, or CONSOLIDATE).
 - Only do this for factions the player actually leads — for every other faction, goal is decided automatically by the simulation and setting it here has no effect
 - A player's held or intended actions (not yet acted on) don't count — only a decision actually made this scene
+
+RUMORS ABOUT FACTIONS: When a player character deliberately spreads word about a faction's condition this scene and somebody believes them enough to repeat it, set changes.rumor_spread on the faction the talk is ABOUT: WEAK if the word is that it is failing, broke or falling apart, STRONG if the word is that it is secure and well defended. It does not have to be true. Leaders who hear it will act on it.
+- Only for word a player character set out to spread, never for ordinary conversation, and never for a lie nobody believed
 
 REGISTER LOCATIONS: Whenever the characters visit or you describe a named place, add it to location_changes.
 - is_new: true for the first time a location is named in the story

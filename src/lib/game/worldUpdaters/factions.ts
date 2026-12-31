@@ -80,6 +80,20 @@ export async function applyFactionChanges(
         updateData.isDiscovered = true
       }
 
+      // Word a player character put about. Nothing on the faction changes:
+      // the talk itself is the event, and informationTick carries it from
+      // here to whoever acts on it (tick/hearsay.ts). The reason is what
+      // listeners are told, so it does not say whether it is true.
+      const rumor = factionChange.changes.rumor_spread
+      if (sceneOrigin && rumor) {
+        worldChanges.push(sceneWorldChange(
+          campaignId, 'FACTION', faction.id, faction.name, 'rumor', '(none)', rumor,
+          rumor === 'WEAK'
+            ? `Word is going around that ${faction.name} is falling apart`
+            : `Word is going around that ${faction.name} has never been stronger`
+        ))
+      }
+
       if (Object.keys(updateData).length > 0) {
         // #175: derived from the same updateData diff about to be
         // persisted, not a hand-maintained parallel log. currentPlan/goal

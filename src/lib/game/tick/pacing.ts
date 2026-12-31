@@ -19,11 +19,9 @@ export function resolveWorldTurnHours(
   return configured && configured > 0 ? configured : DEFAULT_WORLD_TURN_HOURS
 }
 
-// A scene can narrate a long rest or a multi-day journey inline, but a
-// genuine weeks/months skip belongs to the dedicated downtime system
-// (lib/downtime/ai-downtime-service.ts, which resolves up to 365 days
-// day-by-day with real events/costs/outcomes instead of one freeform
-// number). This is a backstop against a single scene's time_passage being
+// A scene can narrate a long rest or a multi-day journey inline, and
+// downtime follows whatever the clock does. This is a backstop against a
+// single scene's time_passage being
 // absurdly large — a misjudged narrative beat or an outright hallucinated
 // number — not a design ceiling on how much time a campaign can cover;
 // the accumulator this feeds (WorldMeta.hoursSinceWorldTurn) can still

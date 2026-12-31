@@ -318,6 +318,8 @@ export const GENERATED_COLUMN_FLOWS: DataFlow[] = [
       'src/lib/game/worldTick.ts': 'consume',
       'src/lib/game/tick/clockTick.ts': 'consume',
       'src/lib/game/tick/seasonTick.ts': 'consume',
+      // The season somebody is working through between scenes.
+      'src/lib/downtime/surroundings.ts': 'consume',
       // #490: publishing reads the column into a world snapshot, and
       // forking replays that snapshot through campaignCreation's own
       // persist step above — so the chain continues rather than ending

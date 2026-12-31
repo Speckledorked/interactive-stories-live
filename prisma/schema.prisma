@@ -3448,6 +3448,10 @@ model DowntimeActivity {
   // AI-determined properties
   estimatedDays  Int
   currentDay     Int      @default(0)
+  // On WorldMeta.totalElapsedGameHours. Null on activities from before
+  // downtime kept the world's time, until the clock next moves.
+  startedAtHours  Float?
+  finishedAtHours Float?
   // {gold?: number, items?: [{name, quantity}], favor?: {counterparty_name,
   // counterparty_type, description}, requiresQuest?: {name, description,
   // givenBy}} — see lib/downtime/ai-downtime-service.ts. Each present cost

@@ -1,16 +1,20 @@
-import { openaiFetch } from '@/lib/ai/openaiCompat'
 // src/lib/downtime/ai-downtime-service.ts
 
 import { prisma } from '@/lib/prisma'
 import { NotificationService } from '@/lib/notifications/notification-service'
-import { PusherServer } from '@/lib/realtime/pusher-server'
 import { AI_MODELS } from '@/lib/ai/models'
 import { parseDowntimeRewards, applyDowntimeRewards } from './downtimeRewards'
 import { applyCapabilityChanges, CapabilityChange } from '@/lib/game/capabilities'
 import { applyDebtChanges } from '@/lib/game/debts'
 import { decideDowntimeDayEvent, decideDowntimeOutcomeCategory, describeOutcomeConstraint, DowntimeEventOutcome } from './downtimeEventOutcome'
 import { isUniqueConstraintViolation } from '@/lib/game/worldUpdaters/uniqueConstraintGuard'
-import { chatApiKey, chatCompletionsUrl } from '@/lib/ai/provider'
+import { callChatCompletion } from '@/lib/ai/chatCompletion'
+import { recordAICost, estimateTokenCount } from '@/lib/ai/cost-tracker'
+import { NO_PERSONIFICATION_RULE } from '@/lib/ai/proseRules'
+import { chatApiKey } from '@/lib/ai/provider'
+import { simTurn } from '@/lib/game/turnClock'
+import { describeFindable, findableSecrets, keepFound, parseFound, type Findable } from './downtimeSecrets'
+import { riskHere, surroundings, type Surroundings } from './surroundings'
 
 // What a downtime activity actually costs — not always gold. The AI picks
 // whichever of these genuinely fit the described activity (any subset, or
@@ -23,40 +27,54 @@ export interface DowntimeCosts {
   requiresQuest?: { name: string; description: string; givenBy?: string | null } | null // spawns a real, tracked Quest
 }
 
-export interface DynamicDowntimeActivity {
-  id: string
-  characterId: string
-  playerDescription: string // What the player actually wants to do
-  aiInterpretation: {
-    summary: string
-    estimatedDuration: number
-    costs: DowntimeCosts
-    requirements: string[]
-    skillsInvolved: string[]
-    riskLevel: 'low' | 'medium' | 'high'
-    potentialOutcomes: string[]
-  }
-  progressDays: number
-  status: 'active' | 'completed' | 'interrupted'
-  events: DynamicDowntimeEvent[]
-  outcomes?: any
-  createdAt: Date
-  completedAt?: Date
+/** Something the player should be told in these words. */
+export class DowntimeError extends Error {}
+
+const HOURS = 24
+/** Days one undertaking can take. The rest of a long one is another. */
+const LONGEST = 30
+/** However long the calendar jumped, only so much of it is told. */
+const MOST_TOLD = 2
+const NOWHERE: Surroundings = { lines: [], strain: 0 }
+
+const around = (here: Surroundings) => (here.lines.length > 0 ? `\nWHAT IS GOING ON AROUND THEM:\n${here.lines.map((l) => `- ${l}`).join('\n')}\n` : '')
+
+async function ask(campaignId: string | null, requestType: string, userPrompt: string, temperature: number, maxTokens: number): Promise<any> {
+  const startTime = Date.now()
+  const systemPrompt = `You are MythOS, running what happens to a character between the scenes of a tabletop story. JSON only.\n${NO_PERSONIFICATION_RULE}`
+  const result = await callChatCompletion({
+    apiKey: chatApiKey() ?? '', model: AI_MODELS.EFFICIENT, systemPrompt, userPrompt, temperature, maxTokens, jsonMode: true,
+  })
+  if (!result.ok) throw new Error(`${requestType} failed: ${result.status}`)
+  if (campaignId) await recordAICost({
+    campaignId, model: AI_MODELS.EFFICIENT, requestType,
+    inputTokens: result.usage.prompt_tokens || estimateTokenCount(systemPrompt + userPrompt),
+    outputTokens: result.usage.completion_tokens || estimateTokenCount(result.content),
+    responseTimeMs: Date.now() - startTime, success: true,
+  }).catch(console.error)
+  return JSON.parse(result.content)
 }
 
-export interface DynamicDowntimeEvent {
-  id: string
-  day: number
-  title: string
-  description: string
-  choices?: Array<{
-    option: string
-    description: string
-    consequences: string
-  }>
-  playerResponse?: string
-  aiResponse?: string
-  resolvedAt?: Date
+/** Pure. Days that always have something to tell: the first, the middle of a long stretch, and near the end of a longer one. */
+export function isTelling(day: number, estimatedDays: number): boolean {
+  return day === 1
+    || (estimatedDays > 7 && day === Math.floor(estimatedDays / 2))
+    || (estimatedDays > 14 && day === Math.floor(estimatedDays * 0.8))
+}
+
+/** Pure. What there is to tell of a stretch of days, and how far it moved the end: a setback costs a day, a lucky break saves one. */
+export function whatHappens(activity: { id: string; estimatedDays: number; riskLevel: string | null }, from: number, to: number, strain: number, told: ReadonlySet<number> = new Set()) {
+  const risk = riskHere(activity.riskLevel, strain)
+  const days: Array<{ day: number; outcome: DowntimeEventOutcome }> = []
+  for (let day = to; day > from && days.length < MOST_TOLD; day--) {
+    if (told.has(day)) continue
+    const outcome = isTelling(day, activity.estimatedDays)
+      ? decideDowntimeOutcomeCategory(activity.id, day, risk)
+      : decideDowntimeDayEvent(activity.id, day, risk).outcome
+    if (outcome) days.unshift({ day, outcome })
+  }
+  const moved = days.reduce((sum, d) => sum + (d.outcome === 'setback' ? 1 : d.outcome === 'opportunity' ? -1 : 0), 0)
+  return { days, estimatedDays: Math.max(1, days.at(-1)?.day ?? 1, activity.estimatedDays + moved) }
 }
 
 export class AIDrivenDowntimeService {
@@ -83,6 +101,7 @@ export class AIDrivenDowntimeService {
       const resources = (character.resources as any) || {}
       const gold = resources.gold || 0
       const inventory = (character.inventory as any)?.items || []
+      const here = await surroundings(character).catch(() => NOWHERE)
       const inventoryText = inventory.length > 0
         ? inventory.map((i: any) => `${i.name}${i.quantity ? ` x${i.quantity}` : ''}`).join(', ')
         : 'Nothing notable'
@@ -102,11 +121,13 @@ Campaign Context:
 - Setting: ${character.campaign.universe || character.campaign.description?.slice(0, 100) || 'Fantasy'}
 - Current State: ${campaignContext?.currentState || 'Between adventures'}
 - Recent Events: ${campaignContext?.recentEvents || 'None specified'}
+${around(here)}
+It takes as long as it would really take, on the world's own calendar, and what is going on around them counts: it can make this slower, dearer, riskier, against the law, or impossible here.
 
 Analyze this request and return a JSON object with:
 {
-  "summary": "Clear description of what the character will do",
-  "estimatedDuration": number (days, 1-365),
+  "summary": "What they are doing, in under 12 words, starting with the verb: Learning to forge a blade from the town smith",
+  "estimatedDuration": number (days, 1-30: the shortest honest time for one real piece of it. Something that takes months is done a stretch at a time, so pick the first stretch and say so in summary),
   "costs": {
     "gold": number (0 if this costs no money),
     "items": [{"name": "existing inventory item name", "quantity": number}] (materials/components CONSUMED from the character's own inventory listed above — only ever items they actually have; empty array if none consumed),
@@ -119,7 +140,7 @@ Analyze this request and return a JSON object with:
   "potentialOutcomes": ["possible", "positive", "results"],
   "potentialComplications": ["possible", "negative", "results"],
   "isViable": boolean (can this actually be done?),
-  "aiNotes": "Any important considerations or modifications"
+  "aiNotes": "If it cannot be done: why not and what they could do instead, in one or two plain sentences to the player. Otherwise empty"
 }
 
 Costs are almost never just gold — pick whichever of gold/items/favor/requiresQuest actually fit what the character described, including several at once or none at all. A quiet afternoon of rest costs nothing. Training with a mentor might cost a favor instead of coin. Crafting consumes materials. Only charge what the fiction actually justifies.
@@ -132,22 +153,7 @@ Make the interpretation:
 
 If the request seems impossible, suggest a viable alternative.`
 
-      const response = await openaiFetch(chatCompletionsUrl(), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${chatApiKey()}`
-        },
-        body: JSON.stringify({
-          model: AI_MODELS.EFFICIENT,
-          messages: [{ role: 'user', content: prompt }],
-          temperature: 0.6,
-          max_tokens: 800
-        })
-      })
-
-      const data = await response.json()
-      const interpretation = JSON.parse(data.choices[0].message.content)
+      const interpretation = await ask(character.campaignId, 'downtime_start', prompt, 0.6, 1500)
 
       if (!interpretation.isViable) {
         return {
@@ -177,7 +183,7 @@ If the request seems impossible, suggest a viable alternative.`
           potentialOutcomes: ["Learn something new", "Make progress"],
           potentialComplications: ["Unexpected challenges"],
           isViable: true,
-          aiNotes: "AI interpretation failed, using basic activity"
+          aiNotes: ""
         }
       }
     }
@@ -187,7 +193,9 @@ If the request seems impossible, suggest a viable alternative.`
   static async createDynamicActivity(
     characterId: string,
     playerDescription: string,
-    campaignContext?: any
+    campaignContext?: any,
+    /** Give up what they are doing now for this. */
+    instead = false
   ) {
     // #211: at most one ACTIVE downtime activity per character — without
     // this, a player could stack unlimited concurrent activities, each
@@ -199,8 +207,8 @@ If the request seems impossible, suggest a viable alternative.`
       where: { characterId, status: 'ACTIVE' },
       select: { id: true, summary: true },
     })
-    if (existingActive) {
-      throw new Error(`You already have an active downtime activity in progress: "${existingActive.summary}". Finish or advance it before starting another.`)
+    if (existingActive && !instead) {
+      throw new DowntimeError(`You already have an active downtime activity in progress: "${existingActive.summary}". Finish it, or give it up, before starting another.`)
     }
 
     const interpretationResult = await this.interpretDowntimeActivity(
@@ -210,7 +218,7 @@ If the request seems impossible, suggest a viable alternative.`
     )
 
     if (!interpretationResult.success) {
-      throw new Error(`Cannot create activity: Activity is not viable`)
+      throw new DowntimeError(interpretationResult.suggestion || 'That cannot be done here and now. Try something else.')
     }
 
     const interpretation = interpretationResult.interpretation
@@ -221,7 +229,9 @@ If the request seems impossible, suggest a viable alternative.`
     // touching anything) if gold or items are unaffordable; favor and
     // requiresQuest are never "unaffordable" — they're forward-looking
     // obligations, not resources that run out.
-    const { extraRequirements, linkedQuestId } = await this.chargeDowntimeCosts(characterId, costs, interpretation.summary)
+    const { extraRequirements, linkedQuestId, campaignId } = await this.chargeDowntimeCosts(characterId, costs, interpretation.summary)
+    if (existingActive) await prisma.downtimeActivity.updateMany({ where: { characterId, status: 'ACTIVE' }, data: { status: 'CANCELLED' } })
+    const clock = await prisma.worldMeta.findUnique({ where: { campaignId }, select: { totalElapsedGameHours: true } })
 
     // Create the activity using the correct schema fields. The DB-level
     // partial unique index (see migration) is the backstop for a race
@@ -236,11 +246,12 @@ If the request seems impossible, suggest a viable alternative.`
           characterId,
           summary: interpretation.summary,
           description: playerDescription, // Store original player intent
-          estimatedDays: interpretation.estimatedDuration,
+          estimatedDays: Math.min(LONGEST, Math.max(1, Math.round(Number(interpretation.estimatedDuration)) || 7)),
           currentDay: 0,
+          startedAtHours: clock?.totalElapsedGameHours ?? null,
           costs: costs as any,
-          requirements: [...interpretation.requirements, ...extraRequirements],
-          skillsInvolved: interpretation.skillsInvolved,
+          requirements: [...(interpretation.requirements ?? []), ...extraRequirements],
+          skillsInvolved: interpretation.skillsInvolved ?? [],
           riskLevel: interpretation.riskLevel,
           linkedQuestId,
           outcomes: {
@@ -252,13 +263,10 @@ If the request seems impossible, suggest a viable alternative.`
       })
     } catch (error) {
       if (isUniqueConstraintViolation(error)) {
-        throw new Error('Another activity was started for this character at the same moment — you already have an active downtime activity in progress.')
+        throw new DowntimeError('Another activity was started for this character at the same moment — you already have an active downtime activity in progress.')
       }
       throw error
     }
-
-    // Generate initial events for the activity
-    await this.generateInitialEvents(activity.id, interpretation)
 
     return activity
   }
@@ -270,7 +278,7 @@ If the request seems impossible, suggest a viable alternative.`
     characterId: string,
     costs: DowntimeCosts,
     activitySummary: string
-  ): Promise<{ extraRequirements: string[]; linkedQuestId: string | null }> {
+  ): Promise<{ extraRequirements: string[]; linkedQuestId: string | null; campaignId: string }> {
     const goldCost = costs.gold || 0
     const itemCosts = costs.items || []
 
@@ -283,7 +291,7 @@ If the request seems impossible, suggest a viable alternative.`
     const currentResources: any = (character.resources as any) || {}
     const currentGold = currentResources.gold || 0
     if (goldCost > 0 && currentGold < goldCost) {
-      throw new Error(`Not enough gold for this activity (needs ${goldCost}, have ${currentGold})`)
+      throw new DowntimeError(`Not enough gold for this activity (needs ${goldCost}, have ${currentGold})`)
     }
 
     const currentInventory: any = (character.inventory as any) || { items: [] }
@@ -291,7 +299,7 @@ If the request seems impossible, suggest a viable alternative.`
     for (const need of itemCosts) {
       const have = items.find((i: any) => i.name?.toLowerCase() === need.name.toLowerCase())
       if (!have || (have.quantity ?? 1) < need.quantity) {
-        throw new Error(`Not enough ${need.name} for this activity (needs ${need.quantity}, have ${have?.quantity ?? 0})`)
+        throw new DowntimeError(`Not enough ${need.name} for this activity (needs ${need.quantity}, have ${have?.quantity ?? 0})`)
       }
     }
 
@@ -366,117 +374,41 @@ If the request seems impossible, suggest a viable alternative.`
       extraRequirements.push(`Requires completing the quest: "${costs.requiresQuest.name}"`)
     }
 
-    return { extraRequirements, linkedQuestId }
+    return { extraRequirements, linkedQuestId, campaignId: character.campaignId }
   }
 
-  // Generate AI events for any type of activity. forcedOutcome — decided
-  // server-side by decideDowntimeDayEvent/decideDowntimeOutcomeCategory
-  // BEFORE this is called — constrains what the AI is allowed to narrate,
-  // the same "dice decide how well, AI decides how" split scene resolution
-  // already uses. Falls back to unconstrained generation only if the
-  // caller genuinely has no roll (shouldn't happen via the real call
-  // sites below, but keeps this function safe to call standalone).
+  // Tell one day of it. The outcome is settled before this is called
+  // (whatHappens): the dice decide how well, the storyteller how.
   static async generateDynamicEvent(
-    activityId: string,
+    activity: { id: string; summary: string; description: string; estimatedDays: number; events: Array<{ dayNumber: number; eventText: string; response: string | null; outcome: string | null }> },
     day: number,
-    interpretation: any,
-    character?: any,
-    campaignContext?: any,
-    forcedOutcome?: DowntimeEventOutcome | null
+    outcome: DowntimeEventOutcome,
+    character: { name: string; campaignId: string },
+    here: Surroundings
   ) {
     try {
-      const activity = await prisma.downtimeActivity.findUnique({
-        where: { id: activityId }
-      })
+      const before = activity.events.filter((e) => e.dayNumber < day).slice(-3)
+      const said = await ask(character.campaignId, 'downtime_day', `${character.name} is spending their days on this: ${activity.summary}
+What the player asked for: "${activity.description}"
+It is day ${day} of about ${activity.estimatedDays}.
+${around(here)}${before.length > 0 ? `\nSO FAR:\n${before.map((e) => `- Day ${e.dayNumber}: ${e.eventText}${e.response ? ` They answered: "${e.response}" ${e.outcome ?? ''}` : ''}`).join('\n')}\n` : ''}
+${describeOutcomeConstraint(outcome)}${outcome === 'setback' ? ' It costs them a day.' : outcome === 'opportunity' ? ' It saves them a day.' : ''}
 
-      if (!activity) return null
+Write what happened that day in ${outcome === 'smooth' ? '1 or 2' : '2 to 4'} plain sentences, to the player as "you". Something is different at the end of it from every day before: a step further, a new thing learned, seen or said. Do not open with the day, the hour or the weather, and do not repeat what was told before. It comes out of the work itself or out of what is going on around them, and names real people and places from above where they fit. Follow on from what has happened so far. Never decide what they say, feel or choose. Do not finish the work, and give nothing that is not already theirs.
+Only when somebody or something truly needs an answer from them, end on the moment they must answer, without listing options, and set "needs_answer".
 
-      const outcome = forcedOutcome ?? decideDowntimeOutcomeCategory(activityId, day, activity.riskLevel)
-
-      const prompt = `Generate a downtime event for day ${day} of this activity:
-
-Activity: ${activity.summary}
-Original Player Intent: ${activity.description}
-Interpretation: ${JSON.stringify(interpretation)}
-
-Character: ${character?.name || 'Adventurer'}
-Campaign Context: ${JSON.stringify(campaignContext) || 'Standard fantasy'}
-
-${describeOutcomeConstraint(outcome)}
-
-Create an engaging event that:
-1. Relates to the specific activity the player described
-2. Feels natural and realistic for day ${day} of ${activity.estimatedDays}
-3. May require player input or be purely narrative
-4. Fits the required outcome category above — the category is fixed, not a suggestion
-5. Respects player agency and the interpretation above
-
-Return a JSON object:
-{
-  "title": "Event title",
-  "description": "What happens - be specific and engaging",
-  "eventType": "progress|complication|opportunity|discovery|encounter|setback",
-  "requiresPlayerChoice": boolean,
-  "choices": [
-    {
-      "option": "Choice 1",
-      "description": "What this choice means",
-      "consequences": "Likely outcome"
-    }
-  ] (only if requiresPlayerChoice is true),
-  "automaticOutcome": "What happens if no choice needed",
-  "skillCheck": "relevant skill if any",
-  "narrative": "Rich narrative description for immersion"
-}`
-
-      const response = await openaiFetch(chatCompletionsUrl(), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${chatApiKey()}`
-        },
-        body: JSON.stringify({
-          model: AI_MODELS.EFFICIENT,
-          messages: [{ role: 'user', content: prompt }],
-          temperature: 0.7,
-          max_tokens: 600
-        })
-      })
-
-      const data = await response.json()
-      const eventData = JSON.parse(data.choices[0].message.content)
-
-      const event = await prisma.downtimeEvent.create({
-        data: {
-          activityId,
-          dayNumber: day,
-          eventText: eventData.narrative || eventData.description,
-          choices: eventData.requiresPlayerChoice ? {
-            choices: eventData.choices || [],
-            automaticOutcome: eventData.automaticOutcome
-          } : undefined,
-          outcomeCategory: outcome
-        }
-      })
-
-      return event
-    } catch (error) {
-      console.error('Error generating dynamic event:', error)
-
-      // Fallback to simple event
-      const activity = await prisma.downtimeActivity.findUnique({
-        where: { id: activityId }
-      })
-
+Return {"text": "...", "needs_answer": false}`, 0.7, 800)
+      if (typeof said?.text !== 'string' || !said.text.trim()) throw new Error('A downtime day came back empty')
       return await prisma.downtimeEvent.create({
         data: {
-          activityId,
-          dayNumber: day,
-          eventText: `You continue working on your activity: ${activity?.summary || 'your downtime'}`,
-          choices: undefined,
-          outcomeCategory: forcedOutcome ?? null
-        }
+          activityId: activity.id, dayNumber: day, eventText: said.text.trim(),
+          choices: said.needs_answer === true ? { asked: true } : undefined, outcomeCategory: outcome,
+        },
       })
+    } catch (error) {
+      // A day nobody can tell of is a quiet one.
+      console.error('Error telling a day of downtime:', error)
+      return null
     }
   }
 
@@ -496,43 +428,27 @@ Return a JSON object:
     if (!event) {
       throw new Error('Event not found')
     }
+    if (event.respondedAt || event.activity.status !== 'ACTIVE') {
+      throw new DowntimeError('That moment has passed.')
+    }
+    const character = await prisma.character.findUnique({
+      where: { id: event.activity.characterId }, select: { id: true, name: true, campaignId: true, locationId: true },
+    })
+    const here = character ? await surroundings(character).catch(() => NOWHERE) : NOWHERE
 
-    const prompt = `As MythOS, respond to the player's choice for this downtime event:
+    const prompt = `${character?.name ?? 'A character'} is spending their days on this: ${event.activity.summary}
+On day ${event.dayNumber}: ${event.eventText}
+${around(here)}
+The player answers: "${playerResponse}"
 
-Event: Day ${event.dayNumber}
-Description: ${event.eventText}
-Available Choices: ${JSON.stringify(event.choices || {})}
+Write what comes of it in 2 to 4 plain sentences, to the player as "you". It does what they said and no more, with a consequence that fits. Do not finish the work, hand them money or goods, or ask them anything else.
 
-Player Response: "${playerResponse}"
-
-Activity Context: ${event.activity.summary} (${event.activity.description})
-
-Generate a response that:
-1. Acknowledges the player's choice
-2. Describes immediate consequences
-3. Shows how it affects the ongoing activity
-4. Maintains narrative consistency
-5. Sets up potential future developments
-
-Respond in an engaging, narrative style as MythOS. Keep it to 2-3 paragraphs.`
+Return {"text": "..."}`
 
     try {
-      const response = await openaiFetch(chatCompletionsUrl(), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${chatApiKey()}`
-        },
-        body: JSON.stringify({
-          model: AI_MODELS.EFFICIENT,
-          messages: [{ role: 'user', content: prompt }],
-          temperature: 0.7,
-          max_tokens: 400
-        })
-      })
-
-      const data = await response.json()
-      const aiResponse = data.choices[0].message.content
+      const said = await ask(character?.campaignId ?? null, 'downtime_answer', prompt, 0.7, 800)
+      if (typeof said?.text !== 'string' || !said.text.trim()) throw new Error('An answer came back empty')
+      const aiResponse: string = said.text.trim()
 
       // Update event with player response and outcome
       await prisma.downtimeEvent.update({
@@ -550,17 +466,14 @@ Respond in an engaging, narrative style as MythOS. Keep it to 2-3 paragraphs.`
         event
       }
     } catch (error) {
-      console.error('Error generating AI response:', error)
-      return {
-        playerResponse,
-        aiResponse: "Your choice is noted, and the activity continues...",
-        event
-      }
+      console.error('Error answering a downtime moment:', error)
+      // Left open, so what they wrote can be sent again.
+      throw new DowntimeError('That did not go through. Try again in a moment.')
     }
   }
 
-  // Advance time for all activities with dynamic processing
-  static async advanceDynamicDowntime(characterId: string, days: number = 1) {
+  // Bring everything somebody is doing up to the world's clock.
+  static async passTime(characterId: string, nowHours: number) {
     // #312/#327: DowntimeActivity has no relation field to Character (just
     // a plain characterId scalar, no @relation — see schema.prisma), so
     // this can't be expressed as a nested `character: { isAlive: true }`
@@ -569,7 +482,9 @@ Respond in an engaging, narrative style as MythOS. Keep it to 2-3 paragraphs.`
     // route already checked — a character who died elsewhere in the
     // campaign after starting a multi-day activity should not have it
     // silently keep advancing and paying out.
-    const character = await prisma.character.findUnique({ where: { id: characterId }, select: { isAlive: true } })
+    const character = await prisma.character.findUnique({
+      where: { id: characterId }, select: { id: true, name: true, campaignId: true, locationId: true, isAlive: true },
+    })
     if (!character?.isAlive) return []
 
     const activeActivities = await prisma.downtimeActivity.findMany({
@@ -578,19 +493,16 @@ Respond in an engaging, narrative style as MythOS. Keep it to 2-3 paragraphs.`
         status: 'ACTIVE'
       },
       include: {
-        events: true
+        events: { orderBy: { dayNumber: 'asc' } }
       }
     })
 
-    const results = []
+    const results: Array<{ activityId: string; activityName: string; day?: number; event?: { eventText: string; choices: unknown }; completed?: boolean; outcomes?: any }> = []
 
     // #305: retry any already-COMPLETED activity whose outcome generation
     // failed last time (AI outage/malformed response) — this is the only
     // path back in, since the ACTIVE-only query above never sees a
-    // COMPLETED row again. Retried before the day-advancement loop so a
-    // long-silent lost reward gets a chance to resolve as soon as the
-    // player next touches downtime at all, not just when they happen to
-    // have another ACTIVE activity too.
+    // COMPLETED row again.
     const failedOutcomeActivities = await prisma.downtimeActivity.findMany({
       where: { characterId, status: 'COMPLETED', outcomeGenerationFailedAt: { not: null } },
     })
@@ -620,8 +532,7 @@ Respond in an engaging, narrative style as MythOS. Keep it to 2-3 paragraphs.`
         continue
       }
 
-      const aiInterpretation = (activity.outcomes as any)?.aiInterpretation || {}
-      const outcomes = await this.generateDynamicOutcomes(activity.id, activity.description, aiInterpretation)
+      const outcomes = await this.generateDynamicOutcomes(activity.id)
       results.push({
         activityId: activity.id,
         activityName: activity.summary,
@@ -630,7 +541,26 @@ Respond in an engaging, narrative style as MythOS. Keep it to 2-3 paragraphs.`
       })
     }
 
+    const here = activeActivities.length > 0 ? await surroundings(character).catch(() => NOWHERE) : NOWHERE
     for (const activity of activeActivities) {
+      // One already under way when downtime began to keep the world's time
+      // carries on from the day it had reached.
+      const startedAtHours = activity.startedAtHours ?? nowHours - activity.currentDay * HOURS
+      if (activity.startedAtHours === null) {
+        await prisma.downtimeActivity.updateMany({ where: { id: activity.id, startedAtHours: null }, data: { startedAtHours } })
+      }
+      const daysIn = Math.max(activity.currentDay, Math.floor((nowHours - startedAtHours) / HOURS))
+      const told = new Set(activity.events.map((e) => e.dayNumber))
+      const tell = async (days: Array<{ day: number; outcome: DowntimeEventOutcome }>) => {
+        for (const { day, outcome } of days) {
+          const event = await this.generateDynamicEvent(activity, day, outcome, character, here)
+          if (event) {
+            activity.events.push(event)
+            results.push({ activityId: activity.id, activityName: activity.summary, day, event })
+          }
+        }
+      }
+
       // costs.requiresQuest (see ai-downtime-service.ts's DowntimeCosts)
       // spawned a real, linked Quest — the activity can't actually finish
       // until that quest resolves, however many days pass. A failed/
@@ -644,109 +574,56 @@ Respond in an engaging, narrative style as MythOS. Keep it to 2-3 paragraphs.`
         if (quest && (quest.status === 'FAILED' || quest.status === 'ABANDONED')) {
           await prisma.downtimeActivity.update({
             where: { id: activity.id },
-            data: { status: 'FAILED', completedAt: new Date() },
+            data: { status: 'FAILED', completedAt: new Date(), finishedAtHours: nowHours, finalOutcome: `It came to nothing: "${quest.name}" was not done.` },
           })
           results.push({
             activityId: activity.id,
             activityName: activity.summary,
             completed: true,
-            outcomes: { primaryOutcome: `Fell through — the linked quest "${quest.name}" was ${quest.status.toLowerCase()}.` },
+            outcomes: { primaryOutcome: `It came to nothing: "${quest.name}" was not done.` },
           })
           continue
         }
         if (quest && quest.status === 'ACTIVE') {
           // Blocked on the quest: let days (and their events) still pass,
           // but never let the activity actually cross the finish line.
-          const blockedDay = Math.min(activity.currentDay + days, activity.estimatedDays - 1)
-          await prisma.downtimeActivity.update({
-            where: { id: activity.id },
-            data: { currentDay: Math.max(activity.currentDay, blockedDay) },
+          const blockedDay = Math.max(activity.currentDay, Math.min(daysIn, activity.estimatedDays - 1))
+          if (blockedDay === activity.currentDay) continue
+          const { count } = await prisma.downtimeActivity.updateMany({
+            where: { id: activity.id, status: 'ACTIVE', currentDay: activity.currentDay },
+            data: { currentDay: blockedDay },
           })
-          for (let day = activity.currentDay + 1; day <= blockedDay; day++) {
-            const dayDecision = decideDowntimeDayEvent(activity.id, day, activity.riskLevel)
-            if (dayDecision.hasEvent) {
-              const aiInterpretation = (activity.outcomes as any)?.aiInterpretation || {}
-              const event = await this.generateDynamicEvent(activity.id, day, aiInterpretation, null, null, dayDecision.outcome)
-              if (event) {
-                results.push({ activityId: activity.id, activityName: activity.summary, day, event })
-              }
-            }
-          }
+          if (count > 0) await tell(whatHappens(activity, activity.currentDay, blockedDay, here.strain, told).days)
           continue
         }
         // quest.status === 'COMPLETED' (or the quest was somehow deleted)
         // falls through to normal progress/completion below.
       }
 
-      const newCurrentDay = Math.min(
-        activity.currentDay + days,
-        activity.estimatedDays
-      )
-      const willComplete = newCurrentDay >= activity.estimatedDays
+      const { days, estimatedDays } = whatHappens(activity, activity.currentDay, Math.min(daysIn, activity.estimatedDays), here.strain, told)
+      const newCurrentDay = Math.min(daysIn, estimatedDays)
+      const willComplete = newCurrentDay >= estimatedDays
+      if (newCurrentDay === activity.currentDay && !willComplete) continue
 
-      // #304: two concurrent PUT /dynamic-downtime calls for the same
-      // final-day activity (double-click, client retry, two open tabs)
-      // could both read this activity as ACTIVE, both flip it to
-      // COMPLETED, and both independently run generateDynamicOutcomes'
-      // reward application below. Guarded the same way Quest completion
-      // (#212), advancementVersion bumps (#214), and clock batches (#229)
-      // already do: an updateMany scoped to the status this call actually
-      // read, with the affected-row count deciding whether this call
-      // "won" the race to complete it.
-      let wonCompletionRace = true
+      // #304: two passes over the same days (a scene and the daily sweep)
+      // would tell them twice and, at the end, pay out twice. The write is
+      // scoped to what this one read, and the affected-row count decides.
+      const { count } = await prisma.downtimeActivity.updateMany({
+        where: { id: activity.id, status: 'ACTIVE', currentDay: activity.currentDay },
+        data: {
+          currentDay: newCurrentDay, estimatedDays,
+          ...(willComplete ? { status: 'COMPLETED' as const, completedAt: new Date(), finishedAtHours: startedAtHours + newCurrentDay * HOURS } : {}),
+        },
+      })
+      if (count === 0) {
+        console.warn(`  ⚠️ downtime activity "${activity.summary}": these days were passed by a concurrent run`)
+        continue
+      }
+      await tell(days)
+
       if (willComplete) {
-        const result = await prisma.downtimeActivity.updateMany({
-          where: { id: activity.id, status: 'ACTIVE' },
-          data: { currentDay: newCurrentDay, status: 'COMPLETED', completedAt: new Date() },
-        })
-        wonCompletionRace = result.count > 0
-        if (!wonCompletionRace) {
-          console.warn(`  ⚠️ downtime activity "${activity.summary}": already completed by a concurrent request — skipping duplicate reward application`)
-        }
-      } else {
-        await prisma.downtimeActivity.update({
-          where: { id: activity.id },
-          data: { currentDay: newCurrentDay },
-        })
-      }
-
-      // Process each day that advanced
-      for (let day = activity.currentDay + 1; day <= newCurrentDay; day++) {
-        // Deterministic (riskLevel-weighted) chance of an event each day —
-        // see decideDowntimeDayEvent. Same ~40% base rate as before, now
-        // reproducible instead of a bare Math.random() coin flip.
-        const dayDecision = decideDowntimeDayEvent(activity.id, day, activity.riskLevel)
-        if (dayDecision.hasEvent) {
-          const aiInterpretation = (activity.outcomes as any)?.aiInterpretation || {}
-          const event = await this.generateDynamicEvent(
-            activity.id,
-            day,
-            aiInterpretation,
-            null,
-            null,
-            dayDecision.outcome
-          )
-
-          if (event) {
-            results.push({
-              activityId: activity.id,
-              activityName: activity.summary,
-              day,
-              event
-            })
-          }
-        }
-      }
-
-      // Generate completion outcomes if activity is finished — and this
-      // call actually won the race to complete it (#304).
-      if (willComplete && wonCompletionRace) {
         const aiInterpretation = (activity.outcomes as any)?.aiInterpretation || {}
-        const outcomes = await this.generateDynamicOutcomes(
-          activity.id,
-          activity.description,
-          aiInterpretation
-        )
+        const outcomes = await this.generateDynamicOutcomes(activity.id, here)
 
         // Deliberate practice is the fast lane for capability growth: a
         // completed activity whose skillsInvolved name an UNLOCKED
@@ -810,17 +687,13 @@ Respond in an engaging, narrative style as MythOS. Keep it to 2-3 paragraphs.`
     )
   }
 
-  // Generate dynamic outcomes based on the player's original intent
-  static async generateDynamicOutcomes(
-    activityId: string,
-    playerDescription: string,
-    interpretation: any
-  ) {
+  // What came of it, from what they set out to do and how the days went
+  static async generateDynamicOutcomes(activityId: string, there?: Surroundings) {
     try {
       const activity = await prisma.downtimeActivity.findUnique({
         where: { id: activityId },
         include: {
-          events: true
+          events: { orderBy: { dayNumber: 'asc' } }
         }
       })
 
@@ -831,67 +704,35 @@ Respond in an engaging, narrative style as MythOS. Keep it to 2-3 paragraphs.`
       // through the owning character.
       const owner = await prisma.character.findUnique({
         where: { id: activity.characterId },
-        select: { campaignId: true }
+        select: { id: true, name: true, campaignId: true, locationId: true }
       })
+      const here = there ?? (owner ? await surroundings(owner).catch(() => NOWHERE) : NOWHERE)
+      const events = activity.events.filter((e) => e.dayNumber <= activity.currentDay)
+      const offered: Findable[] = owner
+        ? await findableSecrets(owner, [activity.summary, activity.description, ...events.map((e) => e.eventText)].join(' ')).catch(() => [])
+        : []
 
-      const prompt = `Generate completion outcomes for this downtime activity:
+      const prompt = `${owner?.name ?? 'A character'} has finished what they were spending their days on: ${activity.summary}
+What the player asked for: "${activity.description}"
+It took ${activity.estimatedDays} days, and called for: ${activity.skillsInvolved.join(', ') || 'nothing special'}.
+${around(here)}
+HOW IT WENT:
+${events.map((e) => `- Day ${e.dayNumber}${e.outcomeCategory ? ` (${e.outcomeCategory})` : ''}: ${e.eventText}${e.response ? ` They answered: "${e.response}" ${e.outcome ?? ''}` : ''}`).join('\n') || '- Quietly.'}
+${offered.length > 0 ? `\nTRUE THINGS PEOPLE HERE ARE HIDING (the player knows none of this, and hears only what the work itself really turned up):\n${describeFindable(offered).map((l) => `- ${l}`).join('\n')}\n` : ''}
+What came of it follows from how it went and what is going on around them. Setbacks and trouble mean less came of it, or something else than they wanted.
 
-Original Player Intent: "${playerDescription}"
-Interpretation: ${JSON.stringify(interpretation)}
-Activity Duration: ${activity.estimatedDays} days
-Events that occurred: ${activity.events.length}
-
-Based on the player's original intent and what happened during the activity, generate realistic outcomes:
-
+Return:
 {
-  "primaryOutcome": "Main result description - what the player achieved",
-  "skillProgress": {
-    "skillsImproved": ["list", "of", "skills"],
-    "experienceGained": number (10-100)
-  },
-  "materialRewards": {
-    "goldGained": number,
-    "itemsCreated": ["list", "of", "items"],
-    "resourcesGained": ["list", "of", "resources"]
-  },
-  "relationships": {
-    "contactsGained": ["list", "of", "new", "contacts"],
-    "reputationChanges": ["faction: +/-change"]
-  },
-  "knowledge": {
-    "informationLearned": ["list", "of", "things", "learned"],
-    "secretsUncovered": ["list", "of", "secrets"]
-  },
-  "ongoingEffects": ["lasting", "consequences"],
-  "futureOpportunities": ["new", "possibilities", "unlocked"],
-  "narrative": "Rich description of what was accomplished"
-}`
+  "primaryOutcome": "What they got out of it, in one plain sentence. If they found something out, say that they did and never what",
+  "materialRewards": { "goldGained": number, "itemsCreated": ["things they made or were given"] },
+  "relationships": { "contactsGained": ["names of people they did not know before"], "reputationChanges": ["faction: +/-1 to 2"] },
+  "knowledge": { "secretsUncovered": [{"id": "from the list, if it is one of those", "about": "whose secret it is", "secret": "the secret itself", "certain": true, "how": "how they found out"}] },
+  "narrative": "What came of it, in 2 to 5 plain sentences to the player as \"you\", saying anything they found out"
+}
+Most work earns little or nothing beyond itself: leave out whatever did not happen.
+Standing moves only with a faction they dealt with directly. secretsUncovered is empty unless they went looking for what somebody is hiding, or a day above plainly put it in front of them. Use one from the list when it is the same thing. A new one must be something a person or faction really is hiding, small, and contradicting nothing above. "certain" is false when all they have is a clue, and then "how" is the clue, and narrative gives the clue and not what it points to. Say nothing anywhere of a secret they did not find.`
 
-      const response = await openaiFetch(chatCompletionsUrl(), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${chatApiKey()}`
-        },
-        body: JSON.stringify({
-          model: AI_MODELS.EFFICIENT,
-          messages: [{ role: 'user', content: prompt }],
-          temperature: 0.6,
-          max_tokens: 600
-        })
-      })
-
-      // #305: an unchecked non-2xx response used to fall straight through
-      // to `data.choices[0].message.content`, throwing a confusing
-      // TypeError on whatever error-shaped body OpenAI actually returned
-      // — caught below the same as any other failure, but worth failing
-      // fast and legibly here instead.
-      if (!response.ok) {
-        throw new Error(`Downtime outcome completion failed: ${response.status} ${response.statusText}`)
-      }
-
-      const data = await response.json()
-      const outcomes = JSON.parse(data.choices[0].message.content)
+      const outcomes = await ask(owner?.campaignId ?? null, 'downtime_outcome', prompt, 0.6, 1500)
       // #305: unlike pc_changes (validateAIResponseWithRepair), this
       // payload had no shape check at all — a response missing the fields
       // this function and its caller actually read (primaryOutcome as the
@@ -906,7 +747,8 @@ Based on the player's original intent and what happened during the activity, gen
       await prisma.downtimeActivity.update({
         where: { id: activityId },
         data: {
-          outcomes,
+          // Kept for the training pass and a retry, which both read it.
+          outcomes: { ...outcomes, aiInterpretation: (activity.outcomes as any)?.aiInterpretation },
           finalOutcome: outcomes.narrative,
           // Belt and braces since #474: the retry pass now clears this as
           // its claim before calling here, so on that path it is already
@@ -933,7 +775,7 @@ Based on the player's original intent and what happened during the activity, gen
           // check entirely (see applyDowntimeRewards's own fallback).
           const worldMeta = await prisma.worldMeta.findUnique({
             where: { campaignId: owner.campaignId },
-            select: { currentTurnNumber: true },
+            select: { currentTurnNumber: true, simulationTurn: true },
           })
           // #261: this activity's only possible in-fiction payer — the
           // faction that gave the quest costs.requiresQuest spawned, when
@@ -952,6 +794,10 @@ Based on the player's original intent and what happened during the activity, gen
             applyDowntimeRewards(tx, owner.campaignId, activity.characterId, activity.summary || 'downtime activity', rewards, worldMeta?.currentTurnNumber, payerFactionId)
           )
           for (const line of rewardLog) console.log(`  🎁 ${line}`)
+          const found = parseFound(outcomes)
+          if (found.length > 0) {
+            await prisma.$transaction((tx) => keepFound(tx, owner, found, offered, simTurn(worldMeta?.simulationTurn ?? 0)))
+          }
         }
       } catch (rewardError) {
         console.error('⚠️  Failed to apply downtime rewards (non-critical):', rewardError)
@@ -977,43 +823,9 @@ Based on the player's original intent and what happened during the activity, gen
         console.error('Failed to record downtime outcome-generation failure (non-critical):', markError)
       })
       return {
-        primaryOutcome: "The activity concluded, but its results are still being tallied — check back shortly.",
-        skillProgress: { experienceGained: 0 },
-        narrative: "Something interrupted the reckoning of this activity's outcome. It will be resolved automatically.",
+        pending: true,
+        primaryOutcome: 'It is done, and what came of it is not yet clear.',
       }
-    }
-  }
-
-  // Helper method to generate initial events
-  private static async generateInitialEvents(activityId: string, interpretation: any) {
-    // Generate 1-3 initial events throughout the activity duration
-    const activity = await prisma.downtimeActivity.findUnique({
-      where: { id: activityId }
-    })
-
-    if (!activity) return
-
-    const eventDays = []
-
-    // Always have a day 1 event to set the tone
-    eventDays.push(1)
-
-    // Add a mid-point event if duration > 7 days
-    if (activity.estimatedDays > 7) {
-      eventDays.push(Math.floor(activity.estimatedDays / 2))
-    }
-
-    // Add a late event if duration > 14 days
-    if (activity.estimatedDays > 14) {
-      eventDays.push(Math.floor(activity.estimatedDays * 0.8))
-    }
-
-    for (const day of eventDays) {
-      // Guaranteed events (not chance-gated like advanceDynamicDowntime's
-      // day-by-day ones) still deserve a real, deterministic category
-      // rather than defaulting to whatever the AI feels like.
-      const outcome = decideDowntimeOutcomeCategory(activityId, day, activity.riskLevel)
-      await this.generateDynamicEvent(activityId, day, interpretation, null, null, outcome)
     }
   }
 
@@ -1074,25 +886,7 @@ Each suggestion:
 - Follows from this specific character's backstory, goals, location, or what just happened — not a generic RPG downtime list
 - One concrete sentence, no meta-commentary`
 
-      const response = await openaiFetch(chatCompletionsUrl(), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${chatApiKey()}`,
-        },
-        body: JSON.stringify({
-          model: AI_MODELS.EFFICIENT,
-          messages: [{ role: 'user', content: prompt }],
-          temperature: 0.8,
-          max_tokens: 500,
-          response_format: { type: 'json_object' },
-        }),
-      })
-
-      if (!response.ok) return FALLBACK
-
-      const data = await response.json()
-      const parsed = JSON.parse(data.choices[0].message.content)
+      const parsed = await ask(character.campaignId, 'downtime_ideas', prompt, 0.8, 500)
       const suggestions = Array.isArray(parsed.suggestions)
         ? parsed.suggestions.filter((s: unknown) => typeof s === 'string' && s.trim()).slice(0, 5)
         : []
@@ -1102,5 +896,36 @@ Each suggestion:
       console.error('Error generating personalized downtime suggestions (falling back):', error)
       return FALLBACK
     }
+  }
+}
+
+/** The days have passed for everybody in a campaign. Best effort: a day that could not be told is told next time. */
+export async function passDowntime(campaignId: string): Promise<void> {
+  try {
+    const meta = await prisma.worldMeta.findUnique({ where: { campaignId }, select: { totalElapsedGameHours: true } })
+    if (!meta) return
+    const characters = await prisma.character.findMany({ where: { campaignId, isAlive: true }, select: { id: true, name: true, userId: true }, take: 100 })
+    const busy = await prisma.downtimeActivity.findMany({
+      where: { characterId: { in: characters.map((c) => c.id) }, OR: [{ status: 'ACTIVE' }, { status: 'COMPLETED', outcomeGenerationFailedAt: { not: null } }] },
+      select: { characterId: true }, distinct: ['characterId'], take: 100,
+    })
+    await Promise.all(characters.filter((c) => busy.some((b) => b.characterId === c.id)).map(async (c) => {
+      try {
+        const passed = await AIDrivenDowntimeService.passTime(c.id, meta.totalElapsedGameHours)
+        const done = passed.find((r) => r.completed && !r.outcomes?.pending)
+        const asked = passed.find((r) => (r.event?.choices as { asked?: boolean } | null)?.asked)
+        if (!done && !asked) return
+        await NotificationService.createNotification({
+          type: 'WORLD_EVENT', userId: c.userId, campaignId, priority: 'NORMAL',
+          title: done ? `${c.name} has finished` : `${c.name} has something to answer`,
+          message: done ? done.outcomes?.primaryOutcome ?? done.activityName : asked!.event!.eventText,
+          actionUrl: `/campaigns/${campaignId}/characters/${c.id}`,
+        })
+      } catch (error) {
+        console.error(`⚠️ Could not pass the days for ${c.name} (they wait a turn):`, error)
+      }
+    }))
+  } catch (error) {
+    console.error('⚠️ Could not pass the days (non-critical):', error)
   }
 }

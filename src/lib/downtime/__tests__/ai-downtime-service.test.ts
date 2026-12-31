@@ -58,6 +58,10 @@ vi.mock('../downtimeRewards', () => ({
   parseDowntimeRewards: parseDowntimeRewardsMock,
 }))
 
+vi.mock('../surroundings', async (original) => ({ ...(await original() as object), surroundings: vi.fn(async () => ({ lines: [], strain: 0 })) }))
+vi.mock('../downtimeSecrets', async (original) => ({ ...(await original() as object), findableSecrets: vi.fn(async () => []) }))
+vi.mock('@/lib/ai/cost-tracker', () => ({ recordAICost: vi.fn(async () => undefined), estimateTokenCount: () => 1 }))
+
 vi.mock('@/lib/game/capabilities', () => ({
   summarizeCapabilities: vi.fn().mockReturnValue({ known: [], glimpsed: [], knownDomains: [] }),
 }))
@@ -123,9 +127,9 @@ describe('getPersonalizedSuggestions', () => {
     expect(result).toHaveLength(5)
     expect(result[0]).toContain('essence')
     const body = JSON.parse((fetchSpy.mock.calls[0][1] as any).body)
-    expect(body.messages[0].content).toContain('Helios')
-    expect(body.messages[0].content).toContain('Grew up an outsider')
-    expect(body.messages[0].content).toContain('He Who Fights With Monsters')
+    expect(body.messages[1].content).toContain('Helios')
+    expect(body.messages[1].content).toContain('Grew up an outsider')
+    expect(body.messages[1].content).toContain('He Who Fights With Monsters')
   })
 
   it('falls back to generic suggestions when the API call fails', async () => {
@@ -160,10 +164,6 @@ describe('createDynamicActivity — gold cost', () => {
     // guard lets these tests through to the behavior they actually cover.
     activityFindFirstMock.mockResolvedValue(null)
     activityCreateMock.mockResolvedValue({ id: 'activity1' })
-    // generateInitialEvents is a full AI-call pipeline unrelated to what
-    // this suite covers (gold charging) — treated as a black box, same
-    // pattern used elsewhere in this codebase for sibling subsystems.
-    vi.spyOn(AIDrivenDowntimeService as any, 'generateInitialEvents').mockResolvedValue(undefined)
   })
 
   function stubInterpretation(costs: Record<string, unknown>) {
@@ -322,7 +322,6 @@ describe('createDynamicActivity — single-active-downtime guard (#211)', () => 
   beforeEach(() => {
     vi.clearAllMocks()
     activityCreateMock.mockResolvedValue({ id: 'activity1' })
-    vi.spyOn(AIDrivenDowntimeService as any, 'generateInitialEvents').mockResolvedValue(undefined)
   })
 
   function stubInterpretation() {
@@ -399,7 +398,7 @@ describe('createDynamicActivity — single-active-downtime guard (#211)', () => 
   })
 })
 
-describe('advanceDynamicDowntime — quest-gated activities', () => {
+describe('passTime — quest-gated activities', () => {
   function baseActivity(overrides: Record<string, unknown> = {}) {
     return {
       id: 'activity1',
@@ -407,6 +406,7 @@ describe('advanceDynamicDowntime — quest-gated activities', () => {
       summary: 'Commission a masterwork blade',
       description: 'Commission a masterwork blade',
       currentDay: 0,
+      startedAtHours: 0,
       estimatedDays: 3,
       linkedQuestId: 'quest1',
       outcomes: { aiInterpretation: { skillsInvolved: [] } },
@@ -421,10 +421,10 @@ describe('advanceDynamicDowntime — quest-gated activities', () => {
     // #304: default to "won the race" — count: 1 — so the existing
     // completion-path tests below don't all need their own mock.
     activityUpdateManyMock.mockResolvedValue({ count: 1 })
-    // #312/#327: advanceDynamicDowntime's own isAlive check, the first DB
+    // #312/#327: passTime's own isAlive check, the first DB
     // call it makes now.
     findUniqueMock.mockResolvedValue({ isAlive: true })
-    // #305: advanceDynamicDowntime now issues a SECOND findMany for its
+    // #305: passTime now issues a SECOND findMany for its
     // outcome-generation-failure retry pass, after the ACTIVE-activities
     // one every test below sets up. Defaulting to empty here (via
     // mockResolvedValueOnce below, in call order) keeps that second call
@@ -444,7 +444,7 @@ describe('advanceDynamicDowntime — quest-gated activities', () => {
     activityFindManyMock.mockResolvedValueOnce([baseActivity({ currentDay: 3, estimatedDays: 3 })])
     questFindUniqueMock.mockResolvedValue({ status: 'ACTIVE', name: 'Find the Ashenvale Ore' })
 
-    const results = await AIDrivenDowntimeService.advanceDynamicDowntime('char1', 1)
+    const results = await AIDrivenDowntimeService.passTime('char1', 3 * 24)
 
     expect(activityUpdateMock).not.toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ status: 'COMPLETED' }) })
@@ -456,10 +456,10 @@ describe('advanceDynamicDowntime — quest-gated activities', () => {
     activityFindManyMock.mockResolvedValueOnce([baseActivity({ currentDay: 0, estimatedDays: 3 })])
     questFindUniqueMock.mockResolvedValue({ status: 'ACTIVE', name: 'Find the Ashenvale Ore' })
 
-    await AIDrivenDowntimeService.advanceDynamicDowntime('char1', 5)
+    await AIDrivenDowntimeService.passTime('char1', 5 * 24)
 
-    expect(activityUpdateMock).toHaveBeenCalledWith({
-      where: { id: 'activity1' },
+    expect(activityUpdateManyMock).toHaveBeenCalledWith({
+      where: { id: 'activity1', status: 'ACTIVE', currentDay: 0 },
       data: { currentDay: 2 }, // estimatedDays - 1, never reaches 3
     })
   })
@@ -468,11 +468,11 @@ describe('advanceDynamicDowntime — quest-gated activities', () => {
     activityFindManyMock.mockResolvedValueOnce([baseActivity({ currentDay: 2, estimatedDays: 3 })])
     questFindUniqueMock.mockResolvedValue({ status: 'COMPLETED', name: 'Find the Ashenvale Ore' })
 
-    const results = await AIDrivenDowntimeService.advanceDynamicDowntime('char1', 1)
+    const results = await AIDrivenDowntimeService.passTime('char1', 3 * 24)
 
     expect(activityUpdateManyMock).toHaveBeenCalledWith({
-      where: { id: 'activity1', status: 'ACTIVE' },
-      data: { currentDay: 3, status: 'COMPLETED', completedAt: expect.any(Date) },
+      where: { id: 'activity1', status: 'ACTIVE', currentDay: 2 },
+      data: { currentDay: 3, estimatedDays: 3, status: 'COMPLETED', completedAt: expect.any(Date), finishedAtHours: 72 },
     })
     expect(results.some((r: any) => r.completed)).toBe(true)
   })
@@ -481,25 +481,25 @@ describe('advanceDynamicDowntime — quest-gated activities', () => {
     activityFindManyMock.mockResolvedValueOnce([baseActivity()])
     questFindUniqueMock.mockResolvedValue({ status: 'FAILED', name: 'Find the Ashenvale Ore' })
 
-    const results = await AIDrivenDowntimeService.advanceDynamicDowntime('char1', 1)
+    const results = await AIDrivenDowntimeService.passTime('char1', 3 * 24)
 
     expect(activityUpdateMock).toHaveBeenCalledWith({
       where: { id: 'activity1' },
-      data: { status: 'FAILED', completedAt: expect.any(Date) },
+      data: { status: 'FAILED', completedAt: expect.any(Date), finishedAtHours: 72, finalOutcome: expect.stringContaining('Find the Ashenvale Ore') },
     })
     expect(results[0]).toMatchObject({ completed: true })
-    expect(results[0].outcomes.primaryOutcome).toContain('failed')
+    expect(results[0].outcomes.primaryOutcome).toContain('was not done')
   })
 
   it('activities without a linked quest are unaffected', async () => {
     activityFindManyMock.mockResolvedValueOnce([baseActivity({ linkedQuestId: null, currentDay: 2, estimatedDays: 3 })])
 
-    await AIDrivenDowntimeService.advanceDynamicDowntime('char1', 1)
+    await AIDrivenDowntimeService.passTime('char1', 3 * 24)
 
     expect(questFindUniqueMock).not.toHaveBeenCalled()
     expect(activityUpdateManyMock).toHaveBeenCalledWith({
-      where: { id: 'activity1', status: 'ACTIVE' },
-      data: { currentDay: 3, status: 'COMPLETED', completedAt: expect.any(Date) },
+      where: { id: 'activity1', status: 'ACTIVE', currentDay: 2 },
+      data: { currentDay: 3, estimatedDays: 3, status: 'COMPLETED', completedAt: expect.any(Date), finishedAtHours: 72 },
     })
   })
 
@@ -512,11 +512,11 @@ describe('advanceDynamicDowntime — quest-gated activities', () => {
     activityFindManyMock.mockResolvedValueOnce([baseActivity({ linkedQuestId: null, currentDay: 2, estimatedDays: 3 })])
     activityUpdateManyMock.mockResolvedValue({ count: 0 })
 
-    const results = await AIDrivenDowntimeService.advanceDynamicDowntime('char1', 1)
+    const results = await AIDrivenDowntimeService.passTime('char1', 3 * 24)
 
     expect(activityUpdateManyMock).toHaveBeenCalledWith({
-      where: { id: 'activity1', status: 'ACTIVE' },
-      data: { currentDay: 3, status: 'COMPLETED', completedAt: expect.any(Date) },
+      where: { id: 'activity1', status: 'ACTIVE', currentDay: 2 },
+      data: { currentDay: 3, estimatedDays: 3, status: 'COMPLETED', completedAt: expect.any(Date), finishedAtHours: 72 },
     })
     expect(AIDrivenDowntimeService.generateDynamicOutcomes).not.toHaveBeenCalled()
     expect(results.some((r: any) => r.completed)).toBe(false)
@@ -526,7 +526,7 @@ describe('advanceDynamicDowntime — quest-gated activities', () => {
     activityFindManyMock.mockResolvedValueOnce([baseActivity({ linkedQuestId: null, currentDay: 2, estimatedDays: 3 })])
     activityUpdateManyMock.mockResolvedValue({ count: 1 })
 
-    const results = await AIDrivenDowntimeService.advanceDynamicDowntime('char1', 1)
+    const results = await AIDrivenDowntimeService.passTime('char1', 3 * 24)
 
     expect(AIDrivenDowntimeService.generateDynamicOutcomes).toHaveBeenCalledTimes(1)
     expect(results.some((r: any) => r.completed)).toBe(true)
@@ -541,7 +541,7 @@ describe('advanceDynamicDowntime — quest-gated activities', () => {
     findUniqueMock.mockResolvedValue({ isAlive: false })
     activityFindManyMock.mockResolvedValue([baseActivity({ currentDay: 2, estimatedDays: 3, linkedQuestId: null })])
 
-    const results = await AIDrivenDowntimeService.advanceDynamicDowntime('char1', 1)
+    const results = await AIDrivenDowntimeService.passTime('char1', 3 * 24)
 
     expect(results).toEqual([])
     expect(activityFindManyMock).not.toHaveBeenCalled()
@@ -565,6 +565,7 @@ describe('generateDynamicOutcomes — downtime reward payer resolution (#261)', 
       estimatedDays: 3,
       currentDay: 3,
       linkedQuestId: null,
+      skillsInvolved: [],
       events: [],
       ...overrides,
     }
@@ -593,7 +594,7 @@ describe('generateDynamicOutcomes — downtime reward payer resolution (#261)', 
     activityFindUniqueMock.mockResolvedValue(baseActivityRow({ linkedQuestId: 'quest1' }))
     questFindUniqueMock.mockResolvedValue({ givenByFactionId: 'faction1' })
 
-    await AIDrivenDowntimeService.generateDynamicOutcomes('activity1', 'Commission a blade', {})
+    await AIDrivenDowntimeService.generateDynamicOutcomes('activity1')
 
     expect(questFindUniqueMock).toHaveBeenCalledWith({ where: { id: 'quest1' }, select: { givenByFactionId: true } })
     expect(applyDowntimeRewardsMock).toHaveBeenCalledWith(
@@ -605,7 +606,7 @@ describe('generateDynamicOutcomes — downtime reward payer resolution (#261)', 
   it('passes null payerFactionId when the activity has no linked quest', async () => {
     activityFindUniqueMock.mockResolvedValue(baseActivityRow({ linkedQuestId: null }))
 
-    await AIDrivenDowntimeService.generateDynamicOutcomes('activity1', 'Commission a blade', {})
+    await AIDrivenDowntimeService.generateDynamicOutcomes('activity1')
 
     expect(questFindUniqueMock).not.toHaveBeenCalled()
     expect(applyDowntimeRewardsMock).toHaveBeenCalledWith(
@@ -618,7 +619,7 @@ describe('generateDynamicOutcomes — downtime reward payer resolution (#261)', 
     activityFindUniqueMock.mockResolvedValue(baseActivityRow({ linkedQuestId: 'quest1' }))
     questFindUniqueMock.mockResolvedValue({ givenByFactionId: null })
 
-    await AIDrivenDowntimeService.generateDynamicOutcomes('activity1', 'Commission a blade', {})
+    await AIDrivenDowntimeService.generateDynamicOutcomes('activity1')
 
     expect(applyDowntimeRewardsMock).toHaveBeenCalledWith(
       expect.anything(), 'camp1', 'char1', 'Commission a masterwork blade',
@@ -636,7 +637,7 @@ describe('generateDynamicOutcomes — downtime reward payer resolution (#261)', 
     activityFindUniqueMock.mockResolvedValue(baseActivityRow())
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500, statusText: 'Internal Server Error' }))
 
-    const outcomes = await AIDrivenDowntimeService.generateDynamicOutcomes('activity1', 'Commission a blade', {})
+    const outcomes = await AIDrivenDowntimeService.generateDynamicOutcomes('activity1')
 
     expect(outcomes.primaryOutcome).not.toContain('completed successfully')
     expect(activityUpdateMock).toHaveBeenCalledWith({
@@ -650,7 +651,7 @@ describe('generateDynamicOutcomes — downtime reward payer resolution (#261)', 
     activityFindUniqueMock.mockResolvedValue(baseActivityRow())
     vi.stubGlobal('fetch', mockCompletion({ materialRewards: { goldGained: 100 } })) // no primaryOutcome/narrative
 
-    await AIDrivenDowntimeService.generateDynamicOutcomes('activity1', 'Commission a blade', {})
+    await AIDrivenDowntimeService.generateDynamicOutcomes('activity1')
 
     expect(activityUpdateMock).toHaveBeenCalledWith({
       where: { id: 'activity1' },
@@ -663,7 +664,7 @@ describe('generateDynamicOutcomes — downtime reward payer resolution (#261)', 
     activityFindUniqueMock.mockResolvedValue(baseActivityRow())
     vi.stubGlobal('fetch', mockCompletion({ primaryOutcome: 'Done', narrative: 'Done' }))
 
-    await AIDrivenDowntimeService.generateDynamicOutcomes('activity1', 'Commission a blade', {})
+    await AIDrivenDowntimeService.generateDynamicOutcomes('activity1')
 
     expect(activityUpdateMock).toHaveBeenCalledWith({
       where: { id: 'activity1' },
@@ -672,10 +673,10 @@ describe('generateDynamicOutcomes — downtime reward payer resolution (#261)', 
   })
 })
 
-// #305: advanceDynamicDowntime's own retry pass for a COMPLETED activity
+// #305: passTime's own retry pass for a COMPLETED activity
 // whose outcome generation previously failed — the only path back in,
 // since the ACTIVE-only query never sees a COMPLETED row again.
-describe('advanceDynamicDowntime — outcome-generation-failure retry (#305)', () => {
+describe('passTime — outcome-generation-failure retry (#305)', () => {
   function completedActivity(overrides: Record<string, unknown> = {}) {
     return {
       id: 'activity2',
@@ -705,9 +706,9 @@ describe('advanceDynamicDowntime — outcome-generation-failure retry (#305)', (
     const generateSpy = vi.spyOn(AIDrivenDowntimeService, 'generateDynamicOutcomes')
       .mockResolvedValue({ primaryOutcome: 'Recovered', narrative: 'Recovered' } as any)
 
-    const results = await AIDrivenDowntimeService.advanceDynamicDowntime('char1', 1)
+    const results = await AIDrivenDowntimeService.passTime('char1', 3 * 24)
 
-    expect(generateSpy).toHaveBeenCalledWith('activity2', 'Commission a masterwork blade', { skillsInvolved: ['smithing'] })
+    expect(generateSpy).toHaveBeenCalledWith('activity2')
     expect(results).toEqual([
       expect.objectContaining({ activityId: 'activity2', completed: true, outcomes: { primaryOutcome: 'Recovered', narrative: 'Recovered' } }),
     ])
@@ -717,7 +718,7 @@ describe('advanceDynamicDowntime — outcome-generation-failure retry (#305)', (
     activityFindManyMock.mockResolvedValueOnce([]) // the retry query finds nothing
     const generateSpy = vi.spyOn(AIDrivenDowntimeService, 'generateDynamicOutcomes')
 
-    const results = await AIDrivenDowntimeService.advanceDynamicDowntime('char1', 1)
+    const results = await AIDrivenDowntimeService.passTime('char1', 3 * 24)
 
     expect(generateSpy).not.toHaveBeenCalled()
     expect(results).toEqual([])
@@ -731,7 +732,7 @@ describe('advanceDynamicDowntime — outcome-generation-failure retry (#305)', (
 // COMPLETED row and both run reward generation, double-applying its gold,
 // items and skill XP. Unlike most races this one is invisible afterwards —
 // a player with twice the gold looks exactly like a player who earned it.
-describe('advanceDynamicDowntime — retry double-claim race (#474)', () => {
+describe('passTime — retry double-claim race (#474)', () => {
   function completedActivity(overrides: Record<string, unknown> = {}) {
     return {
       id: 'activity2',
@@ -759,7 +760,7 @@ describe('advanceDynamicDowntime — retry double-claim race (#474)', () => {
     vi.spyOn(AIDrivenDowntimeService, 'generateDynamicOutcomes')
       .mockResolvedValue({ primaryOutcome: 'Recovered', narrative: 'Recovered' } as any)
 
-    await AIDrivenDowntimeService.advanceDynamicDowntime('char1', 1)
+    await AIDrivenDowntimeService.passTime('char1', 3 * 24)
 
     // Scoped to outcomeGenerationFailedAt still being set — the same
     // predicate the findMany used, which is what makes clearing it a claim
@@ -775,7 +776,7 @@ describe('advanceDynamicDowntime — retry double-claim race (#474)', () => {
     activityUpdateManyMock.mockResolvedValue({ count: 0 }) // lost the race
     const generateSpy = vi.spyOn(AIDrivenDowntimeService, 'generateDynamicOutcomes')
 
-    const results = await AIDrivenDowntimeService.advanceDynamicDowntime('char1', 1)
+    const results = await AIDrivenDowntimeService.passTime('char1', 3 * 24)
 
     expect(generateSpy).not.toHaveBeenCalled()
     // ...and reports nothing, rather than reporting a completion whose
@@ -794,10 +795,10 @@ describe('advanceDynamicDowntime — retry double-claim race (#474)', () => {
     const generateSpy = vi.spyOn(AIDrivenDowntimeService, 'generateDynamicOutcomes')
       .mockResolvedValue({ primaryOutcome: 'Recovered', narrative: 'Recovered' } as any)
 
-    const results = await AIDrivenDowntimeService.advanceDynamicDowntime('char1', 1)
+    const results = await AIDrivenDowntimeService.passTime('char1', 3 * 24)
 
     expect(generateSpy).toHaveBeenCalledTimes(1)
-    expect(generateSpy).toHaveBeenCalledWith('won', expect.anything(), expect.anything())
+    expect(generateSpy).toHaveBeenCalledWith('won')
     expect(results).toHaveLength(1)
   })
 })

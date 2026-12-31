@@ -2,7 +2,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { verifyAuth } from '@/lib/auth'
-import { AIDrivenDowntimeService } from '@/lib/downtime/ai-downtime-service'
+import { AIDrivenDowntimeService, DowntimeError } from '@/lib/downtime/ai-downtime-service'
 import { z } from 'zod'
 import { AI_ACTION_LIMIT, checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { moderatePlayerText } from '@/lib/ai/moderation'
@@ -68,6 +68,10 @@ export async function POST(
         { error: 'Invalid input', details: error.errors },
         { status: 400 }
       )
+    }
+
+    if (error instanceof DowntimeError) {
+      return NextResponse.json({ error: error.message }, { status: 409 })
     }
 
     console.error('Error responding to dynamic event:', error)

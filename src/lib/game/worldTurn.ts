@@ -2,6 +2,7 @@
 // Background world turn system
 // This runs AFTER scenes resolve to advance villain plans and clocks
 
+import { passDowntime } from '@/lib/downtime/ai-downtime-service'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { TURN_PHASE } from './tick/simulationClock'
@@ -261,6 +262,7 @@ export async function runWorldTurn(campaignId: string) {
     // A resumed turn told them the first time round.
     if (worldTick) await tellOfDeaths(campaignId, currentTurn)
     await openLetters(campaignId, currentTurn)
+    await passDowntime(campaignId)
 
     // 1. Advance clocks based on faction tags
     let advancedClocks: Awaited<ReturnType<typeof advanceClocks>> = []

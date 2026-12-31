@@ -44,6 +44,20 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'downtime-on-the-world-clock',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Downtime happens in the world',
+    body: [
+      'What your character does between scenes now runs on the same calendar as everything else. A week of work takes a week of the world, whether that passes in scenes or while nobody is playing. Anything already under way carries on from where it was.',
+      'What is going on around you gets into it. A battle, a storm, a harsh law or a town in ruins makes the work harder and slower. A thriving town makes it easier. What came of it follows from how the days went and what you answered.',
+      'The page reads like a diary now: say what you are doing in your own words, and answer when somebody needs an answer. The buttons for skipping days are gone.',
+      'Secrets you dig up this way are kept in your Secrets section, as something you know or as a clue. If you find out something that was already being hidden, it is the same secret.',
+      'If something cannot be done here and now, you are told why. You can also give up one thing for another.',
+      'In scenes, the storyteller knows what you have been busy with.',
+    ],
+  },
+  {
     id: 'deaths-far-away',
     version: '1.4',
     date: '2026-12-31',

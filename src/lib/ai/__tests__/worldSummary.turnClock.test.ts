@@ -17,6 +17,8 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+vi.mock('../theDead', () => ({ theDead: vi.fn(async () => []) }))
+vi.mock('@/lib/downtime/betweenScenes', () => ({ betweenScenes: vi.fn(async () => []) }))
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     worldMeta: { findUnique: vi.fn() },

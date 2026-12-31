@@ -12,7 +12,7 @@ import CharacterAvatar from './CharacterAvatar'
 import { PaintPortrait } from './PaintPortrait'
 import { portraitState } from '@/lib/game/portraitTypes'
 import ConsequenceBadge from './ConsequenceBadge'
-import { DynamicDowntimeManager } from '@/components/downtime/DynamicDowntimeManager'
+import { Downtime } from '@/components/downtime/Downtime'
 import { SectionHeader } from '@/components/ui/section-header'
 import { parseCorruptionTheme, corruptionStage, MAX_CORRUPTION } from '@/lib/game/corruption'
 import { clampHarm, getHarmStatus, harmThemeFor, harmStatusLabel } from '@/lib/game/harm'
@@ -36,9 +36,9 @@ interface CharacterSheetDisplayProps {
   // tab entirely, e.g. when viewing another player's character.
   downtimeActivities?: any[]
   downtimeSuggestions?: string[]
-  onCreateDowntimeActivity?: (description: string) => void
-  onAdvanceDowntimeTime?: (characterId: string, days: number) => void
-  onRespondToDowntimeEvent?: (eventId: string, response: string) => void
+  /** Both resolve to what to tell the player when it could not be done. */
+  onSpendDowntime?: (description: string, instead: boolean) => Promise<string | null>
+  onAnswerDowntime?: (eventId: string, response: string) => Promise<string | null>
 }
 
 // Helper function to get currency name based on universe
@@ -93,9 +93,8 @@ export default function CharacterSheetDisplay({
   canPaintPortrait = false,
   downtimeActivities,
   downtimeSuggestions,
-  onCreateDowntimeActivity,
-  onAdvanceDowntimeTime,
-  onRespondToDowntimeEvent,
+  onSpendDowntime,
+  onAnswerDowntime,
 }: CharacterSheetDisplayProps) {
   const params = useParams()
   const campaignId = params?.id as string
@@ -980,15 +979,11 @@ export default function CharacterSheetDisplay({
 
 
         {activeTab === 'downtime' && showDowntimeTab && (
-          <DynamicDowntimeManager
+          <Downtime
             activities={downtimeActivities || []}
-            characterId={character.id}
-            characterGold={(character.resources as any)?.gold || 0}
-            characterName={character.name || ''}
-            onCreateActivity={onCreateDowntimeActivity}
-            onAdvanceTime={onAdvanceDowntimeTime}
-            onRespondToEvent={onRespondToDowntimeEvent}
             suggestions={downtimeSuggestions}
+            onSpend={onSpendDowntime}
+            onAnswer={onAnswerDowntime}
           />
         )}
       </div>

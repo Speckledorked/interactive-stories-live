@@ -44,6 +44,7 @@ import { tickInformation } from './tick/informationTick'
 import { tickNpcSocialTies, tickNpcJointSchemes } from './tick/npcSocietyTick'
 import { tickWake } from './tick/wakeTick'
 import { tickEconomy } from './tick/economyTick'
+import { tickQuests } from './tick/questTick'
 import { tickIntegrity } from './tick/integrityTick'
 import { logSignificantChanges } from './tick/historyLog'
 import { syncWikiEntriesForChanges } from './tick/wikiSync'
@@ -197,13 +198,17 @@ import type { SimTurn } from './turnClock'
 //    finishing and its next run, so there is no window in which the pair
 //    can drift out of RIVAL before the pin lands.
 //
+// tickQuests runs after everything that can take a quest-giver away or end a
+// war this turn. tickFactions (collapse), tickFactionLeadership (who
+// succeeds a dead giver) and tickWars (who made peace) are the ones it reads.
+//
 // tickIntegrity runs LAST, deliberately: it validates the state every
 // other handler above just produced (see game/integrity/ — the structural
 // tier of the Integrity Engine), so it needs to see this turn's writes, not
 // last turn's. See its own file for what it does and doesn't repair.
-const TICK_HANDLERS: TickHandler[] = [tickWeather, tickSeasonalPressure, tickFactionRelationships, tickBeliefDrift, tickNpcDisposition, tickFactions, tickFactionLeadership, tickWars, tickTerritoryLoyalty, tickLocationCondition, tickLogistics, tickFactionAmbitions, tickNpcs, tickMigration, tickInformation, tickNpcSocialTies, tickNpcJointSchemes, tickWake, tickEconomy, tickIntegrity]
+const TICK_HANDLERS: TickHandler[] = [tickWeather, tickSeasonalPressure, tickFactionRelationships, tickBeliefDrift, tickNpcDisposition, tickFactions, tickFactionLeadership, tickWars, tickTerritoryLoyalty, tickLocationCondition, tickLogistics, tickFactionAmbitions, tickNpcs, tickMigration, tickInformation, tickNpcSocialTies, tickNpcJointSchemes, tickWake, tickEconomy, tickQuests, tickIntegrity]
 
-// Prisma's interactive-transaction default is 5s; this tick runs 20
+// Prisma's interactive-transaction default is 5s; this tick runs 21
 // handlers' worth of queries against real (if capped-at-10/20) rosters, well
 // past what that default budgets for. 20s leaves real headroom under the
 // cron sweep's per-invocation budget while still failing fast if a handler

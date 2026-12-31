@@ -5,6 +5,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   applyStandingChanges,
+  decideStandingRipple,
   effectiveStandingModifier,
   standingLabel,
   summarizeStandings,
@@ -41,6 +42,7 @@ describe('effectiveStandingModifier — live simulation state', () => {
 describe('applyStandingChanges (writer)', () => {
   const makeDb = () => ({
     faction: { findFirst: vi.fn() },
+    factionTie: { findMany: vi.fn(async () => [] as any[]) },
     factionStanding: {
       findUnique: vi.fn().mockResolvedValue(null),
       upsert: vi.fn(async () => ({})),
@@ -83,6 +85,71 @@ describe('applyStandingChanges (writer)', () => {
     ])
     expect(db.factionStanding.upsert).not.toHaveBeenCalled()
     expect(log).toEqual([])
+  })
+})
+
+describe('decideStandingRipple', () => {
+  it('ignores a step that does not make a side plain', () => {
+    expect(decideStandingRipple(0, 1, 'RIVAL', 0)).toBe(0)
+    expect(decideStandingRipple(0, -1, 'ALLY', 0)).toBe(0)
+  })
+
+  it('ignores a drift back toward neutral', () => {
+    expect(decideStandingRipple(3, 2, 'RIVAL', 0)).toBe(0)
+    expect(decideStandingRipple(-3, -2, 'ALLY', 0)).toBe(0)
+  })
+
+  it('moves allies with the faction and rivals against it', () => {
+    expect(decideStandingRipple(1, 2, 'ALLY', 0)).toBe(1)
+    expect(decideStandingRipple(1, 2, 'RIVAL', 0)).toBe(-1)
+    expect(decideStandingRipple(-1, -2, 'ALLY', 0)).toBe(-1)
+    expect(decideStandingRipple(-1, -2, 'RIVAL', 0)).toBe(1)
+  })
+
+  it('stops at what hearsay can do, but an earned friendship can still slip', () => {
+    expect(decideStandingRipple(2, 3, 'ALLY', 1)).toBe(0)
+    expect(decideStandingRipple(2, 3, 'RIVAL', -1)).toBe(0)
+    expect(decideStandingRipple(1, 2, 'RIVAL', 3)).toBe(-1)
+  })
+})
+
+describe('taking sides (writer)', () => {
+  const guild = { id: 'f1', name: 'Thieves Guild', isActive: true }
+  const other = (id: string, name: string, isActive = true) => ({ id, name, isActive })
+  const makeDb = (ties: any[]) => ({
+    faction: { findFirst: vi.fn(async (): Promise<any> => guild) },
+    factionTie: { findMany: vi.fn(async () => ties) },
+    factionStanding: {
+      findUnique: vi.fn(async (args: any) =>
+        args.where.characterId_factionId.factionId === 'f1' ? { value: 1 } : null
+      ),
+      upsert: vi.fn(async (_args: any) => ({})),
+    },
+  })
+  const written = (db: ReturnType<typeof makeDb>) =>
+    db.factionStanding.upsert.mock.calls.map(([a]) => [a.create.factionId, a.update.value])
+  const help = { faction_name: 'Thieves Guild', delta: 1, reason: 'Saved the vault' }
+
+  it('cools a rival and warms an ally, whichever end of the tie they sit on', async () => {
+    const db = makeDb([
+      { type: 'RIVAL', factionA: guild, factionB: other('f2', 'City Watch') },
+      { type: 'ALLY', factionA: other('f0', 'Smugglers'), factionB: guild },
+    ])
+    const log = await applyStandingChanges(db as any, 'camp1', 'c1', 'Jason', [help])
+    expect(written(db)).toEqual([['f1', 2], ['f2', -1], ['f0', 1]])
+    expect(log[1]).toBe('Jason is now distrusted by City Watch (a rival of Thieves Guild)')
+  })
+
+  it('leaves out collapsed factions and any the scene spoke for itself', async () => {
+    const db = makeDb([
+      { type: 'RIVAL', factionA: guild, factionB: other('f2', 'City Watch') },
+      { type: 'RIVAL', factionA: guild, factionB: other('f3', 'Fallen Order', false) },
+    ])
+    await applyStandingChanges(db as any, 'camp1', 'c1', 'Jason', [
+      help,
+      { faction_name: 'city watch', delta: 0, reason: 'They saw nothing' },
+    ])
+    expect(written(db)).toEqual([['f1', 2]])
   })
 })
 

@@ -83,6 +83,7 @@ const db = {
     findMany: vi.fn() as any,
     update: vi.fn(async (..._a: unknown[]) => ({})),
   },
+  factionTie: { findMany: vi.fn(async (..._a: unknown[]) => [] as any[]) },
   factionStanding: {
     findUnique: vi.fn() as any,
     upsert: vi.fn(async (..._a: unknown[]) => ({})),

@@ -14,6 +14,7 @@ vi.mock('@/lib/db/campaignAccess', () => ({ getCampaignMembership: vi.fn() }))
 // What a player's characters know of places is placeKnowledge's own test; here
 // they know them all.
 vi.mock('@/lib/game/placeKnowledge', async (original) => ({ ...(await original<object>()), placesKnownTo: vi.fn(async () => null) }))
+vi.mock('@/lib/blob/mapPictureStorage', () => ({ deleteMapPicture: vi.fn() }))
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     campaign: { update: vi.fn(), delete: vi.fn(), findUnique: vi.fn() },
@@ -22,6 +23,7 @@ vi.mock('@/lib/prisma', () => ({
 
 import { requireAuth } from '@/lib/auth'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
+import { deleteMapPicture } from '@/lib/blob/mapPictureStorage'
 import { prisma } from '@/lib/prisma'
 import { GET, PATCH, DELETE } from '../route'
 
@@ -158,6 +160,13 @@ describe('DELETE', () => {
     expect(db.campaign.delete).not.toHaveBeenCalled()
   })
 
+  it('takes the map picture file with it', async () => {
+    ;(getCampaignMembership as any).mockResolvedValue({ role: 'ADMIN' })
+    db.campaign.delete.mockResolvedValue({ mapPicture: { url: 'https://b/x' } })
+    expect((await DELETE(deleteRequest(), { params: { id: 'camp1' } })).status).toBe(200)
+    expect(deleteMapPicture).toHaveBeenCalledWith('https://b/x')
+  })
+
   it('deletes the campaign for an admin', async () => {
     ;(getCampaignMembership as any).mockResolvedValue({ role: 'ADMIN' })
     db.campaign.delete.mockResolvedValue({ id: 'camp1' })
@@ -165,7 +174,7 @@ describe('DELETE', () => {
     const response = await DELETE(deleteRequest(), { params: { id: 'camp1' } })
 
     expect(response.status).toBe(200)
-    expect(db.campaign.delete).toHaveBeenCalledWith({ where: { id: 'camp1' } })
+    expect(db.campaign.delete).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'camp1' } }))
   })
 
   it('returns a generic 500 (not the raw error) when the delete throws', async () => {

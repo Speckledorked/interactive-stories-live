@@ -16,7 +16,7 @@ export type Heading = (typeof HEADINGS)[number]
 export interface Bearing { from: string; is: Heading; of: string }
 
 /** How far apart neighbours end up, near enough. */
-const SPREAD = 150
+export const SPREAD = 150
 const ELBOW_ROOM = 85
 /** How far north of a place something must be to look north of it. */
 const CLEARLY = 45
@@ -47,7 +47,7 @@ export function fitOnto(from: Map<string, Spot>, to: Map<string, Spot>): ((s: Sp
 }
 
 /** The usual distance from a place to the one nearest it. */
-function usualGap(spots: Spot[]): number {
+export function usualGap(spots: Spot[]): number {
   const gaps = spots.map((s, i) => Math.min(...spots.flatMap((o, j) => (i === j ? [] : [apart(s, o)])))).filter((d) => Number.isFinite(d) && d > 0).sort((a, b) => a - b)
   return gaps[Math.floor(gaps.length / 2)] ?? 0
 }
@@ -196,7 +196,7 @@ export function roadsBetween(places: Array<Spot & { id: string }>): Array<{ loca
   return roads
 }
 
-const plain = (name: string) => name.toLowerCase().replace(/^the /, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+export const plainName = (name: string) => name.toLowerCase().replace(/^the /, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 
 /** The wiki map that shows the most of these places, as spots by id. One map
  *  only: two maps of one wiki are rarely drawn to the same scale. */
@@ -207,11 +207,11 @@ export function chartedOn(
   let best = new Map<string, Spot>()
   for (const { markers } of maps) {
     const by = new Map<string, Spot[]>()
-    for (const m of markers) by.set(plain(m.name), [...(by.get(plain(m.name)) ?? []), { x: m.x, y: m.y }])
+    for (const m of markers) by.set(plainName(m.name), [...(by.get(plainName(m.name)) ?? []), { x: m.x, y: m.y }])
     const found = new Map<string, Spot>()
     for (const p of places) {
       // A name marked in several spots ("Treasure chest") is not one place.
-      const at = by.get(plain(p.name)) ?? []
+      const at = by.get(plainName(p.name)) ?? []
       if (at.length > 0 && at.every((s) => s.x === at[0].x && s.y === at[0].y)) found.set(p.id, at[0])
     }
     if (found.size > best.size) best = found

@@ -397,6 +397,8 @@ model Campaign {
   // units. Null until the world has been charted from its geography
   // (game/worldMap/chart.ts), and an empty list once it has and has none.
   mapSeas Json?
+  // A map picture the admin brought, shown in place of the drawn one.
+  mapPicture MapPicture?
 
   // Fiction-flavored display names for the 5 fixed PbtA stat keys
   // (cool/hard/hot/sharp/weird — see lib/pbta-moves.ts), generated once at
@@ -3118,6 +3120,24 @@ model TurnTracker {
 //
 // PHASE 10.5: AI VISUAL GENERATION MODELS
 //
+
+// A campaign's own map picture (game/worldMap/pictureFile.ts). Its top left
+// corner is 0,0 in Location.mapX/mapY units, `scale` of them to a pixel.
+model MapPicture {
+  campaignId String   @id
+  // The whole picture. Never sent to a browser.
+  url        String
+  width      Int
+  height     Int
+  scale      Float
+  // Names read off it, [{ name, x, y }] in pixels, so that a place found
+  // later in play goes where the picture has it.
+  names      Json     @default("[]")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+}
 
 model Map {
   id          String   @id @default(cuid())

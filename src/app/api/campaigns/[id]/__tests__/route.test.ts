@@ -135,11 +135,12 @@ describe('DELETE', () => {
   })
 
   it('deletes the campaign for an admin', async () => {
+    db.campaign.delete.mockResolvedValue({ mapPicture: null })
     ;(getCampaignMembership as any).mockResolvedValue({ role: 'ADMIN' })
     const response = await DELETE(deleteRequest(), { params: { id: 'camp1' } })
     const body = await response.json()
     expect(response.status).toBe(200)
     expect(body).toEqual({ success: true })
-    expect(db.campaign.delete).toHaveBeenCalledWith({ where: { id: 'camp1' } })
+    expect(db.campaign.delete).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'camp1' } }))
   })
 })

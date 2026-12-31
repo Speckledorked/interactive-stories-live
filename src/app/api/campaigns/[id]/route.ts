@@ -5,6 +5,7 @@
 import { withoutHiddenFeelings } from '@/lib/game/regard'
 import { isValidTimeScale } from '@/lib/game/timeScale'
 import { NextRequest, NextResponse } from 'next/server'
+import { deleteMapPicture } from '@/lib/blob/mapPictureStorage'
 import { prisma } from '@/lib/prisma'
 import { visibleTo } from '@/lib/api/visibility'
 import { requireAuth } from '@/lib/auth'
@@ -296,9 +297,11 @@ export async function DELETE(
     }
 
     // Delete the campaign (cascade will handle all related data)
-    await prisma.campaign.delete({
-      where: { id: campaignId }
+    const gone = await prisma.campaign.delete({
+      where: { id: campaignId },
+      select: { mapPicture: { select: { url: true } } },
     })
+    if (gone.mapPicture) await deleteMapPicture(gone.mapPicture.url)
 
     return NextResponse.json({ success: true })
   } catch (error) {

@@ -20,7 +20,9 @@ import { isSevereWeather } from '../tick/weatherTick'
 import { roadsFrom } from '../journeys'
 import { asBelieved, whatTheyKnow } from '../placeKnowledge'
 import { shortestPath, type AdjacencyEdge } from '../worldGraph'
+import { roadsBetween } from './geography'
 import { placeOnMap } from './layout'
+import { hiddenNames, isWritten, keepOn, namedOn, pictureKey, readNames, type Picture } from './picture'
 
 export interface MapPlace {
   id: string
@@ -43,6 +45,8 @@ export interface MapPlace {
   /** Where what it says comes from: they are there now, were there once, have
    *  had word of it, or only know there is such a place. */
   known: 'NOW' | 'VISITED' | 'TOLD' | 'NAMED'
+  /** Its name is on the map picture right there, so it needs no second one. */
+  written: boolean
 }
 export interface MapRoad { a: string; b: string }
 export interface MapTrade { id: string; holderId: string; through: string[]; state: 'OPEN' | 'BLOCKADED' | 'STORM' }
@@ -69,6 +73,9 @@ export interface WorldMapView {
    *  character's knowledge, and whether they are. */
   mayLift: boolean
   lifted: boolean
+  /** The admin's own map picture, from 0,0 to this size, and what to ask for
+   *  it by: it changes when what this viewer may see of it does. */
+  picture: { w: number; h: number; key: string } | null
   /** Named waters near places they have found. */
   seas: Array<{ name: string; x: number; y: number }>
   places: MapPlace[]
@@ -85,22 +92,38 @@ const SEA_IN_SIGHT = 450
 
 /** Put any place that is not on the map yet onto it, for good. */
 async function drawMissing(
-  campaignId: string, places: Array<{ id: string; mapX: number | null; mapY: number | null; landmass: string | null; region: string | null }>, edges: AdjacencyEdge[]
-): Promise<void> {
+  campaignId: string, places: Array<{ id: string; mapX: number | null; mapY: number | null; landmass: string | null; region: string | null; name: string }>, edges: AdjacencyEdge[], picture: Picture | null
+): Promise<boolean> {
+  let roadsChanged = false
   const placed = new Map(places.flatMap((p) => (p.mapX !== null && p.mapY !== null ? [[p.id, { x: p.mapX, y: p.mapY }] as const] : [])))
   const added = placeOnMap(places.map((p) => p.id), edges, placed)
   for (const p of places) {
-    const spot = added.get(p.id)
-    if (!spot) continue
+    const fitted = added.get(p.id)
+    if (!fitted) continue
+    const named = picture && namedOn(picture, p.name)
+    const spot = named ?? (picture ? keepOn(picture, fitted) : fitted)
     // It is in the same land as the place it is a road from.
     const by = edges
       .flatMap((e) => (e.locationAId === p.id ? [{ id: e.locationBId, far: e.distance }] : e.locationBId === p.id ? [{ id: e.locationAId, far: e.distance }] : []))
       .sort((a, b) => a.far - b.far).flatMap((e) => places.find((o) => o.id === e.id && placed.has(o.id)) ?? [])[0]
     const land = { landmass: p.landmass ?? by?.landmass ?? null, region: p.region ?? by?.region ?? null }
     // Only if nobody else drew it first. Two viewers work out the same spot.
-    await prisma.location.updateMany({ where: { id: p.id, campaignId, mapX: null }, data: { mapX: spot.x, mapY: spot.y, ...land } })
+    const { count } = await prisma.location.updateMany({ where: { id: p.id, campaignId, mapX: null }, data: { mapX: spot.x, mapY: spot.y, ...land } })
     Object.assign(p, { mapX: spot.x, mapY: spot.y, ...land })
+    if (named && count > 0) {
+      // The picture says how far off it really is.
+      const roads = roadsBetween(places.flatMap((o) => (o.mapX !== null && o.mapY !== null ? [{ id: o.id, x: o.mapX, y: o.mapY }] : [])))
+        .filter((r) => r.locationAId === p.id || r.locationBId === p.id)
+      if (roads.length > 0) {
+        await prisma.$transaction([
+          prisma.locationAdjacency.deleteMany({ where: { campaignId, OR: [{ locationAId: p.id }, { locationBId: p.id }] } }),
+          prisma.locationAdjacency.createMany({ data: roads.map((r) => ({ campaignId, ...r })), skipDuplicates: true }),
+        ])
+        roadsChanged = true
+      }
+    }
   }
+  return roadsChanged
 }
 
 export interface Viewer { userId: string; role: CampaignRole; everything?: boolean }
@@ -110,9 +133,9 @@ export async function worldMapFor(campaignId: string, { userId, role, everything
   const mayLift = isCampaignAdmin(role) && own.length > 0
   const lifted = isCampaignAdmin(role) && (own.length === 0 || !!everything)
   const beliefs = lifted ? null : await whatTheyKnow(campaignId, userId)
-  const [turn, campaign, truth, found, factions, edges, routes, armies, wars, characters, leaderAt, heard, leads] = await Promise.all([
+  const [turn, campaign, truth, found, factions, drawnEdges, routes, armies, wars, characters, leaderAt, heard, leads] = await Promise.all([
     currentSimulationTurn(campaignId),
-    prisma.campaign.findUnique({ where: { id: campaignId }, select: { mapSeas: true } }),
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { mapSeas: true, mapPicture: true } }),
     prisma.location.findMany({
       where: { campaignId },
       select: {
@@ -148,7 +171,10 @@ export async function worldMapFor(campaignId: string, { userId, role, everything
     }),
     prisma.faction.findMany({ where: { campaignId, leaderCharacterId: { in: own.map((c) => c.id) } }, select: { id: true } }),
   ])
-  await drawMissing(campaignId, truth, edges)
+  const picture: Picture | null = campaign?.mapPicture ? { ...campaign.mapPicture, names: readNames(campaign.mapPicture.names) } : null
+  const edges = await drawMissing(campaignId, truth, drawnEdges, picture)
+    ? await prisma.locationAdjacency.findMany({ where: { campaignId }, select: { locationAId: true, locationBId: true, distance: true } })
+    : drawnEdges
 
   // The places as they are, or as this viewer believes them to be.
   const places = truth.map((p) => asBelieved(p, beliefs))
@@ -223,6 +249,12 @@ export async function worldMapFor(campaignId: string, { userId, role, everything
     charted: Array.isArray(campaign?.mapSeas),
     mayRedraw: role === 'ADMIN',
     mayLift, lifted,
+    picture: picture && {
+      w: picture.width * picture.scale, h: picture.height * picture.scale,
+      key: pictureKey(campaign!.mapPicture!.url, lifted, lifted ? [] : [
+        places.map((p) => [known.has(p.id), p.mapX, p.mapY]), hiddenNames(picture, places.filter((p) => known.has(p.id)).map((p) => p.name)).length,
+      ]),
+    },
     seas: ((campaign?.mapSeas ?? []) as unknown as WorldMapView['seas'])
       .filter((s) => places.some((p) => known.has(p.id) && Math.hypot(p.mapX! - s.x, p.mapY! - s.y) < SEA_IN_SIGHT)),
     places: places.filter((p) => known.has(p.id)).map((p) => ({
@@ -234,6 +266,7 @@ export async function worldMapFor(campaignId: string, { userId, role, everything
       stormy: stormy(p.id) ? p.weather : null,
       here: characters.filter((c) => c.locationId === p.id && (sees(p.id) || own.some((o) => o.id === c.id))).map((c) => c.name),
       known: sees(p.id) ? 'NOW' : beliefs?.get(p.id)?.asOfTurn == null ? 'NAMED' : beliefs.get(p.id)!.visited ? 'VISITED' : 'TOLD',
+      written: picture !== null && isWritten(picture, p.name, { x: p.mapX!, y: p.mapY! }),
     })),
     roads: edges.filter((e) => known.has(e.locationAId) && known.has(e.locationBId)).map((e) => ({ a: e.locationAId, b: e.locationBId })),
     trade, armies: hosts,

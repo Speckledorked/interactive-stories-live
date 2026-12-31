@@ -19,6 +19,7 @@ import { PLACE_KINDS, placeKind, type PlaceKind } from '@/lib/game/worldMap/kind
 import { groundBetween, landAround, REACH } from '@/lib/game/worldMap/land'
 import type { Spot } from '@/lib/game/worldMap/layout'
 import type { MapArmy, MapPlace, WorldMapView } from '@/lib/game/worldMap/view'
+import { MoveBar, PictureTools } from './PictureTools'
 import { Compass, line, outline, PlaceArt, road, scenery, Scenery, wander } from './mapArt'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
@@ -57,7 +58,10 @@ export function WorldMap({ campaignId }: { campaignId: string }) {
   const [kind, setKind] = useState<PlaceKind | null>(null)
   const [redraw, setRedraw] = useState<{ busy: boolean; says: string | null; failed?: boolean }>({ busy: false, says: null })
 
-  const url = `/api/campaigns/${campaignId}/world-map${everything ? '?everything=1' : ''}`
+  const [moving, setMoving] = useState<{ id: string; to: Spot } | null>(null)
+
+  const query = everything ? '?everything=1' : ''
+  const url = `/api/campaigns/${campaignId}/world-map${query}`
   const load = useCallback(async () => {
     try {
       const response = await authenticatedFetch(url)
@@ -83,6 +87,8 @@ export function WorldMap({ campaignId }: { campaignId: string }) {
       channel?.unbind('scene:resolved', load)
     }
   }, [campaignId, load])
+
+  const backdrop = usePicture(`/api/campaigns/${campaignId}/world-map/picture${query}`, view?.picture?.key ?? null)
 
   const redrawMap = async () => {
     setRedraw({ busy: true, says: null })
@@ -137,7 +143,7 @@ export function WorldMap({ campaignId }: { campaignId: string }) {
             )}
           </div>
           <div role="group" aria-label="What to show" className="mt-2 flex flex-wrap gap-2">
-            {LAYERS.map(({ key, label, icon: Icon }) => (
+            {LAYERS.filter((l) => l.key !== 'ground' || !view.picture).map(({ key, label, icon: Icon }) => (
               <button
                 key={key}
                 type="button"
@@ -155,21 +161,38 @@ export function WorldMap({ campaignId }: { campaignId: string }) {
             ))}
           </div>
           <div className="mt-3 grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
-            <Chart view={view} shown={shown} kind={kind} selected={selected} onSelect={setSelected} />
+            <Chart
+              view={view} shown={shown} kind={kind} selected={selected} onSelect={setSelected} backdrop={backdrop}
+              moving={moving} onMove={(to) => setMoving((m) => m && { ...m, to })}
+            />
             <div className="min-w-0" aria-live="polite">
-              {place
-                ? <PlaceCard campaignId={campaignId} view={view} place={place} onClose={() => setSelected(null)} />
+              {moving && place
+                ? (
+                  <MoveBar
+                    campaignId={campaignId} name={place.name} placeId={moving.id} to={moving.to} query={query}
+                    onStep={(dx, dy) => setMoving((m) => m && { ...m, to: { x: m.to.x + dx, y: m.to.y + dy } })}
+                    onDone={(next) => { if (next) setView(next); setMoving(null) }}
+                  />
+                )
+                : place
+                ? (
+                  <PlaceCard
+                    campaignId={campaignId} view={view} place={place} onClose={() => setSelected(null)}
+                    onMove={view.picture && view.mayRedraw ? () => setMoving({ id: place.id, to: { x: place.x, y: place.y } }) : undefined}
+                  />
+                )
                 : <Powers view={view} />}
             </div>
           </div>
           <AsList view={view} onSelect={setSelected} />
           {view.mayLift && (
             <label className="mt-4 flex min-h-[44px] items-center gap-3 text-sm text-myth-ink-muted">
-              <input type="checkbox" checked={everything} onChange={(e) => { setSelected(null); setEverything(e.target.checked) }} className="h-5 w-5 accent-myth-accent" />
+              <input type="checkbox" checked={everything} onChange={(e) => { setSelected(null); setMoving(null); setEverything(e.target.checked) }} className="h-5 w-5 accent-myth-accent" />
               Show the whole world as it really is, including what your character does not know
             </label>
           )}
-          {view.mayRedraw && (
+          {view.mayRedraw && <PictureTools campaignId={campaignId} view={view} query={query} onChange={(next) => { setSelected(null); setMoving(null); setView(next) }} />}
+          {view.mayRedraw && !view.picture && (
             <div className="mt-4 rounded-lg border border-myth-border bg-myth-surface p-4 text-sm">
               <p className="text-myth-ink">{view.charted ? 'Something in the wrong place?' : 'This map was laid out from the roads alone.'}</p>
               <p className="mt-1 text-myth-ink-muted">
@@ -186,6 +209,29 @@ export function WorldMap({ campaignId }: { campaignId: string }) {
       )}
     </section>
   )
+}
+
+/** The map picture as this viewer may see it, asked for again only when that changes. */
+function usePicture(url: string, key: string | null): string | null {
+  const [src, setSrc] = useState<string | null>(null)
+  const held = useRef<string | null>(null)
+  // The one on show is let go only once there is another to put in its place.
+  const show = useCallback((next: string | null) => {
+    if (held.current) URL.revokeObjectURL(held.current)
+    held.current = next
+    setSrc(next)
+  }, [])
+  useEffect(() => () => { if (held.current) URL.revokeObjectURL(held.current) }, [])
+  useEffect(() => {
+    if (!key) { show(null); return }
+    let gone = false
+    authenticatedFetch(url)
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('picture'))))
+      .then((b) => { if (!gone) show(URL.createObjectURL(b)) })
+      .catch(() => { if (!gone) show(null) })
+    return () => { gone = true }
+  }, [url, key, show])
+  return src
 }
 
 /** Type a name, get taken to it. */
@@ -224,8 +270,9 @@ function Finder({ view, onFind }: { view: WorldMapView; onFind: (id: string) => 
   )
 }
 
-function Chart({ view, shown, kind, selected, onSelect }: {
+function Chart({ view, shown, kind, selected, onSelect, backdrop, moving, onMove }: {
   view: WorldMapView; shown: Record<Layer, boolean>; kind: PlaceKind | null; selected: string | null; onSelect: (id: string | null) => void
+  backdrop: string | null; moving: { id: string; to: Spot } | null; onMove: (to: Spot) => void
 }) {
   const frame = useRef<SVGSVGElement>(null)
   const uid = useId().replace(/:/g, '')
@@ -273,6 +320,7 @@ function Chart({ view, shown, kind, selected, onSelect }: {
   }, [pieces, view, at])
 
   const whole = useMemo<Box>(() => {
+    if (view.picture) return { x: 0, y: 0, w: view.picture.w, h: view.picture.h }
     const xs = view.places.map((p) => p.x)
     const ys = view.places.map((p) => p.y)
     const pad = REACH * 1.7
@@ -292,7 +340,7 @@ function Chart({ view, shown, kind, selected, onSelect }: {
     const corners = [whole.x + dx, whole.x + whole.w - dx].flatMap((x) => [whole.y + dy + 12, whole.y + whole.h - dy].map((y) => ({ x, y })))
     const room = (c: Spot) => Math.min(...pieces.map((p) => Math.hypot(p.x - c.x, p.y - c.y)), ...view.seas.map((p) => Math.hypot(p.x - c.x, p.y - c.y)))
     const best = corners.reduce((a, b) => (room(b) > room(a) ? b : a))
-    return view.charted && room(best) > 140 ? best : null
+    return view.charted && !view.picture && room(best) > 140 ? best : null
   }, [whole, pieces, view])
 
   const box: Box = {
@@ -356,7 +404,12 @@ function Chart({ view, shown, kind, selected, onSelect }: {
         }}
         onPointerUp={() => { setTimeout(() => { drag.current = null }, 0) }}
         onPointerCancel={() => { drag.current = null }}
-        onClick={() => { if (!drag.current?.moved) onSelect(null) }}
+        onClick={(e) => {
+          if (drag.current?.moved) return
+          if (!moving) { onSelect(null); return }
+          const on = e.currentTarget.getBoundingClientRect()
+          onMove({ x: Math.round(box.x + ((e.clientX - on.left) / on.width) * box.w), y: Math.round(box.y + ((e.clientY - on.top) / on.height) * box.h) })
+        }}
       >
         <defs>
           <pattern id={`${uid}-dispute`} width={7} height={7} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -369,6 +422,8 @@ function Chart({ view, shown, kind, selected, onSelect }: {
           {art.realms.map((r) => <clipPath key={r.id} id={`${uid}-${r.id}`}><path d={r.land} /></clipPath>)}
         </defs>
 
+        {backdrop && <image href={backdrop} x={0} y={0} width={whole.w} height={whole.h} preserveAspectRatio="none" />}
+        {!view.picture && <>
         {/* Ripples along the coast: wide lines with the sea painted back over all but their edges. */}
         <g fill="none" strokeLinecap="round" strokeLinejoin="round">
           {[[44, 0.28], [28, 0.42], [14, 0.6]].map(([wide, dark]) => (
@@ -380,6 +435,7 @@ function Chart({ view, shown, kind, selected, onSelect }: {
           ))}
         </g>
         {art.shapes.map(({ id, d }) => <path key={id} d={d} fill="var(--map-land)" stroke="var(--map-land)" strokeWidth={1.5} />)}
+        </>}
         {shown.land && art.realms.map((r) => {
           const color = colorOf(slot.get(r.id) ?? -1)
           return (
@@ -391,7 +447,7 @@ function Chart({ view, shown, kind, selected, onSelect }: {
           )
         })}
         {shown.land && art.shapes.map(({ id, d, place: p }) => p.contested && <path key={id} d={d} fill={`url(#${uid}-dispute)`} />)}
-        <path d={art.coast} fill="none" stroke="var(--map-ink)" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
+        {!view.picture && <path d={art.coast} fill="none" stroke="var(--map-ink)" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />}
         {shown.land && art.realms.map((r) => (
           <path key={r.id} d={r.borders} fill="none" stroke="var(--map-ink)" strokeWidth={1.4} strokeDasharray="7 4 1.5 4" strokeLinecap="round" opacity={0.75} />
         ))}
@@ -399,7 +455,7 @@ function Chart({ view, shown, kind, selected, onSelect }: {
         {view.roads.map((r) => (
           <path key={`${r.a}-${r.b}`} d={line(road(at.get(r.a)!, at.get(r.b)!))} fill="none" stroke="var(--map-ink)" strokeWidth={1.3 * px} strokeDasharray={`${4 * px} ${4 * px}`} opacity={0.45} />
         ))}
-        {shown.ground && <Scenery drawn={art.drawn} />}
+        {shown.ground && !view.picture && <Scenery drawn={art.drawn} />}
         {rose && <Compass {...rose} />}
         <rect x={whole.x} y={whole.y} width={whole.w} height={whole.h} fill={`url(#${uid}-age)`} pointerEvents="none" />
         <g fill="none" stroke="var(--map-ink)" opacity={0.55} pointerEvents="none">
@@ -421,17 +477,19 @@ function Chart({ view, shown, kind, selected, onSelect }: {
           <g
             key={p.id} role="button" tabIndex={0} aria-pressed={selected === p.id} aria-label={sayPlace(view, p)}
             className="world-map-place cursor-pointer outline-none" opacity={fits(p) ? 1 : 0.2}
-            onClick={(e) => { e.stopPropagation(); if (!drag.current?.moved) onSelect(p.id) }}
+            onClick={(e) => { if (moving) return; e.stopPropagation(); if (!drag.current?.moved) onSelect(p.id) }}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(p.id) } }}
           >
             <circle cx={p.x} cy={p.y} r={Math.min(22 * px, REACH * 0.7)} fill="transparent" />
             <circle className="world-map-ring" cx={p.x} cy={p.y - 3 * px} r={(markOf(p) + 6) * px} fill="none" stroke="var(--map-blood)" strokeWidth={2 * px} opacity={selected === p.id ? 1 : 0} />
             <g transform={`translate(${p.x} ${p.y}) scale(${px})`}>
-              <PlaceArt kind={placeKind(p.type, p.name)} size={p.size} fallen={p.condition === 'RUINED' || p.condition === 'ABANDONED'} />
+              {view.picture
+                ? <circle r={4 + p.size} fill="var(--map-ink)" stroke="var(--map-land)" strokeWidth={2} />
+                : <PlaceArt kind={placeKind(p.type, p.name)} size={p.size} fallen={p.condition === 'RUINED' || p.condition === 'ABANDONED'} />}
             </g>
             {p.here.length > 0 && (
               <path
-                d={`M${p.x} ${p.y - (markOf(p) * 1.5 + 4) * px}l${-5 * px} ${-9 * px}h${10 * px}Z`}
+                d={`M${p.x} ${p.y - (view.picture ? 9 + p.size : markOf(p) * 1.5 + 4) * px}l${-5 * px} ${-9 * px}h${10 * px}Z`}
                 fill="var(--map-blood)" stroke="var(--map-land)" strokeWidth={1.5 * px}
               />
             )}
@@ -462,6 +520,12 @@ function Chart({ view, shown, kind, selected, onSelect }: {
             </g>
           )
         })}
+        {moving && (
+          <g pointerEvents="none" transform={`translate(${moving.to.x} ${moving.to.y}) scale(${px})`}>
+            <path d="M0 0l-9 -16a10 10 0 1 1 18 0Z" fill="var(--map-blood)" stroke="var(--map-land)" strokeWidth={2} />
+            <circle cy={-20} r={3.5} fill="var(--map-land)" />
+          </g>
+        )}
         {[...fighting].map((id) => {
           const p = at.get(id)!
           return <circle key={id} className="world-map-fight" cx={p.x} cy={p.y - 7 * px} r={23 * px} fill="none" stroke="var(--map-blood)" strokeWidth={2 * px} pointerEvents="none" />
@@ -469,7 +533,7 @@ function Chart({ view, shown, kind, selected, onSelect }: {
       </svg>
 
       <div className="flex items-center justify-end gap-1 border-t border-myth-border bg-myth-surface p-1.5">
-        {view.charted && <p className="mr-auto pl-2 text-xs text-myth-ink-faint">North is up</p>}
+        {view.charted && !view.picture && <p className="mr-auto pl-2 text-xs text-myth-ink-faint">North is up</p>}
         <IconButton icon={Plus} label="Zoom in" variant="secondary" size="sm" onClick={() => {
           const p = selected && camera.zoom === 1 ? at.get(selected) : null
           look(camera.zoom * ZOOM.in, p ? p.x - whole.x - whole.w / 2 : camera.x, p ? p.y - whole.y - whole.h / 2 : camera.y)
@@ -521,7 +585,7 @@ function placeNames(view: WorldMapView, at: Map<string, MapPlace>, box: Box, px:
   const under = (p: MapPlace): Name => ({ key: p.id, text: p.name, x: p.x, y: p.y + 24 * px, size: 13, look: 'place' })
 
   const chosen = selected ? at.get(selected) : null
-  if (chosen) add(under(chosen), true)
+  if (chosen && !chosen.written) add(under(chosen), true)
   if (shown.land) {
     for (const f of view.factions) {
       const held = view.places.filter((p) => p.holderId === f.id)
@@ -536,7 +600,7 @@ function placeNames(view: WorldMapView, at: Map<string, MapPlace>, box: Box, px:
     }
   }
   const matters = (p: MapPlace) => (p.here.length > 0 ? 100 : 0) + (p.contested ? 50 : 0) + p.size
-  for (const p of [...view.places].sort((a, b) => matters(b) - matters(a))) if (p !== chosen && fits(p)) add(under(p))
+  for (const p of [...view.places].sort((a, b) => matters(b) - matters(a))) if (p !== chosen && !p.written && fits(p)) add(under(p))
   for (const s of view.seas) add({ key: `sea-${s.name}`, text: s.name, x: s.x, y: s.y, size: 13, look: 'sea' })
   // The names of regions go wherever they have room, over the middle of what is known of them.
   for (const region of new Set(view.places.flatMap((p) => p.region ?? []))) {
@@ -634,7 +698,7 @@ function Key({ says, children }: { says: string; children: React.ReactNode }) {
   )
 }
 
-function PlaceCard({ campaignId, view, place, onClose }: { campaignId: string; view: WorldMapView; place: MapPlace; onClose: () => void }) {
+function PlaceCard({ campaignId, view, place, onClose, onMove }: { campaignId: string; view: WorldMapView; place: MapPlace; onClose: () => void; onMove?: () => void }) {
   const holder = nameIn(view, place.holderId)
   const war = view.wars.find((w) => w.placeId === place.id)
   const armies = view.armies.filter((a) => a.at === place.id || a.next === place.id || a.bound === place.id)
@@ -680,6 +744,7 @@ function PlaceCard({ campaignId, view, place, onClose }: { campaignId: string; v
         >
           What is known of it <ArrowRight aria-hidden="true" className="h-4 w-4" />
         </Link>
+        {onMove && <Button variant="secondary" size="sm" onClick={onMove}>Move</Button>}
         <Button variant="ghost" size="sm" onClick={onClose}>Close</Button>
       </div>
     </div>

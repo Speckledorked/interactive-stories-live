@@ -6,6 +6,7 @@ import { getUser } from '@/lib/auth'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
 import { AI_ACTION_LIMIT, checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { chartWorld } from '@/lib/game/worldMap/chart'
+import { movePlace } from '@/lib/game/worldMap/pictureFile'
 import { worldMapFor } from '@/lib/game/worldMap/view'
 
 export const maxDuration = 60
@@ -23,6 +24,23 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
   } catch (error) {
     console.error('Get world map error:', error)
     return NextResponse.json({ error: 'Could not draw the map' }, { status: 500 })
+  }
+}
+
+/** Put a place somewhere else on the admin's own map picture. */
+export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
+  try {
+    const user = await getUser(request)
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const membership = await getCampaignMembership(user.userId, params.id)
+    if (membership?.role !== 'ADMIN') return NextResponse.json({ error: 'Only campaign admins can move places' }, { status: 403 })
+    const { placeId, x, y } = (await request.json().catch(() => null)) ?? {}
+    if (typeof placeId !== 'string' || !Number.isFinite(x) || !Number.isFinite(y)) return NextResponse.json({ error: 'Say which place, and where' }, { status: 400 })
+    if (!(await movePlace(params.id, placeId, { x, y }))) return NextResponse.json({ error: 'There is no such place on a map of your own' }, { status: 404 })
+    return NextResponse.json({ map: await worldMapFor(params.id, { userId: user.userId, role: membership.role, everything: wantsAll(request) }) })
+  } catch (error) {
+    console.error('Move place error:', error)
+    return NextResponse.json({ error: 'It could not be moved just now.' }, { status: 500 })
   }
 }
 

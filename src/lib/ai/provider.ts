@@ -48,8 +48,11 @@ const REASONING_EFFORT: Record<string, 'none' | 'low'> = {
 const DEFAULT_REASONING_EFFORT = 'low'
 
 // Added to max_tokens when a model reasons, so thinking cannot eat the
-// budget meant for the answer and truncate its JSON. A ceiling, not a spend.
-const REASONING_HEADROOM_TOKENS = 4_000
+// budget meant for the answer, and whenever JSON was asked for, because half
+// a JSON object is worth nothing: the parse fails and the whole answer is
+// thrown away. The caps at the call sites were measured on other models. A
+// ceiling, not a spend.
+const HEADROOM_TOKENS = 4_000
 
 /**
  * Pure: adapt a request body written for OpenAI to the gateway.
@@ -61,8 +64,8 @@ export function toGatewayPayload(payload: Record<string, any>): Record<string, a
   const effort = REASONING_EFFORT[model] ?? DEFAULT_REASONING_EFFORT
 
   body.reasoning = { effort }
-  if (effort !== 'none' && typeof body.max_tokens === 'number') {
-    body.max_tokens += REASONING_HEADROOM_TOKENS
+  if ((effort !== 'none' || body.response_format) && typeof body.max_tokens === 'number') {
+    body.max_tokens += HEADROOM_TOKENS
   }
   // Current Claude models reject a custom temperature.
   if (model.startsWith('anthropic/')) delete body.temperature

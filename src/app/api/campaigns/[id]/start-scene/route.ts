@@ -106,6 +106,7 @@ export async function POST(
     const { preflightSceneStart } = await import('@/lib/game/resolutionBilling')
     const preflight = await preflightSceneStart(characterIds, user.userId)
     if (!preflight.ok) {
+      await recordEvent('PAYWALL_SHOWN', { userId: user.userId, campaignId, metadata: { at: 'start-scene' } })
       return NextResponse.json(
         { error: preflight.error || 'Insufficient balance', details: preflight.details },
         { status: 402 }

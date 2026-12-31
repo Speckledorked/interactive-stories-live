@@ -4175,6 +4175,10 @@ enum AnalyticsEventType {
   CHARACTER_CREATED
   SCENE_STARTED
   ACTION_SUBMITTED
+  // The money funnel: turned away for lack of funds, then sent to Stripe.
+  // The purchase itself is a transactions row with a stripeSessionId.
+  PAYWALL_SHOWN
+  CHECKOUT_STARTED
 }
 
 model AnalyticsEvent {

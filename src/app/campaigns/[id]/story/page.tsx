@@ -6,7 +6,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import Link from 'next/link'
-import { MINIMUM_TOP_UP_CENTS } from '@/lib/payment/limits'
+import { PaymentNotice } from '@/components/PaymentNotice'
+import { TopUpPicker } from '@/components/TopUpPicker'
 import { authenticatedFetch, isAuthenticated, getUser, setLastCampaignId } from '@/lib/clientAuth'
 import { pusherClient } from '@/lib/pusher'
 import { pluralize, truncateWithEllipsis } from '@/lib/format'
@@ -179,8 +180,6 @@ export default function StoryPage() {
   const [selectedSceneCharacters, setSelectedSceneCharacters] = useState<string[]>([])
   const [showInsufficientFunds, setShowInsufficientFunds] = useState(false)
   const [insufficientFundsDetails, setInsufficientFundsDetails] = useState('')
-  const [addFundsLoading, setAddFundsLoading] = useState(false)
-  const [addFundsError, setAddFundsError] = useState('')
   const [resolvingMessage, setResolvingMessage] = useState('')
 
   const user = getUser()
@@ -815,28 +814,6 @@ export default function StoryPage() {
     }
   }
 
-  const handleAddFundsFromModal = async () => {
-    setAddFundsLoading(true)
-    setAddFundsError('')
-    try {
-      const response = await authenticatedFetch('/api/user/balance/add', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amountInCents: MINIMUM_TOP_UP_CENTS }),
-      })
-      const data = await response.json()
-      if (response.ok && data.checkoutUrl) {
-        window.location.href = data.checkoutUrl
-      } else {
-        setAddFundsError(data.error || 'Failed to start checkout')
-        setAddFundsLoading(false)
-      }
-    } catch {
-      setAddFundsError('Failed to start checkout. Please try again.')
-      setAddFundsLoading(false)
-    }
-  }
-
   const handleContinueStory = () => {
     handleStartNewScene() // No character IDs - AI chooses based on story flow
   }
@@ -1115,6 +1092,7 @@ export default function StoryPage() {
       />
 
       <main className={`max-w-7xl mx-auto px-3 sm:px-4 ${HEADER_OFFSET_SUBROW} pb-28`}>
+        <PaymentNotice />
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 lg:gap-6">
         {/* Main Story Column */}
         <div className="lg:col-span-3 space-y-4 lg:space-y-6">
@@ -1982,7 +1960,7 @@ export default function StoryPage() {
           />
 
           {/* Modal */}
-          <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-full max-w-lg">
+          <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100%-2rem)] max-w-lg">
             <div className="bg-myth-surface-raised border border-myth-danger/30 rounded-lg shadow-2xl shadow-black/50 p-6 animate-scale-in">
               <div className="flex items-start gap-4 mb-4">
                 <div className="flex-shrink-0 w-12 h-12 rounded-full bg-myth-danger/10 flex items-center justify-center">
@@ -2015,32 +1993,7 @@ export default function StoryPage() {
                 </div>
               </div>
 
-              {addFundsError && (
-                <div className="mb-4 p-3 bg-myth-danger/10 border border-myth-danger/30 rounded-lg">
-                  <p className="text-sm text-myth-danger">{addFundsError}</p>
-                </div>
-              )}
-
-              <div className="flex gap-3">
-                <Button
-                  variant="primary" fullWidth
-                  onClick={handleAddFundsFromModal}
-                  disabled={addFundsLoading}
-                >
-                  {addFundsLoading ? 'Redirecting...' : `Add Funds ($${(MINIMUM_TOP_UP_CENTS / 100).toFixed(2)})`}
-                </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() => { setShowInsufficientFunds(false); setAddFundsError('') }}
-                  disabled={addFundsLoading}
-                >
-                  Cancel
-                </Button>
-              </div>
-
-              <p className="text-xs text-myth-ink-faint mt-4 text-center">
-                You will be redirected to Stripe to complete your payment securely.
-              </p>
+              <TopUpPicker campaignId={campaignId} onCancel={() => setShowInsufficientFunds(false)} />
             </div>
           </div>
         </>

@@ -9,6 +9,7 @@ vi.mock('@/lib/auth', () => ({ requireAuth: vi.fn() }))
 vi.mock('@/lib/stripe', () => ({
   stripe: { checkout: { sessions: { create: vi.fn() } } },
 }))
+vi.mock('@/lib/analytics/events', () => ({ recordEvent: vi.fn() }))
 vi.mock('@/lib/appUrl', () => ({ getAppUrl: vi.fn().mockReturnValue('https://mythos.example') }))
 vi.mock('@/lib/rateLimit', () => ({
   BALANCE_CHECKOUT_LIMIT: { bucket: 'balance-checkout', limit: 10, windowSeconds: 3600 },
@@ -17,6 +18,7 @@ vi.mock('@/lib/rateLimit', () => ({
 }))
 
 import { requireAuth } from '@/lib/auth'
+import { recordEvent } from '@/lib/analytics/events'
 import { stripe } from '@/lib/stripe'
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { POST } from '../route'
@@ -91,8 +93,28 @@ describe('POST', () => {
     await POST(req({ amountInCents: 2000 }))
 
     const call = (stripe.checkout.sessions.create as any).mock.calls[0][0]
-    expect(call.success_url).toBe('https://mythos.example?payment=success')
-    expect(call.cancel_url).toBe('https://mythos.example?payment=cancelled')
+    expect(call.success_url).toBe('https://mythos.example/settings?payment=success')
+    expect(call.cancel_url).toBe('https://mythos.example/settings?payment=cancelled')
+  })
+
+  it('brings a player back to the campaign they were playing, and nowhere else', async () => {
+    ;(stripe.checkout.sessions.create as any).mockResolvedValue({ id: 'cs_1', url: 'https://checkout.stripe.com/x' })
+    const urlFor = async (campaignId: unknown) => {
+      await POST(req({ amountInCents: 1500, campaignId }))
+      return (stripe.checkout.sessions.create as any).mock.lastCall[0].success_url
+    }
+    expect(await urlFor('camp1')).toBe('https://mythos.example/campaigns/camp1/story?payment=success')
+    expect(await urlFor('../../evil')).toBe('https://mythos.example/settings?payment=success')
+    expect(await urlFor({ a: 1 })).toBe('https://mythos.example/settings?payment=success')
+  })
+
+  it('records that checkout opened, but only once it has', async () => {
+    ;(stripe.checkout.sessions.create as any).mockResolvedValueOnce({ id: 'cs_1', url: null })
+    await POST(req({ amountInCents: 1500 }))
+    expect(recordEvent).not.toHaveBeenCalled()
+    ;(stripe.checkout.sessions.create as any).mockResolvedValueOnce({ id: 'cs_1', url: 'https://checkout.stripe.com/x' })
+    await POST(req({ amountInCents: 1500 }))
+    expect(recordEvent).toHaveBeenCalledWith('CHECKOUT_STARTED', { userId: 'user1', metadata: { amountInCents: 1500 } })
   })
 
   it('500s with details when Stripe returns no checkout URL', async () => {

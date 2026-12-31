@@ -8,12 +8,15 @@ import { stripe } from '@/lib/stripe'
 import { ErrorResponse } from '@/types/api'
 import { formatCurrency } from '@/lib/payment/service'
 import { MINIMUM_TOP_UP_CENTS } from '@/lib/payment/limits'
+import { recordEvent } from '@/lib/analytics/events'
 import { getAppUrl } from '@/lib/appUrl'
 import { handleRouteErrorWithDetails } from '@/lib/api/errors'
 import { checkRateLimit, rateLimitExceededResponse, BALANCE_CHECKOUT_LIMIT } from '@/lib/rateLimit'
 
 interface AddFundsRequest {
   amountInCents: number
+  /** Where the player was, so paying brings them back to it. */
+  campaignId?: string
 }
 
 interface AddFundsResponse {
@@ -54,6 +57,10 @@ export async function POST(request: NextRequest) {
 
     // Get the app URL for redirect
     const appUrl = getAppUrl()
+    const returnUrl =
+      typeof body.campaignId === 'string' && /^[a-z0-9-]+$/i.test(body.campaignId)
+        ? `${appUrl}/campaigns/${body.campaignId}/story`
+        : `${appUrl}/settings`
 
     // Create Stripe Checkout session
     const session = await stripe.checkout.sessions.create({
@@ -72,8 +79,8 @@ export async function POST(request: NextRequest) {
         },
       ],
       mode: 'payment',
-      success_url: `${appUrl}?payment=success`,
-      cancel_url: `${appUrl}?payment=cancelled`,
+      success_url: `${returnUrl}?payment=success`,
+      cancel_url: `${returnUrl}?payment=cancelled`,
       client_reference_id: user.userId,
       metadata: {
         userId: user.userId,
@@ -88,6 +95,11 @@ export async function POST(request: NextRequest) {
         { status: 500 }
       )
     }
+
+    await recordEvent('CHECKOUT_STARTED', {
+      userId: user.userId,
+      metadata: { amountInCents: body.amountInCents },
+    })
 
     return NextResponse.json<AddFundsResponse>({
       checkoutUrl: session.url,

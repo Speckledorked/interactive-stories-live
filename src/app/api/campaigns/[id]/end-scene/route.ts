@@ -2,6 +2,7 @@
 // End a scene (marks it as RESOLVED)
 // POST /api/campaigns/:id/end-scene
 
+import { recordEvent } from '@/lib/analytics/events'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/auth'
 import { ErrorResponse } from '@/types/api'
@@ -83,6 +84,7 @@ export async function POST(
     const { preflightSceneBilling, chargeForSceneResolution } = await import('@/lib/game/resolutionBilling')
     const preflight = await preflightSceneBilling(sceneId)
     if (!preflight.ok) {
+      await recordEvent('PAYWALL_SHOWN', { userId: user.userId, campaignId, metadata: { at: 'end-scene' } })
       return NextResponse.json<ErrorResponse>(
         { error: preflight.error || 'Insufficient balance', details: preflight.details },
         { status: 402 }

@@ -3,6 +3,7 @@
 // GET - Get current scene
 // POST - Submit player action
 
+import { recordEvent } from '@/lib/analytics/events'
 import { NextRequest, NextResponse } from 'next/server'
 import { validateActionText } from '@/lib/ai/playerText'
 import { acceptsPlayerActions, sceneLifecycle } from '@/lib/game/sceneLifecycle'
@@ -315,6 +316,7 @@ export async function POST(
     const { preflightPlayerAction } = await import('@/lib/game/resolutionBilling')
     const preflight = await preflightPlayerAction(sceneId, user.userId)
     if (!preflight.ok) {
+      await recordEvent('PAYWALL_SHOWN', { userId: user.userId, campaignId, metadata: { at: 'scene' } })
       return NextResponse.json<ErrorResponse>(
         { error: preflight.error || 'Insufficient balance', details: preflight.details },
         { status: 402 }

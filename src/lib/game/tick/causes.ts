@@ -142,6 +142,7 @@ export const EVENT_CAUSES: Record<string, CauseRule> = {
 
   // related: who spoke.
   'faction.testimony': (_c, related) => [
+    { type: ['character.promiseBroken', 'character.promiseKept'], involves: related, within: RECENT },
     { type: ['npc.importance', 'npc.harm', 'npc.allegiance'], target: related },
   ],
   // related: who they left, when they left somebody.
@@ -170,6 +171,10 @@ export const EVENT_CAUSES: Record<string, CauseRule> = {
   'clock.spawned': (_c, related) => [{ type: 'clock.currentTicks', target: related }],
   'faction.clockResolutionEffect': (_c, related) => [{ type: 'clock.currentTicks', target: related }],
   'location_condition.conditionScore': (_c, related) => [{ type: 'clock.currentTicks', target: related }],
+  // related: whoever it was made to. The new value of the making is the
+  // promise itself, which is the old value of the keeping or breaking.
+  'character.promiseKept': (c) => [{ type: 'character.promiseMade', target: [c.entityId], newValue: [String(c.previousValue)] }],
+  'character.promiseBroken': (c) => [{ type: 'character.promiseMade', target: [c.entityId], newValue: [String(c.previousValue)] }],
   // related: whoever used to be offering it.
   'quest.giver': (_c, related) => [died(related), collapsed(related)],
 }
@@ -181,12 +186,15 @@ export const ROOT_EVENTS: Record<string, string> = {
   'npc.goalCompleted': 'Their own work, finished.',
 }
 
+/** Decided in a scene, but the end of something an earlier one began. */
+const REACHES_BACK = new Set(['promiseKept', 'promiseBroken'])
+
 export function causesOf(change: WorldChange): CauseRef[] {
   // What a scene or a repair did was decided there, not by earlier events.
   const decidedThere = change.origin === 'sceneResolution' || change.origin === 'consequence' || change.origin === 'integrity'
-  const refs = decidedThere
+  const refs = change.causes ?? (decidedThere && !REACHES_BACK.has(change.field)
     ? []
-    : change.causes ?? EVENT_CAUSES[`${change.entityType.toLowerCase()}.${change.field}`]?.(change, change.relatedIds ?? []) ?? []
+    : EVENT_CAUSES[`${change.entityType.toLowerCase()}.${change.field}`]?.(change, change.relatedIds ?? []) ?? [])
   // A ref that names nobody would match everybody.
   return refs.filter((ref) =>
     ref.eventId || [ref.target, ref.involves].some((ids) => ids && ids.length > 0 && ids.every(Boolean))

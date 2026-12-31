@@ -1035,7 +1035,7 @@ describe('applyCharacterChanges — delegation to debt/standing/capability write
         character_name_or_id: 'char1',
         changes: {
           consequences_add: [
-            { type: 'promise', description: 'Swore to return for the child' },
+            { type: 'enemy', description: 'Rusk wants them hanged' },
             { type: 'debt', description: 'Owed Vashti', counterparty_name: 'Vashti' },
           ],
         },
@@ -1045,8 +1045,8 @@ describe('applyCharacterChanges — delegation to debt/standing/capability write
     const data = tx.character.update.mock.calls[0][0].data
     // Records now, not bare strings — a string has no status, which is why
     // nothing could ever be retired. `since` is the turn it was incurred.
-    expect(data.consequences.promises).toEqual([
-      { text: 'Swore to return for the child', status: 'active', since: 3 },
+    expect(data.consequences.enemies).toEqual([
+      { text: 'Rusk wants them hanged', status: 'active', since: 3 },
     ])
   })
 

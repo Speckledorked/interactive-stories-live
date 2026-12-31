@@ -11,6 +11,8 @@ import { clampHarm, getHarmStatus } from '@/lib/game/harm'
 import StatBar from './StatBar'
 import CharacterAvatar from './CharacterAvatar'
 import ConsequenceBadge from './ConsequenceBadge'
+import PledgeList from './PledgeList'
+import type { PledgeForSheet } from '@/lib/game/pledges'
 import { Button } from '@/components/ui/button'
 import { Tabs } from '@/components/ui/tabs'
 import { Backpack, BarChart3, Coins, Handshake, HeartHandshake, Sparkles, Swords, X } from 'lucide-react'
@@ -44,6 +46,7 @@ interface CharacterData {
   resources?: any
   perks?: any
   consequences?: any
+  promises?: PledgeForSheet[]
   relationships?: any
   moves?: string[]
   advancementTier?: string | null
@@ -118,8 +121,9 @@ export default function CharacterSnapshotModal({
 
   // Parse consequences
   const consequences = character?.consequences as any || {}
+  const pledges = character?.promises || []
   const allConsequences = [
-    ...activeTexts(consequences.promises).map((p: string) => ({ type: 'promise' as const, description: p })),
+    ...pledges.filter((p) => !p.settled).map((p) => ({ type: 'promise' as const, description: p.text })),
     ...activeTexts(consequences.debts).map((d: string) => ({ type: 'debt' as const, description: d })),
     ...activeTexts(consequences.enemies).map((e: string) => ({ type: 'enemy' as const, description: e })),
     ...activeTexts(consequences.longTermThreats).map((t: string) => ({ type: 'longTermThreat' as const, description: t }))
@@ -423,18 +427,10 @@ export default function CharacterSnapshotModal({
                       </div>
                     )}
 
-                    {allConsequences.filter(c => c.type === 'promise').length > 0 && (
+                    {pledges.length > 0 && (
                       <div>
                         <h3 className="mb-2 flex items-center gap-1.5 text-sm font-medium text-myth-good"><Handshake className="h-4 w-4" />{CONSEQUENCE_LABELS.promise.heading}</h3>
-                        <div className="space-y-2">
-                          {allConsequences
-                            .filter(c => c.type === 'promise')
-                            .map((cons, idx) => (
-                              <div key={idx} className="bg-myth-good/10 rounded-lg p-3 border border-myth-good/30">
-                                <p className="text-sm text-myth-ink">{cons.description}</p>
-                              </div>
-                            ))}
-                        </div>
+                        <PledgeList pledges={pledges} />
                       </div>
                     )}
 
@@ -466,7 +462,7 @@ export default function CharacterSnapshotModal({
                       </div>
                     )}
 
-                    {allConsequences.length === 0 && (
+                    {allConsequences.length === 0 && pledges.length === 0 && (
                       <div className="text-center py-8 text-myth-ink-faint">
                         <Sparkles className="mx-auto mb-2 h-8 w-8 text-myth-ink-faint" />
                         <p className="text-sm">No lasting ties yet</p>

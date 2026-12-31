@@ -124,7 +124,7 @@ export const RelationshipChangeSchema = z.object({
 export const ConsequenceAddSchema = z.object({
   type: z.enum(['promise', 'debt', 'enemy', 'longTermThreat']),
   description: z.string(),
-  // Only read when type is 'debt'.
+  // For 'debt' (required) and 'promise' (who it was made to).
   counterparty_name: z.string().max(SHORT_TEXT).optional(),
   counterparty_type: z.enum(['npc', 'faction']).optional(),
   direction: z.enum(['owed_by_character', 'owed_to_character']).optional()
@@ -260,6 +260,16 @@ export const DebtChangeSchema = z.object({
   reason: z.string()
 })
 
+// A promise this character made, or the end of one (lib/game/pledges.ts).
+export const PromiseChangeSchema = z.object({
+  action: z.enum(['make', 'keep', 'break', 'release', 'extend']),
+  to: z.string().max(SHORT_TEXT).optional(),
+  description: z.string(),
+  weight: z.enum(['casual', 'given', 'sworn']).optional(),
+  due_in_days: z.number().min(0).max(3650).optional(),
+  outcome: z.string().optional()
+})
+
 // Urban Shadows faction standing: a social-position shift with a real
 // simulated faction, earned by this scene (see lib/game/standing.ts —
 // server clamps to ±1 per scene, bounds ±3).
@@ -371,6 +381,8 @@ export const PCChangesSchema = z.object({
     capability_changes: z.array(CapabilityChangeSchema).optional(),
     // Debt economy: favors incurred or settled this scene.
     debt_changes: z.array(DebtChangeSchema).optional(),
+    // Promises made, kept or broken this scene.
+    promise_changes: z.array(PromiseChangeSchema).optional(),
     // Faction standing shifts earned this scene.
     standing_changes: z.array(StandingChangeSchema).optional(),
     // Corruption mark drawn from this campaign's corruption theme —

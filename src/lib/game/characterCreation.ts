@@ -299,10 +299,40 @@ export async function createCharacter(campaignId: string, userId: string, body: 
     body.startingCapabilityIds
   )
 
+  // Promises are tracked on their own (lib/game/pledges.ts). A player writes
+  // one line, so look in it for somebody the world already knows.
+  const { promises = [], ...rest } = body.consequences ?? {}
+  const consequences = body.consequences ? rest : undefined
+  const vows = promises.filter((p) => typeof p === 'string' && p.trim()).map((p) => p.trim().slice(0, 300))
+  const known = vows.length > 0
+    ? await Promise.all([
+        prisma.nPC.findMany({ where: { campaignId }, select: { id: true, name: true } }),
+        prisma.faction.findMany({ where: { campaignId }, select: { id: true, name: true } }),
+      ])
+    : [[], []]
+  const named = (text: string, list: Array<{ id: string; name: string }>) =>
+    list
+      .filter((x) => x.name.length > 2 && text.toLowerCase().includes(x.name.toLowerCase()))
+      .sort((a, b) => b.name.length - a.name.length)[0]
+
   const character = await prisma.character.create({
     data: {
       campaignId,
       userId,
+      ...(vows.length > 0
+        ? {
+            pledges: {
+              create: vows.map((description) => {
+                const npc = named(description, known[0])
+                const faction = npc ? undefined : named(description, known[1])
+                return {
+                  campaignId, description, toName: npc?.name ?? faction?.name ?? null,
+                  toNpcId: npc?.id ?? null, toFactionId: faction?.id ?? null,
+                }
+              }),
+            },
+          }
+        : {}),
       name: body.name,
       originFamiliarity,
       pronouns: body.pronouns,
@@ -319,7 +349,7 @@ export async function createCharacter(campaignId: string, userId: string, body: 
       inventory: body.inventory || undefined,
       resources: body.resources || undefined,
       perks: body.perks || undefined,
-      consequences: body.consequences || undefined,
+      consequences,
       // null when this universe has no ladder — the column stays meaningfully
       // empty rather than being stamped with a rank that does not exist.
       advancementTier,

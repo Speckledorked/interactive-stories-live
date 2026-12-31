@@ -69,12 +69,25 @@ describe('GET', () => {
 
   it('lets any campaign member view any character', async () => {
     db.character.findUnique.mockResolvedValue({
-      id: 'char1', userId: 'someone-else', name: 'Rowan', capabilities: [], debts: [], factionStandings: [],
+      id: 'char1', userId: 'someone-else', name: 'Rowan', capabilities: [], debts: [], pledges: [], factionStandings: [],
       relationships: { npc1: { trust: -40 } },
     })
     const response = await GET(getRequest(), { params: { id: 'camp1', characterId: 'char1' } })
     expect(response.status).toBe(200)
     expect(await response.json()).not.toHaveProperty('relationships')
+  })
+
+  it('says when a promise is due on this world\'s calendar, and never what it is worth', async () => {
+    db.campaign.findUnique.mockResolvedValue({ advancementTrack: null, calendarConfig: null, worldMeta: { totalElapsedGameHours: 48 } })
+    db.character.findUnique.mockResolvedValue({
+      id: 'char1', userId: 'player1', name: 'Rowan', capabilities: [], debts: [], factionStandings: [],
+      pledges: [{ id: 'p1', toName: 'Mira', description: 'Find her brother', weight: 3, status: 'OPEN', outcome: null, dueAtHours: 24, overdueSince: 4, turnSettled: null }],
+    })
+    const body = await (await GET(getRequest(), { params: { id: 'camp1', characterId: 'char1' } })).json()
+    expect(body.promises).toEqual([
+      { id: 'p1', to: 'Mira', text: 'Find her brother', sworn: true, due: '2 Month 1, Year 1', overdue: true, settled: null, outcome: null },
+    ])
+    expect(body).not.toHaveProperty('pledges')
   })
 
   it('ships the campaign advancement track so a rank can be placed', async () => {
@@ -86,7 +99,7 @@ describe('GET', () => {
     db.campaign.findUnique.mockResolvedValue({ advancementTrack: track })
     db.character.findUnique.mockResolvedValue({
       id: 'char1', userId: 'player1', name: 'Rowan', advancementTier: 'iron',
-      capabilities: [], debts: [], factionStandings: [],
+      capabilities: [], debts: [], pledges: [], factionStandings: [],
     })
     const body = await (await GET(getRequest(), { params: { id: 'camp1', characterId: 'char1' } })).json()
     expect(body.campaign.advancementTrack).toEqual(track)
@@ -100,7 +113,7 @@ describe('GET', () => {
   it('reports a campaign with no ladder as null, not as a missing field', async () => {
     db.campaign.findUnique.mockResolvedValue({ advancementTrack: null })
     db.character.findUnique.mockResolvedValue({
-      id: 'char1', userId: 'player1', name: 'Rowan', capabilities: [], debts: [], factionStandings: [],
+      id: 'char1', userId: 'player1', name: 'Rowan', capabilities: [], debts: [], pledges: [], factionStandings: [],
     })
     const body = await (await GET(getRequest(), { params: { id: 'camp1', characterId: 'char1' } })).json()
     expect(body.campaign).toEqual({ advancementTrack: null, harmTheme: null })

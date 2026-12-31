@@ -41,10 +41,11 @@ import { resolveArmorValue, resolveConsumableHeal } from '../inventory'
 import { parseKnowledgeState, addKnownConcept, removeKnownConcept } from '../knowledge'
 import { applyCapabilityChanges } from '../capabilities'
 import { sceneWorldChange } from './sceneWorldEvents'
-import { feel, importanceForRegard } from '../regard'
+import { feel, importanceForRegard, regardMap, type RegardMap } from '../regard'
 import type { WorldChange } from '../tick/types'
 import { applyDebtChanges, debtChangeFromConsequence, DebtChange } from '../debts'
 import { applyStandingChanges } from '../standing'
+import { applyPledgeChanges, findPledge, type PledgeChange } from '../pledges'
 import { checkCorruptionGate, hasCorruptionGate, describeRefusal } from '../corruptionGates'
 import { checkConditionGate, describeConditionRefusal } from '../conditionGates'
 import { applyConditionTemplate, stabilizeCharacter } from '../harm'
@@ -208,7 +209,7 @@ function buildCharacterWorldChanges(
   }
   if ('consequences' in updateData) {
     const summarize = (c: any) =>
-      `${(c?.promises || []).length} promises, ${(c?.enemies || []).length} enemies, ${(c?.longTermThreats || []).length} threats`
+      `${(c?.enemies || []).length} enemies, ${(c?.longTermThreats || []).length} threats`
     const prior = summarize(character.consequences)
     const next = summarize(updateData.consequences)
     if (prior !== next) push('consequences', prior, next)
@@ -814,11 +815,12 @@ export async function applyCharacterChanges(
     // and handed to applyDebtChanges below alongside debt_changes, so both
     // routes end up writing the same Debt rows.
     const consequenceDebts: DebtChange[] = []
+    // Promises reported the same way, for the same reason.
+    const consequencePledges: PledgeChange[] = []
 
     // Phase 14: Process consequence changes
     if (pcChange.changes.consequences_add || pcChange.changes.consequences_remove) {
       const currentConsequences: any = (character.consequences as any) || {
-        promises: [],
         debts: [],
         enemies: [],
         longTermThreats: []
@@ -843,7 +845,11 @@ export async function applyCharacterChanges(
             }
             continue
           }
-          const typeKey = newConseq.type === 'longTermThreat' ? 'longTermThreats' : newConseq.type + 's'
+          if (newConseq.type === 'promise') {
+            consequencePledges.push({ action: 'make', to: newConseq.counterparty_name, description: newConseq.description })
+            continue
+          }
+          const typeKey = newConseq.type === 'longTermThreat' ? 'longTermThreats' : 'enemies'
           if (!currentConsequences[typeKey]) {
             currentConsequences[typeKey] = []
           }
@@ -880,7 +886,12 @@ export async function applyCharacterChanges(
             )
             console.log(`  ✅ ${character.name} resolved consequence: ${removal.matched}`)
           } else {
-            console.warn(`  ⚠️ ${character.name}: no consequence matched "${toRemove}" — nothing removed`)
+            // Taken off the list without saying whether it was kept, so
+            // nobody is rewarded or blamed for it.
+            const open = await tx.pledge.findMany({ where: { characterId: character.id, status: 'OPEN' } })
+            const pledge = findPledge(open, toRemove)
+            if (pledge) consequencePledges.push({ action: 'release', description: pledge.description })
+            else console.warn(`  ⚠️ ${character.name}: no consequence matched "${toRemove}" — nothing removed`)
           }
         }
       }
@@ -1111,6 +1122,28 @@ export async function applyCharacterChanges(
       )
       for (const line of debtLog) {
         console.log(`  🤝 ${line}`)
+      }
+    }
+
+    // Promises made, kept or broken — see lib/game/pledges.ts. After the
+    // scene's own relationship changes, so both land on the same map.
+    const pledgeChanges = [...(pcChange.changes.promise_changes || []), ...consequencePledges]
+    if (pledgeChanges.length > 0) {
+      const relationships: RegardMap = {
+        ...regardMap((updateData.relationships as unknown) ?? character.relationships),
+      }
+      worldChanges.push(...await applyPledgeChanges(
+        tx,
+        {
+          campaignId, characterId: character.id, characterName: character.name,
+          locationId: (updateData.locationId as string | null | undefined) ?? character.locationId,
+          relationships, origin: 'sceneResolution',
+        },
+        pledgeChanges,
+        currentTurnNumber
+      ))
+      if (pledgeChanges.some((c) => c.action === 'keep' || c.action === 'break')) {
+        updateData.relationships = relationships as unknown as Prisma.InputJsonObject
       }
     }
 

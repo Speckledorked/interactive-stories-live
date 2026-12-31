@@ -61,6 +61,8 @@ const NAMEABLE: Record<string, (ids: string[]) => string[]> = {
   'faction.territoryClaimed': (ids) => ids,
   'faction.territoryContested': (ids) => ids.slice(0, 1),
   'npc.allegiance': (ids) => ids,
+  'character.promiseKept': (ids) => ids,
+  'character.promiseBroken': (ids) => ids,
 }
 
 export async function getTraceEvent(campaignId: string, eventId: string): Promise<TraceEvent | null> {
@@ -129,6 +131,7 @@ export async function tellEvents(campaignId: string, role: CampaignRole, events:
     const found = await Promise.all([
       prisma.faction.findMany({ where: { ...where, ...visibleTo('faction', role) }, select }),
       prisma.location.findMany({ where: { ...where, ...visibleTo('location', role) }, select }),
+      prisma.nPC.findMany({ where: { ...where, ...visibleTo('npc', role) }, select }),
     ])
     for (const { id, name } of found.flat()) names.set(id, name)
   }

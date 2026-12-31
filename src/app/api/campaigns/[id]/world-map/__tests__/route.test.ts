@@ -4,11 +4,15 @@ import { NextRequest } from 'next/server'
 vi.mock('@/lib/auth', () => ({ getUser: vi.fn() }))
 vi.mock('@/lib/db/campaignAccess', () => ({ getCampaignMembership: vi.fn() }))
 vi.mock('@/lib/game/worldMap/view', () => ({ worldMapFor: vi.fn(async () => ({ turn: 4, places: [] })) }))
+vi.mock('@/lib/game/worldMap/chart', () => ({ chartWorld: vi.fn() }))
+vi.mock('@/lib/rateLimit', () => ({ AI_ACTION_LIMIT: {}, checkRateLimit: vi.fn(async () => ({ allowed: true })), rateLimitExceededResponse: vi.fn(() => new Response(null, { status: 429 })) }))
 
 import { getUser } from '@/lib/auth'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
 import { worldMapFor } from '@/lib/game/worldMap/view'
-import { GET } from '../route'
+import { chartWorld } from '@/lib/game/worldMap/chart'
+import { checkRateLimit } from '@/lib/rateLimit'
+import { GET, POST } from '../route'
 
 const get = () => GET(new NextRequest('http://localhost/x'), { params: { id: 'camp1' } })
 
@@ -37,5 +41,28 @@ describe('GET world-map', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.mocked(worldMapFor).mockRejectedValueOnce(new Error('no'))
     expect((await get()).status).toBe(500)
+  })
+})
+
+describe('POST world-map', () => {
+  const post = () => POST(new NextRequest('http://localhost/x', { method: 'POST' }), { params: { id: 'camp1' } })
+
+  it('is for admins only, and not too often', async () => {
+    expect((await post()).status).toBe(403)
+    vi.mocked(getUser).mockResolvedValueOnce(null as any)
+    expect((await post()).status).toBe(401)
+    vi.mocked(getCampaignMembership).mockResolvedValue({ role: 'ADMIN' } as any)
+    vi.mocked(checkRateLimit).mockResolvedValueOnce({ allowed: false } as any)
+    expect((await post()).status).toBe(429)
+    expect(chartWorld).not.toHaveBeenCalled()
+  })
+
+  it('redraws, and says so plainly when it could not', async () => {
+    vi.mocked(getCampaignMembership).mockResolvedValue({ role: 'ADMIN' } as any)
+    vi.mocked(chartWorld).mockResolvedValueOnce({ placed: 3, added: ['High Pass'], fromWikiMap: 0 })
+    expect(await (await post()).json()).toEqual({ added: ['High Pass'], map: { turn: 4, places: [] } })
+    expect(chartWorld).toHaveBeenCalledWith('camp1', 'redraw')
+    vi.mocked(chartWorld).mockResolvedValueOnce(null)
+    expect((await post()).status).toBe(502)
   })
 })

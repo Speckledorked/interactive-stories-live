@@ -1,6 +1,6 @@
 // src/lib/lore/__tests__/mediaWikiClient.test.ts
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { detectApiBase, listAllPages, listPagesInCategories, WikiUnavailableError, listCategories, fetchCategoryMembers, fetchExtracts, fetchPageViaParse, pageTitleFromUrl, urlUnwrapCandidates } from '../mediaWikiClient'
+import { detectApiBase, fetchFrontPageLinks, fetchMostLinked, fetchWikiMaps, readWikiMap, listAllPages, listPagesInCategories, WikiUnavailableError, listCategories, fetchCategoryMembers, fetchExtracts, fetchPageViaParse, pageTitleFromUrl, urlUnwrapCandidates } from '../mediaWikiClient'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -440,5 +440,40 @@ describe('fetchPageViaParse', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('what matters on a wiki', () => {
+  const answer = (reply: (params: URLSearchParams) => unknown) =>
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => reply(new URL(url).searchParams) })))
+
+  it('reads the most linked articles across pages of results, articles only', async () => {
+    answer((q) => q.get('qpoffset')
+      ? { query: { querypage: { results: [{ ns: 0, title: 'Tyrosh', value: '40' }] } } }
+      : { continue: { qpoffset: 2 }, query: { querypage: { results: [{ ns: 0, title: 'Westeros', value: '900' }, { ns: 10, title: 'Template:Ref', value: '9999' }] } } })
+    expect(await fetchMostLinked('https://w.example/api.php')).toEqual(new Map([['Westeros', 900], ['Tyrosh', 40]]))
+  })
+
+  it('reads what the front page links to', async () => {
+    answer((q) => q.get('meta') ? { query: { general: { mainpage: 'Home' } } } : { query: { pages: { 1: { links: [{ ns: 0, title: 'Westeros' }] } } } })
+    expect(await fetchFrontPageLinks('https://w.example/api.php')).toEqual(new Set(['Westeros']))
+  })
+
+  it('reads interactive maps, and none from a wiki without them', async () => {
+    const map = JSON.stringify({ coordinateOrder: 'xy', origin: 'bottom-left', markers: [{ position: [10, 90], popup: { title: 'The Wall' } }] })
+    answer((q) => q.get('meta')
+      ? { query: { namespaces: { 0: { id: 0, '*': '' }, 2900: { id: 2900, canonical: 'Map', '*': 'Map' } } } }
+      : { query: { pages: { 7: { title: 'Map:Westeros', revisions: [{ slots: { main: { '*': map } } }] } } } })
+    expect(await fetchWikiMaps('https://w.example/api.php')).toEqual([{ title: 'Westeros', markers: [{ name: 'The Wall', x: 10, y: -90 }] }])
+    answer(() => ({ query: { namespaces: { 0: { id: 0, '*': '' } } } }))
+    expect(await fetchWikiMaps('https://w.example/api.php')).toEqual([])
+  })
+
+  it('turns every map the same way up, and takes the linked page as a name too', () => {
+    const marker = { position: [90, 10], popup: { title: 'Wall', link: { url: 'The_Wall#History', label: 'Read more' } } }
+    expect(readWikiMap('A', JSON.stringify({ origin: 'top-left', markers: [marker] }))!.markers)
+      .toEqual(['Wall', 'Read more', 'The Wall'].map((name) => ({ name, x: 10, y: 90 })))
+    expect(readWikiMap('B', 'not json')).toBeNull()
+    expect(readWikiMap('C', JSON.stringify({ markers: [{ position: 'x' }, null] }))).toBeNull()
   })
 })

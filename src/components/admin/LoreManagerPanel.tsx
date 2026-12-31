@@ -29,6 +29,8 @@ interface LoreJob {
   lastError: string | null
   pagesFound: number
   pagesAvailable: number
+  /** How many of them come first because the world is built from them. */
+  essentialPages: number
   pagesDone: number
   entriesCreated: number
   pagesSkipped: number
@@ -419,7 +421,7 @@ export default function LoreManagerPanel({ campaignId }: { campaignId: string })
               </div>
               {sourceType === 'WIKI' && (
                 <p className="mt-1 text-xs text-myth-ink-faint">
-                  Brings in up to {WIKI_MAX_PAGES.toLocaleString()} pages, longest first. On a big wiki, find its
+                  Brings in up to {WIKI_MAX_PAGES.toLocaleString()} pages. The ones a world stands on come first: its places, powers, rules, history and main people. On a big wiki, find its
                   categories and pick the ones you want, like Locations or History. Importing the same wiki again
                   adds pages you don&apos;t have yet.
                 </p>
@@ -581,7 +583,9 @@ function LoreJobRow({ job, onDelete }: { job: LoreJob; onDelete: () => void }) {
         {(job.status === 'PENDING' || job.status === 'RUNNING') && job.sourceType === 'WIKI' && (
           <p className="mt-1 text-xs text-myth-ink-muted">
             {job.pagesFound > 0
-              ? `Crawling ${job.pagesDone}/${job.pagesFound} pages${progressPct !== null ? ` (${progressPct}%)` : ''}`
+              ? job.pagesDone < job.essentialPages
+                ? `Getting the essentials first: ${job.pagesDone}/${job.essentialPages} pages, then ${(job.pagesFound - job.essentialPages).toLocaleString()} more`
+                : `Crawling ${job.pagesDone}/${job.pagesFound} pages${progressPct !== null ? ` (${progressPct}%)` : ''}`
               : 'Finding pages...'}
           </p>
         )}
@@ -602,7 +606,7 @@ function LoreJobRow({ job, onDelete }: { job: LoreJob; onDelete: () => void }) {
           <p className="mt-1 text-xs text-myth-warn">
             {job.pagesAvailable + job.pagesSkipped >= WIKI_CANDIDATE_CEILING
               ? 'This wiki is too big to look through in full. Pick categories to get the parts you want.'
-              : `Took the ${job.pagesFound.toLocaleString()} longest of ${job.pagesAvailable.toLocaleString()} pages. Import this wiki again to add more.`}
+              : `Took the ${job.pagesFound.toLocaleString()} most important of ${job.pagesAvailable.toLocaleString()} pages. Import this wiki again to add more.`}
           </p>
         )}
         {job.status === 'FAILED' && job.lastError && (

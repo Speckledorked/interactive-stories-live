@@ -399,6 +399,8 @@ export const MECHANICS: readonly Mechanic[] = [
       'The Map tab shows the world as far as you have found it. Land takes the color of whoever holds it, and stripes mean it is being fought over.',
       'An army stays home until its faction is at war. Then it takes the road to the fighting, which takes time, and a faction whose army has not arrived yet fights at a disadvantage. When the war ends it marches home.',
       'Trade routes run along the roads. Fighting, or a bad storm at either end, can hold one up, and the places at either end feel it.',
+      'It is laid out from the world\'s own geography: north is up, and a road is as long as the ground it crosses. If something is in the wrong place, a campaign admin can have the map redrawn from the bottom of the page.',
+      'Each place has a mark for what sort of place it is. You can search for one by name or region, or show only one sort.',
       'Choose a place to see more about it. The same information is there as a list below the map.',
       'Places you have not found, and factions you do not know of, are left off. If somebody you have never heard of holds a place, the map says only that nobody you know of does.',
     ],

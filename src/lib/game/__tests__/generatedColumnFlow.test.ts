@@ -43,7 +43,8 @@ describe('the manifest itself', () => {
     const model = schema.slice(start, schema.indexOf('\n}', start))
     const jsonColumns = [...model.matchAll(/^ {2}(\w+)\s+Json\?/gm)].map((m) => m[1])
     const declared = new Set(GENERATED_COLUMN_FLOWS.map((f) => f.symbol))
-    const known = new Set([...declared, 'aiConfig', 'simulationSettings', 'heroImage'])
+    // mapSeas is only ever drawn: the names of the seas, replaced whenever the map is.
+    const known = new Set([...declared, 'aiConfig', 'simulationSettings', 'heroImage', 'mapSeas'])
     const undeclared = jsonColumns.filter((c) => !known.has(c))
     expect(
       undeclared,

@@ -21,6 +21,7 @@ vi.mock('@/lib/game/visibility', () => ({
 }))
 vi.mock('@/lib/prisma', () => ({
   prisma: {
+    character: { findFirst: vi.fn(async () => null) },
     location: { findMany: vi.fn(), create: vi.fn() },
     locationAdjacency: { createMany: vi.fn(async () => ({ count: 2 })) },
   },

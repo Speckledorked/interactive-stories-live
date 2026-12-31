@@ -4,7 +4,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getUser } from '@/lib/auth'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
+import { AI_ACTION_LIMIT, checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
+import { chartWorld } from '@/lib/game/worldMap/chart'
 import { worldMapFor } from '@/lib/game/worldMap/view'
+
+export const maxDuration = 60
 
 export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
   try {
@@ -16,5 +20,25 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
   } catch (error) {
     console.error('Get world map error:', error)
     return NextResponse.json({ error: 'Could not draw the map' }, { status: 500 })
+  }
+}
+
+/** Lay the map out again from the world's own geography. */
+export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+  try {
+    const user = await getUser(request)
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const membership = await getCampaignMembership(user.userId, params.id)
+    if (!membership || membership.role !== 'ADMIN') {
+      return NextResponse.json({ error: 'Only campaign admins can redraw the map' }, { status: 403 })
+    }
+    const limit = await checkRateLimit(user.userId, AI_ACTION_LIMIT.bucket, AI_ACTION_LIMIT.limit, AI_ACTION_LIMIT.windowSeconds)
+    if (!limit.allowed) return rateLimitExceededResponse(limit)
+    const charted = await chartWorld(params.id, 'redraw')
+    if (!charted) return NextResponse.json({ error: 'The map could not be redrawn just now. Nothing has changed.' }, { status: 502 })
+    return NextResponse.json({ added: charted.added, map: await worldMapFor(params.id, membership.role) })
+  } catch (error) {
+    console.error('Redraw world map error:', error)
+    return NextResponse.json({ error: 'The map could not be redrawn just now. Nothing has changed.' }, { status: 500 })
   }
 }

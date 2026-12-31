@@ -51,6 +51,8 @@ export interface WorldSnapshot {
   moveFlavor: unknown[]
   npcs: unknown[]
   locations: unknown[]
+  /** The map's named waters. Absent when the world was never charted. */
+  seas?: unknown[]
   /** Absent on worlds published before play styles existed. */
   playStyle?: string
 }
@@ -73,6 +75,7 @@ export interface SnapshotSource {
   calendarConfig: Prisma.JsonValue | null
   worldRules: Prisma.JsonValue | null
   playStyle?: string
+  mapSeas?: Prisma.JsonValue | null
 }
 
 /** The related rows a snapshot is built from. */
@@ -119,6 +122,7 @@ export function buildWorldSnapshot(
     moveFlavor: relations.moveFlavor,
     npcs: relations.npcs,
     locations: relations.locations,
+    ...(Array.isArray(campaign.mapSeas) ? { seas: campaign.mapSeas } : {}),
     playStyle: playStyleFor(campaign.playStyle).key,
   }
 }
@@ -174,6 +178,7 @@ export function snapshotToPreGenerated(stored: unknown): PreGeneratedWorld | nul
     moveFlavor: asArray(snapshot.moveFlavor) as PreGeneratedWorld['moveFlavor'],
     calendar: (snapshot.calendar as GeneratedCalendar | undefined) ?? null,
     worldRules: asArray(snapshot.worldRules) as PreGeneratedWorld['worldRules'],
+    ...(Array.isArray(snapshot.seas) ? { seas: snapshot.seas } : {}),
     playStyle: playStyleFor(snapshot.playStyle).key,
   }
 }

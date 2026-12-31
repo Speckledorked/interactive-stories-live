@@ -242,7 +242,8 @@ export async function listPagesInCategories(
   apiBase: string,
   categories: string[],
   excluded: string[],
-  maxPages: number
+  maxPages: number,
+  maxCategories = MAX_CATEGORIES_WALKED
 ): Promise<WikiPageSummary[]> {
   const pages = new Map<string, WikiPageSummary>()
   const seen = new Set(excluded.map(categoryKey))
@@ -258,7 +259,7 @@ export async function listPagesInCategories(
 
   for (let depth = 0; depth <= CATEGORY_DEPTH && level.length > 0; depth++) {
     const next: string[] = []
-    for (let i = 0; i < level.length && walked < MAX_CATEGORIES_WALKED && pages.size < maxPages; i += CATEGORY_CONCURRENCY) {
+    for (let i = 0; i < level.length && walked < maxCategories && pages.size < maxPages; i += CATEGORY_CONCURRENCY) {
       const group = level.slice(i, i + CATEGORY_CONCURRENCY)
       walked += group.length
       await Promise.all(group.map(category => wikiGetAll(
@@ -284,6 +285,98 @@ export async function listPagesInCategories(
     level = next
   }
   return Array.from(pages.values()).slice(0, maxPages)
+}
+
+/** How many pages link to each of the wiki's most linked articles. Empty
+ *  where the wiki does not keep that list. */
+export async function fetchMostLinked(apiBase: string, max = 5000): Promise<Map<string, number>> {
+  const links = new Map<string, number>()
+  await wikiGetAll(
+    apiBase,
+    { action: 'query', list: 'querypage', qppage: 'Mostlinked', qplimit: '500' },
+    query => {
+      for (const p of query.querypage?.results ?? []) {
+        if (p?.ns === 0 && p.title) links.set(p.title, Number(p.value) || 0)
+      }
+      return links.size < max
+    }
+  )
+  return links
+}
+
+/** Articles the wiki's front page points at. */
+export async function fetchFrontPageLinks(apiBase: string): Promise<Set<string>> {
+  const links = new Set<string>()
+  const site = await wikiGet(apiBase, { action: 'query', meta: 'siteinfo', siprop: 'general' })
+  const front = site?.query?.general?.mainpage
+  if (!front) return links
+  await wikiGetAll(
+    apiBase,
+    { action: 'query', titles: front, redirects: '1', prop: 'links', plnamespace: '0', pllimit: '500' },
+    query => {
+      for (const page of Object.values(query.pages ?? {}) as any[]) {
+        for (const l of page?.links ?? []) if (l?.title) links.add(l.title)
+      }
+      return true
+    }
+  )
+  return links
+}
+
+export interface WikiMap {
+  title: string
+  /** Where each marker is. x runs east and y runs south, whatever the wiki's own axes. */
+  markers: Array<{ name: string; x: number; y: number }>
+}
+
+const MAX_WIKI_MAPS = 20
+
+/** The interactive maps a wiki keeps (Fandom's "Map:" pages), read as
+ *  positions only. None on a wiki without them. */
+export async function fetchWikiMaps(apiBase: string): Promise<WikiMap[]> {
+  const site = await wikiGet(apiBase, { action: 'query', meta: 'siteinfo', siprop: 'namespaces' })
+  const spaces = Object.values(site?.query?.namespaces ?? {}) as any[]
+  const space = spaces.find(n => n?.canonical === 'Map' || n?.['*'] === 'Map')
+  if (!space) return []
+  const maps: WikiMap[] = []
+  let read = 0
+  await wikiGetAll(
+    apiBase,
+    { action: 'query', generator: 'allpages', gapnamespace: String(space.id), gaplimit: '5', prop: 'revisions', rvprop: 'content', rvslots: 'main' },
+    query => {
+      for (const page of Object.values(query.pages ?? {}) as any[]) {
+        read++
+        const revision = page?.revisions?.[0]
+        const map = readWikiMap(String(page?.title ?? '').replace(/^[^:]+:/, ''), revision?.slots?.main?.['*'] ?? revision?.['*'])
+        if (map) maps.push(map)
+      }
+      return read < MAX_WIKI_MAPS
+    }
+  )
+  return maps
+}
+
+/** Pure. Null for anything that is not a map with places on it. */
+export function readWikiMap(title: string, source: unknown): WikiMap | null {
+  let raw: any
+  try {
+    raw = JSON.parse(String(source))
+  } catch {
+    return null
+  }
+  if (!Array.isArray(raw?.markers)) return null
+  const across = raw.coordinateOrder === 'xy' ? 0 : 1
+  const south = raw.origin === 'top-left' ? 1 : -1
+  const markers = raw.markers.flatMap((m: any) => {
+    const x = Number(m?.position?.[across])
+    const y = Number(m?.position?.[1 - across])
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return []
+    const names = [m.popup?.title, m.popup?.link?.label, m.popup?.link?.url]
+      .filter((n: unknown): n is string => typeof n === 'string')
+      .map((n: string) => n.replace(/^\[\[|\]\]$/g, '').split(/[|#]/)[0].replace(/_/g, ' ').trim())
+    return [...new Set<string>(names)].filter(n => n && !/^https?:/i.test(n)).map(name => ({ name, x, y: south * y }))
+  })
+  return markers.length > 0 ? { title, markers } : null
 }
 
 /**

@@ -29,6 +29,10 @@ export interface MapPlace {
   /** 1 to 3, for how big to draw it. */
   size: number
   stormy: WeatherCondition | null
+  about: string | null
+  landmass: string | null
+  region: string | null
+  terrain: string | null
   /** Player characters who are here. */
   here: string[]
 }
@@ -49,6 +53,12 @@ export interface MapArmy {
 export interface MapWar { id: string; name: string; attackerId: string; defenderId: string; placeId: string | null; standing: string }
 export interface WorldMapView {
   turn: number
+  /** Laid out from the world's own geography, so up really is north. */
+  charted: boolean
+  /** Whether this viewer may have it laid out afresh. */
+  mayRedraw: boolean
+  /** Named waters near places they have found. */
+  seas: Array<{ name: string; x: number; y: number }>
   places: MapPlace[]
   roads: MapRoad[]
   trade: MapTrade[]
@@ -58,29 +68,37 @@ export interface WorldMapView {
   factions: Array<{ id: string; name: string }>
 }
 
+/** How near a sea is to somewhere they have been before they know its name. */
+const SEA_IN_SIGHT = 450
+
 /** Put any place that is not on the map yet onto it, for good. */
 async function drawMissing(
-  campaignId: string, places: Array<{ id: string; mapX: number | null; mapY: number | null }>, edges: AdjacencyEdge[]
+  campaignId: string, places: Array<{ id: string; mapX: number | null; mapY: number | null; landmass: string | null; region: string | null }>, edges: AdjacencyEdge[]
 ): Promise<void> {
   const placed = new Map(places.flatMap((p) => (p.mapX !== null && p.mapY !== null ? [[p.id, { x: p.mapX, y: p.mapY }] as const] : [])))
   const added = placeOnMap(places.map((p) => p.id), edges, placed)
   for (const p of places) {
     const spot = added.get(p.id)
     if (!spot) continue
+    // It is in the same land as the place it is a road from.
+    const by = edges
+      .flatMap((e) => (e.locationAId === p.id ? [{ id: e.locationBId, far: e.distance }] : e.locationBId === p.id ? [{ id: e.locationAId, far: e.distance }] : []))
+      .sort((a, b) => a.far - b.far).flatMap((e) => places.find((o) => o.id === e.id && placed.has(o.id)) ?? [])[0]
+    const land = { landmass: p.landmass ?? by?.landmass ?? null, region: p.region ?? by?.region ?? null }
     // Only if nobody else drew it first. Two viewers work out the same spot.
-    await prisma.location.updateMany({ where: { id: p.id, campaignId, mapX: null }, data: { mapX: spot.x, mapY: spot.y } })
-    p.mapX = spot.x
-    p.mapY = spot.y
+    await prisma.location.updateMany({ where: { id: p.id, campaignId, mapX: null }, data: { mapX: spot.x, mapY: spot.y, ...land } })
+    Object.assign(p, { mapX: spot.x, mapY: spot.y, ...land })
   }
 }
 
 export async function worldMapFor(campaignId: string, role: CampaignRole): Promise<WorldMapView> {
-  const [turn, places, found, factions, edges, routes, armies, wars, characters, leaderAt] = await Promise.all([
+  const [turn, campaign, places, found, factions, edges, routes, armies, wars, characters, leaderAt] = await Promise.all([
     currentSimulationTurn(campaignId),
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { mapSeas: true } }),
     prisma.location.findMany({
       where: { campaignId },
       select: {
-        id: true, name: true, locationType: true, mapX: true, mapY: true, ownerFactionId: true, isContested: true,
+        id: true, name: true, locationType: true, description: true, landmass: true, region: true, terrain: true, mapX: true, mapY: true, ownerFactionId: true, isContested: true,
         conditionScore: true, population: true, weather: true, weatherSeverity: true,
       },
       orderBy: { id: 'asc' },
@@ -156,11 +174,16 @@ export async function worldMapFor(campaignId: string, role: CampaignRole): Promi
 
   return {
     turn,
+    charted: Array.isArray(campaign?.mapSeas),
+    mayRedraw: role === 'ADMIN',
+    seas: ((campaign?.mapSeas ?? []) as unknown as WorldMapView['seas'])
+      .filter((s) => places.some((p) => known.has(p.id) && Math.hypot(p.mapX! - s.x, p.mapY! - s.y) < SEA_IN_SIGHT)),
     places: places.filter((p) => known.has(p.id)).map((p) => ({
       id: p.id, name: p.name, type: p.locationType, x: p.mapX!, y: p.mapY!,
       holderId: p.ownerFactionId && powers.has(p.ownerFactionId) ? p.ownerFactionId : null,
       contested: p.isContested, condition: deriveConditionTags(p.conditionScore, false)[0],
       size: !p.population ? 1 : share(p.population) > 0.8 ? 3 : share(p.population) > 0.4 ? 2 : 1,
+      about: p.description, landmass: p.landmass, region: p.region, terrain: p.terrain,
       stormy: stormy(p.id) ? p.weather : null,
       here: characters.filter((c) => c.locationId === p.id).map((c) => c.name),
     })),

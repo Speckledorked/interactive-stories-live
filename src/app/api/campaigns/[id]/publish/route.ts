@@ -72,6 +72,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
         calendarConfig: true,
         worldRules: true,
         playStyle: true,
+        mapSeas: true,
       },
     })
     if (!campaign) return NextResponse.json({ error: 'Campaign not found' }, { status: 404 })
@@ -120,9 +121,9 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       }),
       prisma.location.findMany({
         where: { campaignId },
-        select: { name: true, description: true, locationType: true },
+        select: { name: true, description: true, locationType: true, mapX: true, mapY: true, landmass: true, region: true, terrain: true },
         orderBy: { name: 'asc' },
-        take: 20,
+        take: 30,
       }),
     ])
 

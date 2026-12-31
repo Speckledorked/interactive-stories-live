@@ -44,6 +44,30 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'true-geography',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Maps that follow the world',
+    body: [
+      'The world map is now laid out from the world\'s own geography. If you built your world from a wiki, places go where the wiki says they are, using its own interactive map when it has one, and the important places it describes are added.',
+      'It is drawn like an old inked map now: parchment, coastlines, mountains, forests, named seas, and castles, towns and ruins sketched where they stand. Factions show as a wash of color along their borders.',
+      'Search for a place or region, or narrow the map to one sort, such as strongholds or ruins. Choosing a place tells you what it is as well as who holds it.',
+      'Roads follow the ground, so a journey is as long as it looks. Places you discover in play appear near where you were.',
+      'For a world you already have, an admin can press Redraw the map at the bottom of the Map tab.',
+    ],
+  },
+  {
+    id: 'essentials-first',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Wiki imports start with what matters',
+    body: [
+      'Importing a wiki now brings in the pages a world stands on first: its main places, powers, rules, history and people. Everything else follows.',
+      'It works out which those are from how the wiki files its pages, what its front page points to and what the rest of the wiki links to most.',
+      'New worlds are built from those pages, so they are ready to play sooner and stay closer to the source.',
+    ],
+  },
+  {
     id: 'living-map',
     version: '1.4',
     date: '2026-12-31',

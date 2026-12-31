@@ -24,6 +24,9 @@ vi.mock('../mediaWikiClient', () => ({
   listAllPages: vi.fn(),
   listPagesInCategories: vi.fn(),
   fetchCategoryMembers: vi.fn(),
+  fetchMostLinked: vi.fn(async () => new Map()),
+  fetchFrontPageLinks: vi.fn(async () => new Set()),
+  listCategories: vi.fn(async () => []),
   fetchExtracts: vi.fn(),
   fetchPageViaParse: vi.fn(),
   pageTitleFromUrl: vi.fn((url: string) => decodeURIComponent(url.split('/wiki/')[1] ?? '').replace(/_/g, ' ') || null),
@@ -31,7 +34,7 @@ vi.mock('../mediaWikiClient', () => ({
 
 import { prisma } from '@/lib/prisma'
 import { embedBatchWithCostTracking, embedWithCostTracking } from '@/lib/ai/embeddingService'
-import { detectApiBase, listAllPages, listPagesInCategories, fetchCategoryMembers, fetchExtracts, fetchPageViaParse, pageTitleFromUrl } from '../mediaWikiClient'
+import { detectApiBase, listAllPages, listCategories, listPagesInCategories, fetchCategoryMembers, fetchExtracts, fetchPageViaParse, pageTitleFromUrl } from '../mediaWikiClient'
 import { runLoreImport } from '../loreImportService'
 import { WIKI_MAX_PAGES, WIKI_PAGES_BEFORE_RESEED } from '../limits'
 
@@ -214,7 +217,16 @@ describe('runLoreImport', () => {
       vi.mocked(prisma.loreEntry.findMany).mockResolvedValue([])
     })
 
-    it('imports the longest pages first and records progress', async () => {
+    it('brings in the essentials first and marks what they are', async () => {
+      vi.mocked(listAllPages).mockResolvedValue([{ title: 'Chapter Notes', length: 9000 }, { title: 'Winterfell', length: 50 }])
+      vi.mocked(listCategories).mockResolvedValueOnce([{ title: 'Locations', pageCount: 1 }])
+      vi.mocked(listPagesInCategories).mockResolvedValueOnce([{ title: 'Winterfell', length: 50 }])
+      await runLoreImport(wikiJob())
+      expect(updates()[0]).toMatchObject({ plannedPages: ['Winterfell', 'Chapter Notes'], pageKinds: { Winterfell: 'place' }, essentialPages: 1 })
+      expect(vi.mocked(prisma.$executeRaw).mock.calls.map((c) => c[7])).toEqual([['place', 'lead'], []])
+    })
+
+    it('falls back to the longest pages first, and records progress', async () => {
       vi.mocked(listAllPages).mockResolvedValue([{ title: 'Stub', length: 5 }, { title: 'The Real Lore', length: 9000 }])
       expect(await runLoreImport(wikiJob())).toEqual({ status: 'done' })
 

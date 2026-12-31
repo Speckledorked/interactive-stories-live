@@ -6,7 +6,7 @@ vi.mock('@/lib/prisma', () => ({
     worldEvent: { findMany: vi.fn(async () => []) },
     location: { findMany: vi.fn(async () => []), update: vi.fn(), updateMany: vi.fn() },
     faction: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn(), create: vi.fn() },
-    nPC: { updateMany: vi.fn(), findMany: vi.fn() },
+    nPC: { updateMany: vi.fn(), findMany: vi.fn(async () => []) },
     // #207: tickFactions reads each faction's unresolved-wake count.
     activeWake: { count: vi.fn(async () => 0) },
     // Population flight events feed faction stability (last turn's exodus).

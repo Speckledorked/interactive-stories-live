@@ -7,6 +7,9 @@
 import { describe, it, expect, beforeEach, afterEach, afterAll } from 'vitest'
 import { PrismaClient } from '@prisma/client'
 import { persistWorldEvents } from '../worldEventLog'
+import { tickFactionAmbitions } from '../ambitionTick'
+import { tickEconomy } from '../economyTick'
+import { tickFactions } from '../factionTick'
 import { tickInformation } from '../informationTick'
 import { tickFactionRelationships } from '../relationshipTick'
 import { tickWars } from '../warTick'
@@ -104,5 +107,72 @@ describeIfDb('hearsay and leaders (real database)', () => {
     await prisma.npcTie.deleteMany({ where: { campaignId } })
     await tickFactionRelationships(ctx(4))
     expect(await prisma.factionTie.findMany({ where: { campaignId }, select: { type: true } })).toEqual([{ type: 'ALLY' }])
+  })
+  /** `leader` hears that `about` is failing, or thriving. */
+  async function hears(leader: { id: string }, about: { id: string; name: string }, claim: 'WEAK' | 'STRONG', turn: number) {
+    await persistWorldEvents(campaignId, simTurn(turn), [sceneWorldChange(campaignId, 'FACTION', about.id, about.name, 'rumor', '(none)', claim, `Word about ${about.name}`)])
+    const { id } = await prisma.worldEvent.findFirstOrThrow({ where: { campaignId, type: 'faction.rumor', targetId: about.id, turnNumber: turn } })
+    await prisma.eventWitness.create({ data: { campaignId, worldEventId: id, npcId: leader.id, grade: 'TOLD', turnNumber: turn } })
+    return id
+  }
+  /** The ids of the news a change says it followed from. */
+  const news = (changes: Array<{ causes?: Array<{ eventId?: string }> }>) => changes.flatMap((c) => c.causes ?? []).flatMap((c) => c.eventId ?? [])
+
+  it('a rumor of ruin ends an alliance, and an untrue good name can win one', async () => {
+    const { a, b, leaderA } = await makePair('DEFEND')
+    await tickFactionRelationships(ctx(3))
+    const ties = () => prisma.factionTie.findMany({ where: { campaignId }, select: { type: true } })
+    expect(await ties()).toEqual([{ type: 'ALLY' }])
+
+    const rumor = await hears(leaderA, b, 'WEAK', 4)
+    const { changes } = await tickFactionRelationships(ctx(5))
+    expect(await ties()).toEqual([])
+    expect(changes[0].reason).toContain('Iron Court has heard that Ash is falling apart')
+    expect(news(changes)).toEqual([rumor])
+
+    // Ash really is failing now, and Iron Court has just been told otherwise.
+    await prisma.faction.update({ where: { id: b.id }, data: { stability: 5 } })
+    const praise = await hears(leaderA, b, 'STRONG', 6)
+    const again = await tickFactionRelationships(ctx(7))
+    expect(await ties()).toEqual([{ type: 'ALLY' }])
+    expect(news(again.changes)).toEqual([praise])
+  })
+
+  it('an ally believed to be failing is lent nothing, and it is said once', async () => {
+    const { a, b, leaderA } = await makePair('DEFEND')
+    await prisma.faction.update({ where: { id: a.id }, data: { resources: 90 } })
+    await prisma.faction.update({ where: { id: b.id }, data: { resources: 5 } })
+    const [factionAId, factionBId] = ordered(a.id, b.id)
+    await prisma.factionTie.create({ data: { campaignId, factionAId, factionBId, type: 'ALLY', since: 1 } })
+    const rumor = await hears(leaderA, b, 'WEAK', 4)
+
+    const { changes } = await tickEconomy(ctx(5))
+    expect(changes.map((c) => [c.field, c.entityName])).toEqual([['aidRefused', 'Iron Court']])
+    expect(news(changes)).toEqual([rumor])
+    await persistWorldEvents(campaignId, simTurn(5), changes)
+    expect((await tickEconomy(ctx(6))).changes).toEqual([])
+    expect(await prisma.factionDebt.count({ where: { campaignId } })).toBe(0)
+
+    // The talk dies down, and the loan is made.
+    await tickEconomy(ctx(20))
+    expect(await prisma.factionDebt.count({ where: { campaignId } })).toBe(1)
+  })
+
+  it('schemes against whichever rival it has heard is weakest', async () => {
+    const { a, b, leaderA } = await makePair('DEFEND')
+    const elm = await prisma.faction.create({ data: { campaignId, name: 'Elm', goal: 'DEFEND', military: 50, stability: 90 } })
+    for (const [other, since] of [[b.id, 1], [elm.id, 2]] as const) {
+      const [factionAId, factionBId] = ordered(a.id, other)
+      await prisma.factionTie.create({ data: { campaignId, factionAId, factionBId, type: 'RIVAL', since } })
+    }
+    await prisma.faction.update({ where: { id: a.id }, data: { military: 50, resources: 90 } })
+    const rumor = await hears(leaderA, elm, 'WEAK', 4)
+    const goals = (await tickFactions(ctx(5))).changes.filter((c) => c.field === 'goal' && c.entityId === a.id)
+    expect(goals.map((c) => c.newValue)).toEqual(['DESTABILIZE_RIVAL'])
+    expect(news(goals)).toEqual([rumor])
+
+    const { changes, pendingAmbitions } = await tickFactionAmbitions(ctx(5))
+    expect(pendingAmbitions?.find((p) => p.factionId === a.id)?.targetFactionName).toBe('Elm')
+    expect(news(changes)).toEqual([rumor])
   })
 })

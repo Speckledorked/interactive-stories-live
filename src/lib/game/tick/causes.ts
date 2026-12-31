@@ -132,6 +132,7 @@ export const EVENT_CAUSES: Record<string, CauseRule> = {
     : drift('faction.resources')(c, related),
   'faction.military': drift('faction.military'),
   // related: whoever is on the other end of it. The debt began with a loan.
+  'faction.aidRefused': (_c, [broke]) => [fell('faction.resources', [broke])],
   'faction.debt': (c, related) => [{ type: 'faction.resources', involves: [c.entityId, ...related], direction: 'up' }],
   // related: whoever they failed to pay.
   'faction.influence': (c, related) => [

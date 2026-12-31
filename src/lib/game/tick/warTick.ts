@@ -47,7 +47,7 @@ import { biteOf } from '../terrain'
 import { decideArcDelta, decideArcResolution } from '../arc'
 import { rosterFactionFilter } from './capOrdering'
 import { isSevereWeather } from './weatherTick'
-import { believedStability, HEARSAY_BELIEF_TURNS, HEARSAY_EVENT_TYPES, type HeardNews } from './hearsay'
+import { heard, seemsFailing, whatLeadersBelieve } from './hearsay'
 import type { WeatherCondition } from '@prisma/client'
 import type { Season } from '../calendar'
 import { NEUTRAL_DISPOSITION, parseDisposition } from './npcDispositionTick'
@@ -1091,12 +1091,10 @@ async function declareNewWars(ctx: TickContext, factionIdsAtWar: Set<string>): P
     },
     select: { id: true, factionId: true, disposition: true },
   })
-  const leaderIdByFaction = new Map<string, string>()
   const leaderAmbitionByFaction = new Map<string, number>()
   const leaderSelfPreservationByFaction = new Map<string, number>()
   for (const row of leaderRows) {
     if (!row.factionId || leaderAmbitionByFaction.has(row.factionId)) continue
-    leaderIdByFaction.set(row.factionId, row.id)
     const disposition = parseDisposition(row.disposition)
     leaderAmbitionByFaction.set(row.factionId, disposition?.ambition ?? NEUTRAL_DISPOSITION.ambition)
     // The same disposition row already fetched for the ambition gate also
@@ -1107,49 +1105,8 @@ async function declareNewWars(ctx: TickContext, factionIdsAtWar: Set<string>): P
     )
   }
 
-  // What each leader has heard lately about any faction. Leaders decide on
-  // this, not on the truth: see hearsay.ts.
-  const leaderIds = [...leaderIdByFaction.values()]
-  const heardRows = leaderIds.length > 0
-    ? await ctx.db.eventWitness.findMany({
-        where: {
-          campaignId: ctx.campaignId,
-          grade: 'TOLD',
-          npcId: { in: leaderIds },
-          turnNumber: { gte: ctx.turnNumber - HEARSAY_BELIEF_TURNS },
-          worldEvent: { type: { in: HEARSAY_EVENT_TYPES } },
-        },
-        select: {
-          npcId: true, turnNumber: true, distorted: true, distortionFlavor: true,
-          worldEvent: { select: { id: true, type: true, targetId: true, newValue: true } },
-        },
-      })
-    : []
-  // Nobody marches on a lie they have seen through (lieTick.ts).
-  const rumorIds = heardRows.filter((r) => r.worldEvent.type === 'faction.rumor').map((r) => r.worldEvent.id)
-  const seenThrough = rumorIds.length > 0
-    ? await ctx.db.lieHearer.findMany({
-        where: { npcId: { in: leaderIds }, seenThrough: true, lie: { eventId: { in: rumorIds } } },
-        select: { npcId: true, lie: { select: { eventId: true } } },
-      })
-    : []
-  const newsByLeader = new Map<string, HeardNews[]>()
-  for (const row of heardRows) {
-    if (!row.npcId) continue
-    if (seenThrough.some((s) => s.npcId === row.npcId && s.lie.eventId === row.worldEvent.id)) continue
-    const item: HeardNews = {
-      turnNumber: row.turnNumber,
-      distorted: row.distorted,
-      distortionFlavor: row.distortionFlavor,
-      aboutFactionId: row.worldEvent.targetId,
-      type: row.worldEvent.type,
-      newValue: row.worldEvent.newValue,
-      eventId: row.worldEvent.id,
-    }
-    const heard = newsByLeader.get(row.npcId)
-    if (heard) heard.push(item)
-    else newsByLeader.set(row.npcId, [item])
-  }
+  // Leaders decide on what they have heard, not on the truth: see hearsay.ts.
+  const believes = await whatLeadersBelieve(ctx, leaderRows)
 
   // A DEFAULTED debtor can't fund a war of conquest — one batched read
   // for the whole declaration pass. The block is recency-scoped: the pure
@@ -1183,10 +1140,8 @@ async function declareNewWars(ctx: TickContext, factionIdsAtWar: Set<string>): P
     // A player who leads a faction takes it to war themselves (command.ts).
     if (!attacker || attacker.leaderCharacterId) continue
 
-    const attackerLeaderId = leaderIdByFaction.get(attacker.id)
-    const believed = attackerLeaderId
-      ? believedStability(newsByLeader.get(attackerLeaderId) ?? [], attacker.id, defender.id)
-      : undefined
+    const believed = believes(attacker.id, defender.id)
+    const thinksItFailing = seemsFailing(believed)
 
     const decision = decideWarDeclaration(
       {
@@ -1198,7 +1153,7 @@ async function declareNewWars(ctx: TickContext, factionIdsAtWar: Set<string>): P
         leaderSelfPreservation: leaderSelfPreservationByFaction.get(attacker.id),
         defaultedTurnsAgo: defaultedTurnsAgoByFaction.get(attacker.id),
       },
-      { ...defender, believedStability: believed },
+      { ...defender, believedStability: believed?.stability },
       locations,
       {
         priorWars,
@@ -1274,7 +1229,7 @@ async function declareNewWars(ctx: TickContext, factionIdsAtWar: Set<string>): P
       field: 'warDeclared',
       previousValue: 'rivals',
       newValue: 'at war',
-      reason: believed !== undefined && band(believed) === 'LOW'
+      reason: thinksItFailing
         ? `${attacker.name} declares war on ${defender.name}, sure from what it has heard that ${defender.name} is falling apart`
         : `${attacker.name} declares war on ${defender.name}, both sides strong enough to see it through`,
       significant: true,
@@ -1283,12 +1238,7 @@ async function declareNewWars(ctx: TickContext, factionIdsAtWar: Set<string>): P
       relatedIds: [defender.id, ...(decision.contestedLocationId ? [decision.contestedLocationId] : [])],
     }
     // Acting on what it was told, true or not: the news itself is a cause.
-    const heard: CauseRef[] = believed !== undefined && band(believed) === 'LOW'
-      ? (newsByLeader.get(attackerLeaderId!) ?? [])
-          .filter((n) => n.aboutFactionId === defender.id)
-          .map((n) => ({ eventId: n.eventId }))
-      : []
-    if (heard.length > 0) change.causes = [...EVENT_CAUSES['faction.warDeclared'](change, change.relatedIds!), ...heard]
+    if (thinksItFailing) change.causes = [...EVENT_CAUSES['faction.warDeclared'](change, change.relatedIds!), ...heard(believed)]
     changes.push(change)
   }
 

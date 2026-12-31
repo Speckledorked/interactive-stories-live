@@ -1,14 +1,15 @@
 import { describe, it, expect } from 'vitest'
-import { believedStability, type HeardNews } from '../hearsay'
+import { beliefAbout, type HeardNews } from '../hearsay'
+import { explainFactionGoalReassessment } from '../factionTick'
 import { decideWarDeclaration } from '../warTick'
 
 const news = (over: Partial<HeardNews> = {}): HeardNews => ({
   turnNumber: 5, distorted: false, distortionFlavor: null, aboutFactionId: 'rival',
   type: 'faction.stability', newValue: '50', ...over,
 })
-const believe = (...items: HeardNews[]) => believedStability(items, 'us', 'rival')
+const believe = (...items: HeardNews[]) => beliefAbout(items, 'us', 'rival')?.stability
 
-describe('believedStability', () => {
+describe('beliefAbout', () => {
   it('is undefined when nothing heard is about the rival', () => {
     expect(believe()).toBeUndefined()
     expect(believe(news({ aboutFactionId: 'other' }))).toBeUndefined()
@@ -51,5 +52,19 @@ describe('decideWarDeclaration on a belief', () => {
     const crumbling = { id: 'rival', military: 80, stability: 10 }
     expect(decideWarDeclaration(weaker, crumbling, prize).shouldDeclare).toBe(true)
     expect(decideWarDeclaration(weaker, { ...crumbling, believedStability: 90 }, prize).shouldDeclare).toBe(false)
+  })
+})
+
+describe('a rival, as its enemy has heard of it', () => {
+  const goal = (over: object) => explainFactionGoalReassessment({ resources: 80, stability: 60, military: 50, goal: 'CONSOLIDATE', hasRival: true, ...over })
+  it('is worth moving against sooner when it is said to be failing', () => {
+    expect(goal({}).goal).toBe('CONSOLIDATE')
+    expect(goal({ rivalSeems: 'FAILING' })).toMatchObject({ goal: 'DESTABILIZE_RIVAL', driver: 'news' })
+    expect(goal({ rivalSeems: 'FAILING', military: 10 }).goal).toBe('CONSOLIDATE')
+  })
+  it('is left alone when it is said to be sound', () => {
+    expect(goal({ military: 90 })).toMatchObject({ goal: 'DESTABILIZE_RIVAL', driver: 'rival' })
+    expect(goal({ military: 90, rivalSeems: 'SOUND' })).toMatchObject({ goal: 'EXPAND', driver: 'news' })
+    expect(goal({ military: 90, rivalSeems: 'SOUND', hasRival: false }).driver).toBe('strength')
   })
 })

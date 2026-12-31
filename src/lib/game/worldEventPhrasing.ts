@@ -167,6 +167,7 @@ const PHRASINGS: Record<string, Phrasing> = {
     down: (n) => `${n} has become less of a danger.`,
     flat: (n) => `${n} is regarded differently now.`,
   },
+  'faction.aidRefused': { kind: 'power', flat: (n) => `${n} has turned away an ally in need.` },
   'faction.debt': {
     kind: 'power',
     up: (n) => `${n} has fallen deeper into obligation.`,

@@ -820,6 +820,7 @@ export const OPAQUE_SHADOW: readonly string[] = [
   'LoreImportJob.alertedStuckAt',
   'NPC.currentPlan',
   'NPC.disposition',
+  'PopulationFlightEvent.count',
   'PopulationFlightEvent.fromLocationId',
   // #521: entered the shadow when the /world location card began reading
   // where people are fleeing TO. migrationTick writes the row through a

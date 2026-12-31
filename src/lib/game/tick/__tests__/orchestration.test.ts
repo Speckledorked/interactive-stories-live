@@ -78,6 +78,7 @@ vi.mock('../ambitionTick', () => ({
 }))
 vi.mock('../npcTick', () => ({ tickNpcs: h.stub('npcs'), MAJOR_IMPORTANCE_THRESHOLD: 4 }))
 vi.mock('../migrationTick', () => ({ tickMigration: h.stub('migration') }))
+vi.mock('../homecomingTick', () => ({ tickHomecoming: h.stub('homecoming') }))
 vi.mock('../informationTick', () => ({ tickInformation: h.stub('information') }))
 vi.mock('../npcSocietyTick', () => ({
   tickNpcSocialTies: h.stub('socialTies'),
@@ -134,8 +135,8 @@ describe('runWorldTick — the handler sequence', () => {
   it('runs every registered handler exactly once', async () => {
     await runWorldTick('camp1', simTurn(7))
 
-    expect(callOrder).toHaveLength(21)
-    expect(new Set(callOrder).size).toBe(21)
+    expect(callOrder).toHaveLength(22)
+    expect(new Set(callOrder).size).toBe(22)
   })
 
   // Each case below is one of the five same-turn dependencies documented
@@ -244,6 +245,12 @@ describe('runWorldTick — the handler sequence', () => {
     expect(at('locationCondition')).toBeLessThan(at('migration'))
   })
 
+  it('brings people home after migration has settled this turn\'s populations, and before news spreads', async () => {
+    await runWorldTick('camp1', simTurn(7))
+    expect(at('migration')).toBeLessThan(at('homecoming'))
+    expect(at('homecoming')).toBeLessThan(at('information'))
+  })
+
   it('runs wake right before economy, after factions/leadership have recorded this turn\'s roughness', async () => {
     // tickWake (#103) reads ctx.collapseRoughnessByFactionId/
     // ctx.successionRoughnessByFactionId, set by tickFactions/
@@ -298,7 +305,7 @@ describe('runWorldTick — context and accumulation', () => {
 
   it('collects every handler\'s changes, losing none', async () => {
     const result = await runWorldTick('camp1', simTurn(7))
-    expect(result.changes).toHaveLength(21)
+    expect(result.changes).toHaveLength(22)
     expect(result.changes.map(c => c.field).sort()).toEqual([...callOrder].sort())
   })
 
@@ -329,7 +336,7 @@ describe('runWorldTick — the fan-out to all three consumers', () => {
       const [campaignId, turnNumber, changes] = consumer.mock.calls[0] as any[]
       expect(campaignId).toBe('camp1')
       expect(turnNumber).toBe(7)
-      expect(changes).toHaveLength(21)
+      expect(changes).toHaveLength(22)
     }
   })
 
@@ -414,7 +421,7 @@ describe('runWorldTick — ctx.season wiring (#263)', () => {
 describe('runWorldTick — dry run', () => {
   it('still runs every handler, so the preview reflects real decisions', async () => {
     await runWorldTick('camp1', simTurn(7), { dryRun: true })
-    expect(callOrder).toHaveLength(21)
+    expect(callOrder).toHaveLength(22)
   })
 
   it('tells every handler it is a dry run, since each skips its own writes', async () => {
@@ -435,7 +442,7 @@ describe('runWorldTick — dry run', () => {
 
   it('returns the changes it would have made, with a zeroed history count', async () => {
     const result = await runWorldTick('camp1', simTurn(7), { dryRun: true })
-    expect(result.changes).toHaveLength(21)
+    expect(result.changes).toHaveLength(22)
     expect(result.historyEntriesCreated).toBe(0)
     expect(result.pendingAmbitions).toEqual([pendingAmbition])
   })

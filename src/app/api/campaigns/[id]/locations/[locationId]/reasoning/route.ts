@@ -9,7 +9,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getUser } from '@/lib/auth'
 import { requireCampaignAdmin } from '@/lib/db/campaignAccess'
-import { explainConditionDrift, deriveConditionTags } from '@/lib/game/tick/locationConditionTick'
+import { decideRebuilding, explainConditionDrift, deriveConditionTags } from '@/lib/game/tick/locationConditionTick'
 import { applyWhatIf, STAT_BAND, type WhatIfSpec } from '@/lib/api/whatIf'
 
 /** #427: the one stat explainConditionDrift actually reads. */
@@ -32,7 +32,7 @@ export async function GET(
 
     const location = await prisma.location.findFirst({
       where: { id: locationId, campaignId },
-      select: { id: true, name: true, conditionScore: true, isContested: true },
+      select: { id: true, name: true, conditionScore: true, isContested: true, ownerFactionId: true },
     })
 
     if (!location) {
@@ -52,7 +52,32 @@ export async function GET(
     const whatIf = applyWhatIf(location, request.nextUrl.searchParams, LOCATION_WHAT_IF)
     const projected = whatIf.snapshot
 
-    const { nextConditionScore, reasoning } = explainConditionDrift(projected, warPresent, projected.isContested)
+    // Whether its owner would be rebuilding it depends on what else they
+    // hold, since they work on one place at a time.
+    let rebuilding = false
+    if (location.ownerFactionId) {
+      const [owner, holdings, wars] = await Promise.all([
+        prisma.faction.findFirst({
+          where: { id: location.ownerFactionId, campaignId, isActive: true },
+          select: { id: true, resources: true, stability: true },
+        }),
+        prisma.location.findMany({
+          where: { campaignId, ownerFactionId: location.ownerFactionId, id: { not: locationId } },
+          select: { id: true, conditionScore: true, isContested: true, ownerFactionId: true },
+        }),
+        prisma.war.findMany({
+          where: { campaignId, status: 'ESCALATING', contestedLocationId: { not: null } },
+          select: { contestedLocationId: true },
+        }),
+      ])
+      rebuilding = decideRebuilding(
+        [...holdings, { ...projected, ownerFactionId: location.ownerFactionId }],
+        owner ? [owner] : [],
+        new Set(wars.map((w) => w.contestedLocationId))
+      ).has(locationId)
+    }
+
+    const { nextConditionScore, reasoning } = explainConditionDrift(projected, warPresent, projected.isContested, 0, rebuilding)
 
     return NextResponse.json({
       location: { id: location.id, name: location.name },

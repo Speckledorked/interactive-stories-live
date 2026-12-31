@@ -4,7 +4,10 @@
 // years. Location.conditionScore (0-100, DB-checked, see the migration)
 // tracks that; this handler is what drifts it.
 
-import { TickContext, TickHandlerResult, WorldChange, clamp } from './types'
+// roster-exempt: a place is rebuilt by whoever owns it, whether or not that
+// faction is on this turn's roster.
+
+import { TickContext, TickHandlerResult, WorldChange, band, clamp } from './types'
 import type { Season } from '../calendar'
 
 const WAR_DAMAGE = 8
@@ -15,6 +18,37 @@ const PEACETIME_RECOVERY = 1
 // already-thriving location has nothing to recover FROM and just holds;
 // nothing here decays a prosperous place for no reason.
 const BASELINE_CONDITION = 60
+// What an owner's money and hands add on top of slow natural recovery, and
+// what it costs them each turn.
+const REBUILD_RECOVERY = 2
+const REBUILD_COST = 1
+// The bottom of the STABLE band: the point where a place counts as back on
+// its feet. The same bar migrationTick calls a viable place to live.
+const STABLE_MIN = 50
+
+/**
+ * Pure: which places are being rebuilt this turn, as location id to owner
+ * id. An owner has to be solvent and steady itself, works on one place at a
+ * time, and starts with the worst. Nobody rebuilds under siege or on
+ * disputed ground.
+ */
+export function decideRebuilding(
+  locations: Array<{ id: string; conditionScore: number; isContested: boolean; ownerFactionId?: string | null }>,
+  owners: Array<{ id: string; resources: number; stability: number }>,
+  locationIdsAtWar: ReadonlySet<string | null>
+): Map<string, string> {
+  const able = new Set(owners.filter((f) => band(f.resources) !== 'LOW' && band(f.stability) !== 'LOW').map((f) => f.id))
+  const worstByOwner = new Map<string, { id: string; conditionScore: number }>()
+  for (const l of locations) {
+    if (!l.ownerFactionId || !able.has(l.ownerFactionId)) continue
+    if (l.isContested || locationIdsAtWar.has(l.id) || l.conditionScore >= BASELINE_CONDITION) continue
+    const worst = worstByOwner.get(l.ownerFactionId)
+    if (!worst || l.conditionScore < worst.conditionScore || (l.conditionScore === worst.conditionScore && l.id < worst.id)) {
+      worstByOwner.set(l.ownerFactionId, l)
+    }
+  }
+  return new Map([...worstByOwner].map(([ownerId, l]) => [l.id, ownerId]))
+}
 
 /**
  * The season's nudge on condition drift — small by design (±1, the same
@@ -56,7 +90,8 @@ export function explainConditionDrift(
   location: { conditionScore: number },
   warPresent: boolean,
   isContested: boolean,
-  seasonModifier: number = 0
+  seasonModifier: number = 0,
+  rebuilding: boolean = false
 ): ConditionDriftExplanation {
   let delta: number
   const reasoning: string[] = [`Current condition: ${location.conditionScore}/100.`]
@@ -70,6 +105,11 @@ export function explainConditionDrift(
   } else if (location.conditionScore < BASELINE_CONDITION) {
     delta = PEACETIME_RECOVERY
     reasoning.push(`At peace and below the ${BASELINE_CONDITION}-point baseline — recovering ${PEACETIME_RECOVERY} point this turn.`)
+    if (rebuilding) {
+      const rebuilt = Math.min(REBUILD_RECOVERY, BASELINE_CONDITION - location.conditionScore - delta)
+      delta += rebuilt
+      reasoning.push(`Its owner is paying to rebuild it, adding ${rebuilt}.`)
+    }
   } else {
     delta = 0
     reasoning.push(`At peace and already at or above the ${BASELINE_CONDITION}-point baseline — holding steady, nothing left to recover.`)
@@ -90,9 +130,10 @@ export function decideConditionDrift(
   location: { conditionScore: number },
   warPresent: boolean,
   isContested: boolean,
-  seasonModifier: number = 0
+  seasonModifier: number = 0,
+  rebuilding: boolean = false
 ): ConditionDriftDecision {
-  return { nextConditionScore: explainConditionDrift(location, warPresent, isContested, seasonModifier).nextConditionScore }
+  return { nextConditionScore: explainConditionDrift(location, warPresent, isContested, seasonModifier, rebuilding).nextConditionScore }
 }
 
 export type ConditionTag = 'ABANDONED' | 'RUINED' | 'DAMAGED' | 'STABLE' | 'PROSPEROUS' | 'CONTESTED'
@@ -120,7 +161,7 @@ export function deriveConditionTags(conditionScore: number, isContested: boolean
 export async function tickLocationCondition(ctx: TickContext): Promise<TickHandlerResult> {
   const locations = await ctx.db.location.findMany({
     where: { campaignId: ctx.campaignId },
-    select: { id: true, name: true, conditionScore: true, isContested: true },
+    select: { id: true, name: true, conditionScore: true, isContested: true, ownerFactionId: true },
   })
   if (locations.length === 0) return { changes: [] }
 
@@ -133,6 +174,19 @@ export async function tickLocationCondition(ctx: TickContext): Promise<TickHandl
     select: { contestedLocationId: true },
   })
   const locationIdsAtWar = new Set(warsContestingLocations.map((w) => w.contestedLocationId))
+
+  const ownerIds = [
+    ...new Set(
+      locations.filter((l) => l.conditionScore < BASELINE_CONDITION).flatMap((l) => (l.ownerFactionId ? [l.ownerFactionId] : []))
+    ),
+  ]
+  const owners = ownerIds.length > 0
+    ? await ctx.db.faction.findMany({
+        where: { campaignId: ctx.campaignId, isActive: true, id: { in: ownerIds } },
+        select: { id: true, name: true, resources: true, stability: true },
+      })
+    : []
+  const rebuilding = decideRebuilding(locations, owners, locationIdsAtWar)
 
   const changes: WorldChange[] = []
 
@@ -148,7 +202,7 @@ export async function tickLocationCondition(ctx: TickContext): Promise<TickHandl
       ctx.season && location.conditionScore < BASELINE_CONDITION
         ? SEASON_CONDITION_MODIFIER[ctx.season]
         : 0
-    const decision = decideConditionDrift(location, warPresent, location.isContested, seasonModifier)
+    const decision = decideConditionDrift(location, warPresent, location.isContested, seasonModifier, rebuilding.has(location.id))
     if (decision.nextConditionScore === location.conditionScore) continue
 
     if (!ctx.dryRun) {
@@ -157,6 +211,22 @@ export async function tickLocationCondition(ctx: TickContext): Promise<TickHandl
         data: { conditionScore: decision.nextConditionScore },
       })
     }
+
+    const builder = owners.find((f) => f.id === rebuilding.get(location.id))
+    if (builder) {
+      if (!ctx.dryRun) {
+        await ctx.db.faction.update({ where: { id: builder.id }, data: { resources: builder.resources - REBUILD_COST } })
+      }
+      changes.push({
+        entityType: 'FACTION', entityId: builder.id, entityName: builder.name, campaignId: ctx.campaignId,
+        field: 'resources', previousValue: builder.resources, newValue: builder.resources - REBUILD_COST,
+        reason: `${builder.name} pays to rebuild ${location.name}`,
+        significant: false, importance: 'MINOR',
+      })
+    }
+
+    // Worth telling once: the turn a broken place is fit to live in again.
+    const backOnItsFeet = location.conditionScore < STABLE_MIN && decision.nextConditionScore >= STABLE_MIN
 
     changes.push({
       entityType: 'LOCATION_CONDITION',
@@ -170,11 +240,17 @@ export async function tickLocationCondition(ctx: TickContext): Promise<TickHandl
         ? `Ongoing war ravages ${location.name}`
         : location.isContested
           ? `Contested rule strains ${location.name}`
-          : `${location.name} slowly recovers`,
-      // Only a war-driven shift is significant enough for campaign
+          : backOnItsFeet
+            ? builder
+              ? `${builder.name} has put ${location.name} back on its feet`
+              : `${location.name} is back on its feet`
+            : builder
+              ? `${builder.name} is rebuilding ${location.name}`
+              : `${location.name} slowly recovers`,
+      // A war-driven shift, or a place getting back on its feet, is significant enough for campaign
       // history/RAG — peacetime recovery and mere-contest strain are
       // routine drift, same tier as weatherTick's severity-only wobble.
-      significant: warPresent,
+      significant: warPresent || backOnItsFeet,
       importance: warPresent ? 'MAJOR' : 'NORMAL',
     })
   }

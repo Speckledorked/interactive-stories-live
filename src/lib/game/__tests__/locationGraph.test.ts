@@ -127,7 +127,8 @@ describe('edgesForNewLocation (#445)', () => {
 describe('attachLocationToGraph (#445)', () => {
   function db(ids: string[]) {
     return {
-      location: { findMany: vi.fn(async () => ids.map((id) => ({ id }))) },
+      character: { findFirst: vi.fn(async (): Promise<{ locationId: string | null } | null> => null) },
+      location: { findMany: vi.fn(async () => ids.map((id, i): { id: string; mapX: number | null; mapY: number | null } => ({ id, mapX: id === 'new' ? null : i * 100, mapY: id === 'new' ? null : 0 }))) },
       locationAdjacency: { createMany: vi.fn(async (_args: any) => ({ count: 2 })) },
     }
   }
@@ -154,6 +155,16 @@ describe('attachLocationToGraph (#445)', () => {
     const d = db(['a', 'b', 'new'])
     d.locationAdjacency.createMany.mockRejectedValueOnce(new Error('db down'))
     await expect(attachLocationToGraph(d, 'camp1', 'new')).resolves.toBe(0)
+  })
+
+  it('joins it to where the story was and the place next to that', async () => {
+    const d = db(['a', 'b', 'c', 'd', 'new'])
+    d.character.findFirst.mockResolvedValue({ locationId: 'd' })
+    await attachLocationToGraph(d, 'camp1', 'new')
+    expect((d.locationAdjacency.createMany.mock.calls[0]![0] as any).data).toEqual([
+      { campaignId: 'camp1', locationAId: 'd', locationBId: 'new', distance: 1 },
+      { campaignId: 'camp1', locationAId: 'c', locationBId: 'new', distance: 2 },
+    ])
   })
 
   it('is idempotent on a replay', async () => {

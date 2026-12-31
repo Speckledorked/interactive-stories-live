@@ -352,24 +352,16 @@ html:not([data-signed-in]) .cta-when-signed-in {
 /* The world map (components/maps/WorldMap.tsx). Faction colors are the same
    eight hues in both themes, each stepped for its own background. */
 .world-map {
-  --map-1: #257de0; --map-2: #f47230; --map-3: #00b894; --map-4: #f2a600;
-  --map-5: #ee7fac; --map-6: #008a17; --map-7: #6a4ce2; --map-8: #ec4647;
+  --map-1: #1f6fc9; --map-2: #d9581a; --map-3: #00876c; --map-4: #b87a00;
+  --map-5: #d1558a; --map-6: #2c7a1f; --map-7: #6a4ce2; --map-8: #c22f30;
   --map-other: #7d7a86;
-  --map-sea: #dfe6e8; --map-land: #f4eddc; --map-coast: #a8977a; --map-halo: #fbf8f2;
+  /* Ink on parchment, by day and by candlelight. The map is paper in either theme. */
+  --map-sea: #dccfae; --map-land: #f1e7cb; --map-ink: #3a2a1a; --map-water-ink: #4d6a70;
+  --map-age: #8a6a3c; --map-blood: #a3271f; --map-gold: #a87708;
 }
-[data-theme='dark'] .world-map {
-  --map-1: #338ced; --map-2: #e76624; --map-3: #00a888; --map-4: #d28e05;
-  --map-5: #e24d8b; --map-6: #0aac23; --map-7: #9887ef; --map-8: #eb6263;
-  --map-other: #8c8898;
-  --map-sea: #0a0e18; --map-land: #211d2b; --map-coast: #5b5170; --map-halo: #120f19;
-}
+[data-theme='dark'] .world-map { --map-sea: #bfae87; --map-land: #dccfa9; --map-ink: #2c1f12; --map-water-ink: #3d575d; --map-age: #4d3719; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .world-map {
-    --map-1: #338ced; --map-2: #e76624; --map-3: #00a888; --map-4: #d28e05;
-    --map-5: #e24d8b; --map-6: #0aac23; --map-7: #9887ef; --map-8: #eb6263;
-    --map-other: #8c8898;
-    --map-sea: #0a0e18; --map-land: #211d2b; --map-coast: #5b5170; --map-halo: #120f19;
-  }
+  :root:not([data-theme]) .world-map { --map-sea: #bfae87; --map-land: #dccfa9; --map-ink: #2c1f12; --map-water-ink: #3d575d; --map-age: #4d3719; }
 }
 .world-map-trade { animation: world-map-trade 2.5s linear infinite; }
 .world-map-fight { transform-box: fill-box; transform-origin: center; animation: world-map-fight 2s ease-out infinite; }

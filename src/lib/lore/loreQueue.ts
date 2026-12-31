@@ -92,7 +92,7 @@ export async function processLoreImportJob(jobId: string): Promise<ProcessResult
 
     await prisma.loreImportJob.update({
       where: { id: jobId },
-      data: { status: 'COMPLETED', finishedAt: new Date(), lastError: null, plannedPages: [] },
+      data: { status: 'COMPLETED', finishedAt: new Date(), lastError: null, plannedPages: [], pageKinds: {} },
     })
     console.log(`✅ Lore import job ${jobId} completed`)
 

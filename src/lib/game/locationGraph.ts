@@ -91,10 +91,23 @@ export function edgesForNewLocation(
   return [...edges.values()]
 }
 
+/** Roads from a new place to where the story came from and to the place next
+ *  nearest that. Null when where it came from is not on the map. */
+function edgesFrom(fromId: string | null, places: Array<{ id: string; mapX: number | null; mapY: number | null }>, newId: string): AdjacencyEdgeInput[] | null {
+  const from = places.find((p) => p.id === fromId)
+  if (!from || from.mapX === null || from.mapY === null) return null
+  const beside = places
+    .filter((p) => p.id !== from.id && p.id !== newId && p.mapX !== null && p.mapY !== null)
+    .map((p) => ({ id: p.id, far: Math.hypot(p.mapX! - from.mapX!, p.mapY! - from.mapY!) }))
+    .sort((a, b) => a.far - b.far)[0]
+  return [edge(from.id, newId, 1), ...(beside ? [edge(beside.id, newId, 2)] : [])]
+}
+
 /** Just enough of the Prisma client for this to run inside or outside a
  * transaction — every runtime location creator is in one of the two. */
 interface GraphDb {
-  location: { findMany(args: any): Promise<Array<{ id: string }>> }
+  character: { findFirst(args: any): Promise<{ locationId: string | null } | null> }
+  location: { findMany(args: any): Promise<Array<{ id: string; mapX: number | null; mapY: number | null }>> }
   locationAdjacency: { createMany(args: any): Promise<{ count: number }> }
 }
 
@@ -118,9 +131,18 @@ export async function attachLocationToGraph(
   try {
     const locations = await db.location.findMany({
       where: { campaignId },
-      select: { id: true },
+      select: { id: true, mapX: true, mapY: true },
     })
-    const edges = edgesForNewLocation(locations.map((l) => l.id), newLocationId)
+    // A place the story has just reached is a short way from where the story
+    // was. That is somebody's old location: whoever has moved here is not
+    // recorded as here until after the place exists.
+    const from = await db.character.findFirst({
+      where: { campaignId, isAlive: true, AND: [{ locationId: { not: null } }, { locationId: { not: newLocationId } }] },
+      orderBy: { updatedAt: 'desc' },
+      select: { locationId: true },
+    })
+    const edges = edgesFrom(from?.locationId ?? null, locations, newLocationId)
+      ?? edgesForNewLocation(locations.map((l) => l.id), newLocationId)
     if (edges.length === 0) return 0
 
     const created = await db.locationAdjacency.createMany({

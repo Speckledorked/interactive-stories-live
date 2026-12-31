@@ -57,6 +57,7 @@ export async function GET(
         pagesFound: true,
         pagesAvailable: true,
         pagesDone: true,
+        essentialPages: true,
         entriesCreated: true,
         pagesSkipped: true,
         includeCategories: true,

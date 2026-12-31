@@ -21,6 +21,8 @@ import type { Prisma, PrismaClient } from '@prisma/client'
 // added cost is negligible (roughly a cent or two, one time).
 export const DIGEST_MAX_ENTRIES = 60
 export const DIGEST_MAX_CHARS = 36000
+/** How much of a digest goes to the essential pages, when there are any. */
+const LEAD_SHARE = 0.75
 // A slice smaller than this is too mangled to inform generation.
 const MIN_PER_ENTRY_CHARS = 200
 
@@ -96,13 +98,24 @@ export async function buildLoreDigest(
   })
   if (ids.length === 0) return null
 
-  const indices = evenlySpacedIndices(ids.length, opts?.maxEntries ?? DIGEST_MAX_ENTRIES)
-  const sampleIds = indices.map(i => ids[i].id)
-  const rows = await db.loreEntry.findMany({
+  const max = opts?.maxEntries ?? DIGEST_MAX_ENTRIES
+  // The openings of the pages the import judged essential. They were stored
+  // in that order, with the kinds mixed, so the first of them cover the lot.
+  const leads = await db.loreEntry.findMany({
+    where: { campaignId, tags: { has: 'lead' } },
+    select: { id: true, title: true, content: true },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    take: Math.floor(max * LEAD_SHARE),
+  })
+  const led = new Set(leads.map(l => l.id))
+  const others = ids.filter(({ id }) => !led.has(id))
+  const sampleIds = evenlySpacedIndices(others.length, max - leads.length).map(i => others[i].id)
+  const sampled = await db.loreEntry.findMany({
     where: { id: { in: sampleIds } },
     select: { title: true, content: true },
     orderBy: { id: 'asc' },
   })
+  const rows = [...leads, ...sampled]
 
   return {
     digest: formatLoreDigest(rows, opts?.maxChars),

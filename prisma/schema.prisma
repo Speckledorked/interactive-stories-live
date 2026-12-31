@@ -393,6 +393,11 @@ model Campaign {
   // admin. An unknown value plays as standard.
   playStyle String @default("standard")
 
+  // The world map's named waters, [{ name, x, y }] in Location.mapX/mapY
+  // units. Null until the world has been charted from its geography
+  // (game/worldMap/chart.ts), and an empty list once it has and has none.
+  mapSeas Json?
+
   // Fiction-flavored display names for the 5 fixed PbtA stat keys
   // (cool/hard/hot/sharp/weird — see lib/pbta-moves.ts), generated once at
   // campaign creation alongside the capability scaffold (see
@@ -2037,6 +2042,11 @@ model Location {
   // of road being 100. Null until the map is first drawn, then never moved.
   mapX Float?
   mapY Float?
+  // What kind of ground that is, read from the lore when the world is charted
+  // (game/worldMap/chart.ts). terrain is one of geography.ts's TERRAINS.
+  landmass String?
+  region   String?
+  terrain  String?
 
   campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
 
@@ -3724,6 +3734,10 @@ model LoreImportJob {
   // large wiki takes several worker runs; pagesDone is the position in this
   // list the next run resumes from. Emptied on completion.
   plannedPages String[] @default([])
+  // WIKI only: what kind of page each essential one is (lib/lore/essentials.ts),
+  // by title. They are the first essentialPages of plannedPages.
+  pageKinds      Json @default("{}")
+  essentialPages Int  @default(0)
 
   // When a creation-time import handed off to its ReseedJob, which can be
   // before the crawl finishes. Set = the ReseedJob owns the play lock now.

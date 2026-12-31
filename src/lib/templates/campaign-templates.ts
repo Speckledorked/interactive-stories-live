@@ -9,6 +9,7 @@ import { slugifyCapabilityKey, resolvePrerequisiteLinks } from '@/lib/game/capab
 import { deriveResourceSlots } from '@/lib/game/resourceSlots'
 import { isUniqueConstraintViolation } from '@/lib/game/worldUpdaters/uniqueConstraintGuard'
 import { buildDefaultAdjacency } from '@/lib/game/defaultAdjacency'
+import { roadsBetween } from '@/lib/game/worldMap/geography'
 
 export interface CampaignTemplate {
   id: string
@@ -431,6 +432,12 @@ export interface GeneratedLocationOverride {
   description: string
   locationType?: string
   ownerFactionName?: string
+  /** Where it is, for a world whose map comes with it. */
+  mapX?: number | null
+  mapY?: number | null
+  landmass?: string | null
+  region?: string | null
+  terrain?: string | null
 }
 
 /**
@@ -517,6 +524,11 @@ export async function createLocationsForCampaign(
         // real campaign. Derived rather than authored — see
         // game/resourceSlots.ts.
         resourceSlots: deriveResourceSlots(location),
+        mapX: location.mapX ?? null,
+        mapY: location.mapY ?? null,
+        landmass: location.landmass ?? null,
+        region: location.region ?? null,
+        terrain: location.terrain ?? null,
       }
     })
   }
@@ -545,9 +557,14 @@ export async function ensureDefaultAdjacency(campaignId: string, prisma: any): P
     where: { campaignId },
     // Stable order in, stable graph out — see buildDefaultAdjacency.
     orderBy: { id: 'asc' },
-    select: { id: true },
+    select: { id: true, mapX: true, mapY: true },
   })
-  const edges = buildDefaultAdjacency(locations.map((l: { id: string }) => l.id))
+  // Where every place has a spot on the map, the roads follow the ground.
+  const spots = locations.flatMap((l: { id: string; mapX?: number | null; mapY?: number | null }) =>
+    (typeof l.mapX === 'number' && typeof l.mapY === 'number' ? [{ id: l.id, x: l.mapX, y: l.mapY }] : []))
+  const edges = spots.length === locations.length
+    ? roadsBetween(spots)
+    : buildDefaultAdjacency(locations.map((l: { id: string }) => l.id))
   if (edges.length === 0) return 0
 
   const created = await prisma.locationAdjacency.createMany({

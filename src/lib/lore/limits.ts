@@ -12,7 +12,7 @@ export const WIKI_CANDIDATE_CEILING = 50_000
 
 /**
  * A campaign created from a wiki stays locked until its world is seeded, so
- * seeding starts once this many (longest-first) pages are in rather than
- * waiting for all of them.
+ * seeding starts once this many pages are in rather than waiting for all of
+ * them. They are the essentials (essentials.ts), which come first.
  */
-export const WIKI_PAGES_BEFORE_RESEED = 400
+export const WIKI_PAGES_BEFORE_RESEED = 240

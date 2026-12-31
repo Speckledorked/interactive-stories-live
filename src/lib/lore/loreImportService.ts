@@ -15,9 +15,12 @@ import { embedBatchWithCostTracking, embedWithCostTracking } from '@/lib/ai/embe
 import { chunkText, type TextChunk } from './textChunker'
 import { extractFromHtml } from './htmlExtractor'
 import { detectApiBase, listAllPages, listPagesInCategories, fetchCategoryMembers, fetchExtracts, fetchPageViaParse, pageTitleFromUrl } from './mediaWikiClient'
+import { planEssentials, type LoreKind } from './essentials'
 import { WIKI_CANDIDATE_CEILING, WIKI_MAX_PAGES, WIKI_PAGES_BEFORE_RESEED } from './limits'
 
 const WIKI_EXTRACT_BATCH_SIZE = 20
+/** On the first chunk of an essential page, which is where a wiki says what the thing is. */
+export const LEAD_TAG = 'lead'
 
 /** 'more' = progress is saved and another worker run should carry on. */
 export type ImportOutcome = { status: 'done' } | { status: 'more'; pagesDone: number }
@@ -118,15 +121,19 @@ async function importWiki(job: LoreImportJob, deadlineMs: number): Promise<Impor
   // The page list is chosen once and saved. Later runs of the same job read
   // it back, so a wiki edited mid-import can't shift pages under the cursor.
   let pages = job.plannedPages
+  let kinds = (job.pageKinds ?? {}) as Record<string, LoreKind>
   let pagesDone = job.pagesDone
   if (pages.length === 0) {
     const plan = await planWikiPages(job, apiBase)
     pages = plan.titles
+    kinds = plan.kinds
     pagesDone = 0
     await prisma.loreImportJob.update({
       where: { id: job.id },
       data: {
         plannedPages: pages,
+        pageKinds: kinds,
+        essentialPages: Object.keys(kinds).length,
         pagesFound: pages.length,
         // #243: the count BEFORE the WIKI_MAX_PAGES cut, so the admin UI can
         // say how many were left behind.
@@ -145,7 +152,10 @@ async function importWiki(job: LoreImportJob, deadlineMs: number): Promise<Impor
     const batch = pages.slice(pagesDone, pagesDone + WIKI_EXTRACT_BATCH_SIZE)
     const extracts = await fetchExtracts(apiBase, batch)
     const chunks = batch.flatMap(title =>
-      chunkText(extracts.get(title) ?? '', title).map(c => ({ ...c, sourceUrl: pageUrl(apiBase, title) }))
+      chunkText(extracts.get(title) ?? '', title).map((c, i) => ({
+        ...c, sourceUrl: pageUrl(apiBase, title),
+        tags: Object.hasOwn(kinds, title) ? [kinds[title], ...(i === 0 ? [LEAD_TAG] : [])] : [],
+      }))
     )
     await storeLoreChunks(job.campaignId, job.id, chunks)
 
@@ -167,11 +177,12 @@ async function importWiki(job: LoreImportJob, deadlineMs: number): Promise<Impor
   return { status: 'done' }
 }
 
-/** Choose which pages this import brings in, longest first. */
+/** Choose which pages this import brings in: the essentials, then the rest
+ *  by how much of the wiki leads to them. */
 async function planWikiPages(
   job: LoreImportJob,
   apiBase: string
-): Promise<{ titles: string[]; available: number; skipped: number }> {
+): Promise<{ titles: string[]; kinds: Record<string, LoreKind>; available: number; skipped: number }> {
   const { includeCategories, excludeCategories } = job
   let candidates = includeCategories.length > 0
     ? await listPagesInCategories(apiBase, includeCategories, excludeCategories, WIKI_CANDIDATE_CEILING)
@@ -195,9 +206,12 @@ async function planWikiPages(
   const owned = await ownedWikiPages(job.campaignId)
   const fresh = candidates.filter(p => !owned.has(wikiPageKey(pageUrl(apiBase, p.title)) ?? ''))
 
-  fresh.sort((a, b) => b.length - a.length)
+  const plan = fresh.length > 0
+    ? await planEssentials(apiBase, fresh, excludeCategories, WIKI_PAGES_BEFORE_RESEED)
+    : { order: [], kinds: {} }
   return {
-    titles: fresh.slice(0, WIKI_MAX_PAGES).map(p => p.title),
+    titles: plan.order.slice(0, WIKI_MAX_PAGES),
+    kinds: plan.kinds,
     available: fresh.length,
     skipped: candidates.length - fresh.length,
   }
@@ -267,7 +281,7 @@ function chunkContentHash(content: string): string {
 async function storeLoreChunks(
   campaignId: string,
   jobId: string,
-  chunks: (TextChunk & { sourceUrl?: string })[]
+  chunks: (TextChunk & { sourceUrl?: string; tags?: string[] })[]
 ): Promise<number> {
   if (chunks.length === 0) return 0
   let stored = 0
@@ -319,7 +333,7 @@ async function storeLoreChunks(
             ${chunk.sourceUrl ?? null},
             ${chunk.content},
             ${embeddingString}::vector,
-            ARRAY[]::text[],
+            ${chunk.tags ?? []}::text[],
             ${hash},
             NOW()
           )

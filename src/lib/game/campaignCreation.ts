@@ -23,11 +23,13 @@ import { generateMoveFlavor, GeneratedMoveFlavor } from '@/lib/ai/moveFlavor'
 import { generateCalendar } from '@/lib/ai/calendarGenerator'
 import { generateWorldRules, generatedRulesToWorldRules, GeneratedWorldRule } from '@/lib/ai/worldRulesGenerator'
 import { DEFAULT_CALENDAR, formatInGameDate, type GeneratedCalendar } from '@/lib/game/calendar'
+import type { Prisma } from '@prisma/client'
 import { playStyleFor, type PlayStyleKey } from './playStyles'
 import { slugifyCapabilityKey, resolvePrerequisiteLinks } from '@/lib/game/capabilities'
 import { kickLoreImportJob } from '@/lib/lore/loreQueue'
 import { clearPendingWorldSeed } from '@/lib/lore/reseedWorld'
 import { kickCampaignHeroImage } from '@/lib/game/campaignHeroImage'
+import { chartWorld } from '@/lib/game/worldMap/chart'
 
 export interface ValidatedLoreImport {
   sourceType: 'URL' | 'WIKI' | 'PASTE'
@@ -62,6 +64,8 @@ export interface PreGeneratedWorld {
   calendar?: GeneratedCalendar | null
   worldRules?: GeneratedWorldRule[] | null
   playStyle?: PlayStyleKey
+  /** The map's named waters, when the world comes with its map drawn. */
+  seas?: unknown[]
 }
 
 export interface CreateCampaignInput {
@@ -246,6 +250,7 @@ export async function createCampaign(input: CreateCampaignInput) {
         aiSystemPrompt: resolvedSystemPrompt,
         initialWorldSeed: resolvedWorldSeed,
         playStyle: playStyle.key,
+        ...(preGenerated?.seas ? { mapSeas: preGenerated.seas as Prisma.InputJsonValue } : {}),
         statLabels: (generatedStatLabels as object | undefined) || undefined,
         // Null is meaningful: this universe has no power-at-a-cost
         // concept, so the corruption track stays disabled.
@@ -485,6 +490,12 @@ export async function createCampaign(input: CreateCampaignInput) {
 
     return newCampaign
   })
+
+  // A world from a wiki is charted from its lore once that is in, and a copy
+  // of a published one brings its map along.
+  if (!validatedLore && !preGenerated) {
+    await chartWorld(campaign.id, 'new').catch(err => console.error('Charting the new world failed (non-critical):', err))
+  }
 
   // Cosmetic, non-blocking: never await this into the response — a slow
   // or failed hero image must never delay or fail campaign creation. Any

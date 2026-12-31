@@ -23,6 +23,7 @@ import { simTurn, turnsElapsed, type SimTurn } from '@/lib/game/turnClock'
 import { inventoryValue, describeWealth } from '@/lib/game/itemValue'
 import { summarizeDebts } from '@/lib/game/debts'
 import { describePledges } from '@/lib/game/pledges'
+import type { PledgeNews } from '@/lib/game/pledgeNews'
 import { summarizeStandings } from '@/lib/game/standing'
 import { npcTies, type TieEntry } from '@/lib/game/tieGraph'
 import type { GroupedWitness } from '@/lib/game/eventWitness'
@@ -85,7 +86,8 @@ export function mapCharactersForPrompt(
   witnessByCharacterId?: Map<string, GroupedWitness>,
   // Living people the party has met. Anyone else's feelings stay unsaid.
   npcNameById: ReadonlyMap<string, string> = new Map(),
-  nowHours = 0
+  nowHours = 0,
+  pledgeNews?: PledgeNews
 ) {
   return characters.map(c => ({
     id: c.id,
@@ -125,7 +127,7 @@ export function mapCharactersForPrompt(
     // Open favors, both directions — the AI's leverage currency, and now
     // a real roll modifier (see debtModifier in lib/game/debts.ts).
     debts: summarizeDebts(c.debts),
-    promises: describePledges(c.pledges, nowHours),
+    promises: describePledges(c.pledges, nowHours, pledgeNews),
     // Qualitative carried wealth (#44/#47). A band, never a number, the
     // same discipline capabilities and corruption already follow — it
     // tells the narrator whether these are people who can buy their way

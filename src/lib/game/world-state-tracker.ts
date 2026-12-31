@@ -301,7 +301,7 @@ export async function detectWorldStateChanges(
       const promisesBefore = new Map((before.pledges ?? []).map((p: { id: string; status: string }) => [p.id, p.status]))
       for (const pledge of character.pledges ?? []) {
         if (promisesBefore.get(pledge.id) === pledge.status) continue
-        const what = { OPEN: 'new promise', KEPT: 'promise kept', BROKEN: 'promise broken', RELEASED: 'promise let go' }[pledge.status]
+        const what = { OPEN: 'new promise', KEPT: 'promise kept', BROKEN: 'promise broken', RELEASED: 'promise let go', FAILED: 'promise could not be kept' }[pledge.status]
         characterChanges.push(`${what}: ${pledge.description}`)
       }
 

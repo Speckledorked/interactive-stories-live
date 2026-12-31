@@ -248,6 +248,7 @@ const PHRASINGS: Record<string, Phrasing> = {
 
   // --- people ---
   'character.promiseKept': { kind: 'people', flat: (n) => `${n} kept their word.` },
+  'character.promiseFailed': { kind: 'people', flat: (n) => `${n} could not keep a promise.` },
   'character.promiseBroken': { kind: 'people', flat: (n) => `${n} broke their word.` },
   'npc.isAlive': { kind: 'people', values: { deceased: (n) => `${n} is dead.` } },
   'npc.currentLocation': { kind: 'people', flat: (n) => `${n} has moved on.` },

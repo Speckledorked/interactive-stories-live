@@ -6,6 +6,7 @@ import type { PledgeForSheet } from '@/lib/game/pledges'
 const ENDED: Record<NonNullable<PledgeForSheet['settled']>, { text: string; tone: string }> = {
   kept: { text: 'Kept', tone: 'text-myth-good' },
   broken: { text: 'Broken', tone: 'text-myth-danger' },
+  failed: { text: 'Could not be kept', tone: 'text-myth-warn' },
   released: { text: 'Let go', tone: 'text-myth-ink-faint' },
 }
 
@@ -28,6 +29,14 @@ export default function PledgeList({ pledges }: { pledges: PledgeForSheet[] }) {
                   {(p.to || p.sworn) && <span>{p.sworn ? 'Sworn' : 'Promised'}{p.to ? ` to ${p.to}` : ''}</span>}
                   {p.due && <span className={p.overdue ? 'text-myth-danger' : ''}>{p.overdue ? 'Was due' : 'Due'} {p.due}</span>}
                 </p>
+              )}
+              {p.news.length > 0 && (
+                <div className="mt-2 border-t border-myth-border pt-2 text-xs text-myth-ink-muted">
+                  <p className="font-medium text-myth-ink">Since then, you have heard</p>
+                  <ul className="mt-1 space-y-0.5">
+                    {p.news.map((line) => <li key={line} className="break-words">{line}</li>)}
+                  </ul>
+                </div>
               )}
             </li>
           ))}

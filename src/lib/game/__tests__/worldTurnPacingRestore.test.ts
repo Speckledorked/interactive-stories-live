@@ -27,6 +27,7 @@ const worldMeta = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/prisma', () => ({ prisma: { worldMeta } }))
+vi.mock('../pledgeReview', () => ({ reviewPledges: vi.fn(async () => {}) }))
 vi.mock('../worldTick', () => ({ runWorldTick: vi.fn(async () => { throw new Error('tick exploded') }) }))
 
 import { runWorldTurnIfDue } from '../worldTurn'

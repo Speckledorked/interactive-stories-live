@@ -3,7 +3,7 @@
 //
 //   RUN_DB_TESTS=1 npx vitest run pledges.liveDb
 
-import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { readFileSync } from 'fs'
 import { prisma } from '@/lib/prisma'
 import { applyWorldUpdates } from '../../stateUpdater'
@@ -14,7 +14,12 @@ import { buildUserPrompt } from '@/lib/ai/scenePrompt'
 import { persistWorldEvents } from '../worldEventLog'
 import { tickPledges } from '../pledgeTick'
 import { OVERDUE_GRACE_SCENES } from '../../pledges'
+import { reviewPledges } from '../../pledgeReview'
+import { loadPledgeNews } from '../../pledgeNews'
 import type { RegardMap } from '../../regard'
+
+const judgePledges = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/ai/pledgeReview', () => ({ judgePledges }))
 
 const describeIfDb = process.env.RUN_DB_TESTS === '1' ? describe : describe.skip
 
@@ -107,6 +112,102 @@ describeIfDb('promises (real database)', () => {
     expect(await tick(42)).toEqual([])
     expect((await prisma.pledge.findFirstOrThrow({ where: { characterId: ilse.id } })).status).toBe('RELEASED')
     expect((await feelings(ilse.id))?.[tam.id]).toBeUndefined()
+  })
+
+  const happens = async (turn: number, change: object) =>
+    (await persistWorldEvents(campaignId, simTurn(turn), [{ campaignId, previousValue: 'x', newValue: 'y', reason: 'GM only', significant: true, importance: 'MAJOR', ...change } as any])).events[0].id
+  const hears = (worldEventId: string, turnNumber: number, who: { characterId: string } | { npcId: string }) =>
+    prisma.eventWitness.create({ data: { campaignId, worldEventId, grade: 'TOLD', turnNumber, ...who } })
+
+  it('fails when somebody it depended on dies, but only as each side hears of it', async () => {
+    const [toma, bryn] = await Promise.all(['Toma', 'Bryn'].map((name) => prisma.nPC.create({ data: { campaignId, name, isDiscovered: true } })))
+    const wren = await prisma.character.create({ data: { campaignId, userId, name: 'Wren', stats: {} } })
+    await scene(20, 'Wren', { promise_changes: [{ action: 'make', to: 'Bryn', description: 'Bring Toma home', needs_alive: 'toma' }] })
+    await prisma.nPC.update({ where: { id: toma.id }, data: { isAlive: false } })
+    const death = await happens(50, { entityType: 'NPC', entityId: toma.id, entityName: 'Toma', field: 'isAlive', previousValue: 'alive', newValue: 'deceased' })
+    const pledge = () => prisma.pledge.findFirstOrThrow({ where: { characterId: wren.id } })
+
+    expect(await tick(51)).toEqual([])
+    expect((await pledge()).status).toBe('OPEN')
+
+    await hears(death, 51, { characterId: wren.id })
+    expect(await tick(52, true)).toEqual(['promiseFailed'])
+    expect((await pledge()).status).toBe('OPEN')
+    expect(await tick(52)).toEqual(['promiseFailed'])
+    expect(await pledge()).toMatchObject({ status: 'FAILED', outcome: 'Toma is dead.', atFault: false, toUnaware: true })
+    expect((await feelings(wren.id))?.[bryn.id]).toBeUndefined()
+
+    await tick(53)
+    expect((await pledge()).toUnaware).toBe(true)
+    await hears(death, 53, { npcId: bryn.id })
+    await tick(54)
+    expect((await pledge()).toUnaware).toBe(false)
+    expect((await feelings(wren.id))[bryn.id]).toMatchObject({ trust: -4, tension: 6 })
+    await tick(55)
+    expect((await feelings(wren.id))[bryn.id].trust).toBe(-4)
+  })
+
+  it('holds a character to a death they caused themselves', async () => {
+    const [sera, cole] = await Promise.all(['Sera', 'Cole'].map((name) => prisma.nPC.create({ data: { campaignId, name, isDiscovered: true } })))
+    const dax = await prisma.character.create({ data: { campaignId, userId, name: 'Dax', stats: {} } })
+    await scene(21, 'Dax', { promise_changes: [{ action: 'make', to: 'Cole', description: 'Keep Sera safe', needs_alive: 'Sera' }] })
+    await applyWorldUpdates(campaignId, { scene_text: '', world_updates: { npc_changes: [{ npc_name_or_id: 'Sera', changes: { harm_damage: 6, harm_damage_dealt_by: 'Dax' } }] } } as any, sceneTurn(22), true, undefined, [], [dax.id])
+    expect((await prisma.nPC.findUniqueOrThrow({ where: { id: sera.id } })).isAlive).toBe(false)
+    const { id } = await prisma.worldEvent.findFirstOrThrow({ where: { campaignId, targetId: sera.id, type: 'npc.isAlive' } })
+    await prisma.eventWitness.createMany({ data: [{ campaignId, worldEventId: id, characterId: dax.id, grade: 'WITNESSED', turnNumber: 60 }, { campaignId, worldEventId: id, npcId: cole.id, grade: 'TOLD', turnNumber: 60 }], skipDuplicates: true })
+    await tick(61)
+    await tick(62)
+    expect(await prisma.pledge.findFirstOrThrow({ where: { characterId: dax.id } })).toMatchObject({ status: 'FAILED', atFault: true })
+    expect((await feelings(dax.id))[cole.id].trust).toBe(-22)
+  })
+
+  it('weighs any news a character hears against what they promised, once', async () => {
+    const mine = await prisma.location.create({ data: { campaignId, name: 'The Salt Mines', isDiscovered: true } })
+    const guild = await prisma.faction.create({ data: { campaignId, name: 'Salters Guild', isDiscovered: true } })
+    const head = await prisma.nPC.create({ data: { campaignId, name: 'Head Salter', factionId: guild.id, factionRole: 'LEADER' } })
+    const juno = await prisma.character.create({ data: { campaignId, userId, name: 'Juno', stats: {} } })
+    await prisma.worldMeta.update({ where: { campaignId }, data: { simulationTurn: 70 } })
+    await scene(23, 'Juno', { promise_changes: [
+      { action: 'make', to: 'Salters Guild', description: 'Keep the pumps running', about: ['the salt mines'] },
+      { action: 'make', description: 'Learn to swim' },
+    ] })
+    const fall = await happens(71, { entityType: 'FACTION', entityId: guild.id, entityName: 'Salters Guild', field: 'territoryContested', relatedIds: [mine.id] })
+
+    // Nobody has told her.
+    await reviewPledges(campaignId, simTurn(71))
+    expect(judgePledges).not.toHaveBeenCalled()
+
+    await hears(fall, 72, { characterId: juno.id })
+    judgePledges.mockResolvedValueOnce(null)
+    await reviewPledges(campaignId, simTurn(72))
+    judgePledges.mockResolvedValueOnce([{ promise: 1, verdict: 'stands' }])
+    await reviewPledges(campaignId, simTurn(73))
+    await reviewPledges(campaignId, simTurn(74))
+    // Asked again after a failure, and not after an answer.
+    expect(judgePledges).toHaveBeenCalledTimes(2)
+    expect(judgePledges.mock.calls[1][1]).toHaveLength(1)
+    expect(JSON.stringify(judgePledges.mock.calls[1][1])).not.toContain('GM only')
+    const open = await prisma.pledge.findMany({ where: { characterId: juno.id, status: 'OPEN' } })
+    expect([...(await loadPledgeNews(campaignId, open)).values()]).toHaveLength(1)
+    const { worldSummary } = await buildWorldSummaryForAI(campaignId)
+    expect(JSON.stringify(worldSummary)).toContain('HEARD SINCE')
+
+    const lost = await happens(75, { entityType: 'FACTION', entityId: guild.id, entityName: 'Salters Guild', field: 'collapsed' })
+    await hears(lost, 75, { characterId: juno.id })
+    judgePledges.mockResolvedValueOnce([{ promise: 1, verdict: 'impossible', news: 2, because: 'The guild that ran the pumps is gone.' }])
+    await reviewPledges(campaignId, simTurn(75))
+    const pledge = () => prisma.pledge.findFirstOrThrow({ where: { characterId: juno.id, toFactionId: guild.id } })
+    expect(await pledge()).toMatchObject({ status: 'FAILED', outcome: 'The guild that ran the pumps is gone.', toUnaware: true, endedByEventId: lost })
+    const event = await prisma.worldEvent.findFirstOrThrow({ where: { campaignId, type: 'character.promiseFailed', targetId: juno.id }, include: { causes: true } })
+    expect(event.causes.map((c) => c.causeId)).toContain(lost)
+
+    await tick(76)
+    expect((await pledge()).toUnaware).toBe(true)
+    await hears(lost, 76, { npcId: head.id })
+    await tick(77)
+    expect((await feelings(juno.id))[head.id].trust).toBe(-4)
+    // Bad luck is not a mark against them with the whole faction.
+    expect(await prisma.factionStanding.count({ where: { characterId: juno.id } })).toBe(0)
   })
 
   it('takes the promises a new character starts with', async () => {

@@ -4,6 +4,7 @@
 // for small campaigns), moved out of worldState.ts's original single file.
 
 import { PLEDGE_SELECT } from '@/lib/game/pledges'
+import { loadPledgeNews } from '@/lib/game/pledgeNews'
 import { loadWarOrigins } from '@/lib/game/warOrigins'
 import { prisma } from '@/lib/prisma'
 import { AIGMRequest } from './client'
@@ -195,7 +196,7 @@ export async function buildOptimizedWorldSummary(
         // #221: bounded and ordered most-recent-first — a debt-heavy
         // campaign was an unbounded prompt-growth risk with no cap at all.
         debts: { where: { status: 'OUTSTANDING' }, orderBy: { createdAt: 'desc' }, take: 20 },
-        pledges: { where: { status: { in: ['OPEN', 'BROKEN'] } }, orderBy: { createdAt: 'desc' }, take: 40, select: PLEDGE_SELECT },
+        pledges: { where: { status: { in: ['OPEN', 'BROKEN', 'FAILED'] } }, orderBy: { createdAt: 'desc' }, take: 40, select: PLEDGE_SELECT },
         // Faction standing: social position, shown qualitatively.
         factionStandings: {
           include: { faction: { select: { name: true, isActive: true, isDiscovered: true } } }
@@ -345,7 +346,7 @@ CAMPAIGN OVERVIEW (${summary.campaignPhase} phase, ${summary.totalScenes} scenes
     // Include campaign summary in a special field (we'll handle this in the prompt)
     _campaignSummary: campaignSummaryText,
 
-    characters: mapCharactersForPrompt(promptCharacters, witnessByCharacterId, metNpcNames(allNpcs), worldMeta.totalElapsedGameHours),
+    characters: mapCharactersForPrompt(promptCharacters, witnessByCharacterId, metNpcNames(allNpcs), worldMeta.totalElapsedGameHours, await loadPledgeNews(campaignId, promptCharacters.flatMap(c => c.pledges ?? []))),
 
     // Only relevant, discovered NPCs — fog of war: relevance alone isn't
     // enough, the party has to have actually encountered them.
@@ -443,7 +444,7 @@ export async function buildWorldSummaryForAI(
         capabilities: { include: { capability: true } },
         // Debt economy — see the optimized builder above. #221: same bound.
         debts: { where: { status: 'OUTSTANDING' }, orderBy: { createdAt: 'desc' }, take: 20 },
-        pledges: { where: { status: { in: ['OPEN', 'BROKEN'] } }, orderBy: { createdAt: 'desc' }, take: 40, select: PLEDGE_SELECT },
+        pledges: { where: { status: { in: ['OPEN', 'BROKEN', 'FAILED'] } }, orderBy: { createdAt: 'desc' }, take: 40, select: PLEDGE_SELECT },
         // Faction standing — see the optimized builder above.
         factionStandings: {
           include: { faction: { select: { name: true, isActive: true, isDiscovered: true } } }
@@ -532,7 +533,7 @@ export async function buildWorldSummaryForAI(
       campaign.calendarConfig ? (campaign.calendarConfig as unknown as GeneratedCalendar) : null
     )),
 
-    characters: mapCharactersForPrompt(promptCharacters, witnessByCharacterId, metNpcNames(npcs), worldMeta.totalElapsedGameHours),
+    characters: mapCharactersForPrompt(promptCharacters, witnessByCharacterId, metNpcNames(npcs), worldMeta.totalElapsedGameHours, await loadPledgeNews(campaignId, promptCharacters.flatMap(c => c.pledges ?? []))),
 
     npcs: mapNpcsForPrompt(discoveredNpcs, discoveredNpcNameById, npcWitnessByNpcId, withFeelings),
 

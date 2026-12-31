@@ -890,6 +890,7 @@ enum PledgeStatus {
   KEPT
   BROKEN
   RELEASED
+  FAILED // it could no longer be kept
 }
 
 // A promise a player character made. See lib/game/pledges.ts.
@@ -904,21 +905,37 @@ model Pledge {
   toNpcId     String?
   toFactionId String?
 
+  // Who has to be alive for it to be kept: the brother to bring home, not
+  // the enemy to kill.
+  needsNpcId String?
+
   description String
   weight      Int          @default(2) // 1 in passing, 2 their word, 3 sworn
   status      PledgeStatus @default(OPEN)
   outcome     String? // how it ended
 
-  dueAtHours   Float? // on WorldMeta.totalElapsedGameHours
-  overdueSince Int? // SCENE turn it was found past due
-  turnMade     Int      @default(0) // SCENE turn
-  turnSettled  Int? // SCENE turn
-  createdAt    DateTime @default(now())
+  dueAtHours     Float? // on WorldMeta.totalElapsedGameHours
+  overdueSince   Int? // SCENE turn it was found past due
+  // FAILED only: the character's own doing, and whether whoever it was made
+  // to has yet to hear.
+  atFault        Boolean @default(false)
+  toUnaware      Boolean @default(false)
+  endedByEventId String? // the news that ended it, which they hear in turn
+
+  // What else it concerns, as the storyteller named it: people, places,
+  // factions, quests. Names in the wording are found when read.
+  aboutIds    String[] @default([])
+  sinceTurn   Int      @default(0) // SIMULATION turn it was made
+  checkedTurn Int      @default(0) // SIMULATION turn its news was last weighed
+  turnMade    Int      @default(0) // SCENE turn
+  turnSettled Int? // SCENE turn
+  createdAt   DateTime @default(now())
 
   campaign  Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
   toNpc     NPC?      @relation(fields: [toNpcId], references: [id], onDelete: SetNull)
   toFaction Faction?  @relation(fields: [toFactionId], references: [id], onDelete: SetNull)
+  needsNpc  NPC?      @relation("PledgeNeeds", fields: [needsNpcId], references: [id], onDelete: SetNull)
 
   @@index([campaignId, status])
   @@index([characterId])
@@ -1327,7 +1344,8 @@ model NPC {
   // constraint would just reproduce Location's own known bug (its
   // @@unique([campaignId, name]) is case-sensitive while every writer
   // matches insensitively, which has already caused split rows there).
-  pledgesOwed Pledge[]
+  pledgesOwed    Pledge[]
+  pledgesNeeding Pledge[] @relation("PledgeNeeds")
 
   @@index([campaignId])
   @@index([factionId])

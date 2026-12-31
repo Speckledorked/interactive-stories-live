@@ -13,11 +13,16 @@
 // So passing it only makes a pledge overdue. It breaks by itself once a few
 // scenes have gone by without the character dealing with it, never because
 // somebody was away (tick/pledgeTick.ts).
+//
+// Knowledge: when somebody a pledge depends on dies, it fails only once the
+// character hears of it, so the sheet never gives a death away. Whoever it
+// was made to reacts when the news reaches them in turn.
 
 import type { Pledge, PledgeStatus, Prisma } from '@prisma/client'
 import { formatInGameDate, type GeneratedCalendar } from './calendar'
 import { feel, importanceForRegard, type RegardMap } from './regard'
 import { STANDING_MAX, STANDING_MIN } from './standing'
+import type { PledgeNews } from './pledgeNews'
 import type { WorldChange } from './tick/types'
 
 type Db = Prisma.TransactionClient
@@ -31,14 +36,22 @@ export type PledgeWeight = 'casual' | 'given' | 'sworn'
 const WEIGHTS: Record<PledgeWeight, number> = { casual: 1, given: 2, sworn: 3 }
 
 export interface PledgeChange {
-  action: 'make' | 'keep' | 'break' | 'release' | 'extend'
+  action: 'make' | 'keep' | 'break' | 'release' | 'extend' | 'fail'
   /** Who it was made to. Nobody, for a vow to oneself or a god. */
   to?: string
   description: string
   weight?: PledgeWeight
   due_in_days?: number
-  /** keep/break/release: how it came about. */
+  /** make: who has to stay alive for it to be possible. */
+  needs_alive?: string
+  /** make: people, places, factions and quests it turns on. */
+  about?: string[]
+  /** keep/break/release/fail: how it came about. */
   outcome?: string
+  /** fail: it was the character's own doing. */
+  at_fault?: boolean
+  /** fail: whoever it was made to knows already. */
+  they_know?: boolean
 }
 
 const SETTLED_AS = { keep: 'KEPT', break: 'BROKEN', release: 'RELEASED' } as const satisfies Record<string, PledgeStatus>
@@ -46,12 +59,15 @@ const SETTLED_AS = { keep: 'KEPT', break: 'BROKEN', release: 'RELEASED' } as con
 /**
  * Pure: what the person on the other end makes of it. A broken word weighs
  * more than a kept one, and an oath more than something said in passing.
+ * One that could not be kept is still a disappointment, and as bad as broken
+ * when that was the character's doing.
  */
-export function feelingAbout(weight: number, status: PledgeStatus): { trust: number; respect: number; tension: number } | null {
+export function feelingAbout(weight: number, status: PledgeStatus, atFault = false): { trust: number; respect: number; tension: number } | null {
   const scale = weight >= 3 ? 1.6 : weight <= 1 ? 0.5 : 1
   const by = (n: number) => Math.round(n * scale)
-  if (status === 'BROKEN') return { trust: by(-22), respect: by(-12), tension: by(18) }
+  if (status === 'BROKEN' || (status === 'FAILED' && atFault)) return { trust: by(-22), respect: by(-12), tension: by(18) }
   if (status === 'KEPT') return { trust: by(14), respect: by(10), tension: by(-6) }
+  if (status === 'FAILED') return { trust: by(-4), respect: 0, tension: by(6) }
   return null
 }
 
@@ -101,46 +117,30 @@ interface Settling {
   origin?: WorldChange['origin']
 }
 
-/**
- * End a pledge and land what it earned or cost. The caller owns the
- * character row, so feelings are changed on the map it passes and saved by
- * it. Returns the world events to record.
- */
-export async function settlePledge(
+type Settled = Pick<Pledge, 'id' | 'description' | 'weight' | 'toName' | 'toNpcId' | 'toFactionId'>
+
+/** Whose memory it is held in. A faction's is whoever leads it. */
+export async function pledgeHolder(db: Pick<Db, 'nPC'>, pledge: Pick<Pledge, 'toNpcId' | 'toFactionId'>) {
+  const select = { id: true, name: true, importance: true } as const
+  if (pledge.toNpcId) return db.nPC.findFirst({ where: { id: pledge.toNpcId, isAlive: true }, select })
+  if (!pledge.toFactionId) return null
+  return db.nPC.findFirst({ where: { factionId: pledge.toFactionId, factionRole: 'LEADER', isAlive: true }, select })
+}
+
+/** Land what the end of a pledge does to whoever it was made to. */
+export async function reactToPledge(
   db: Db,
   who: Settling,
-  settling: Pick<Pledge, 'id' | 'description' | 'weight' | 'toName' | 'toNpcId' | 'toFactionId'>,
-  status: Exclude<PledgeStatus, 'OPEN'>,
-  outcome: string | null,
-  sceneTurn: number,
+  pledge: Settled,
+  status: PledgeStatus,
+  atFault: boolean,
   dryRun = false
-): Promise<WorldChange[]> {
-  // Somebody the world had no record of when the promise was made may be in
-  // it by now.
-  const pledge = settling.toNpcId || settling.toFactionId
-    ? settling
-    : { ...settling, ...(await whoIs(db, who.campaignId, settling.toName)) }
-  if (!dryRun) {
-    await db.pledge.update({ where: { id: pledge.id }, data: { status, outcome, turnSettled: sceneTurn, overdueSince: null } })
-  }
-  const feeling = feelingAbout(pledge.weight, status)
-  if (!feeling) return []
-
-  const kept = status === 'KEPT'
-  const why = `${kept ? 'kept' : 'broke'} their word: ${pledge.description}`
-  const changes: WorldChange[] = []
-
-  // A faction's memory is whoever leads it.
-  const holder = pledge.toNpcId
-    ? await db.nPC.findFirst({ where: { id: pledge.toNpcId, isAlive: true }, select: { id: true, name: true, importance: true } })
-    : pledge.toFactionId
-      ? await db.nPC.findFirst({
-          where: { factionId: pledge.toFactionId, factionRole: 'LEADER', isAlive: true },
-          select: { id: true, name: true, importance: true },
-        })
-      : null
+): Promise<void> {
+  const feeling = feelingAbout(pledge.weight, status, atFault)
+  if (!feeling) return
+  const holder = await pledgeHolder(db, pledge)
   if (holder) {
-    const next = feel(who.relationships[holder.id], feeling, why)
+    const next = feel(who.relationships[holder.id], feeling, whatTheyDid(status, atFault, pledge.description))
     who.relationships[holder.id] = next
     const importance = importanceForRegard(next)
     if (importance > holder.importance && !dryRun) {
@@ -150,10 +150,10 @@ export async function settlePledge(
 
   // Something said in passing is between two people. More than that, given
   // to a faction, is a matter of record.
-  if (pledge.toFactionId && pledge.weight >= 2) {
+  if (pledge.toFactionId && pledge.weight >= 2 && (status !== 'FAILED' || atFault)) {
     const key = { characterId_factionId: { characterId: who.characterId, factionId: pledge.toFactionId } }
     const before = (await db.factionStanding.findUnique({ where: key }))?.value ?? 0
-    const value = Math.max(STANDING_MIN, Math.min(STANDING_MAX, before + (kept ? 1 : -1)))
+    const value = Math.max(STANDING_MIN, Math.min(STANDING_MAX, before + (status === 'KEPT' ? 1 : -1)))
     if (value !== before && !dryRun) {
       await db.factionStanding.upsert({
         where: key,
@@ -162,25 +162,60 @@ export async function settlePledge(
       })
     }
   }
+}
+
+const whatTheyDid = (status: PledgeStatus, atFault: boolean, description: string) =>
+  `${status === 'KEPT' ? 'kept their word' : status === 'BROKEN' ? 'broke their word' : atFault ? 'made their own promise impossible' : 'could not keep their word'}: ${description}`
+
+/**
+ * End a pledge and land what it earned or cost. The caller owns the
+ * character row, so feelings are changed on the map it passes and saved by
+ * it. Returns the world events to record.
+ */
+export async function settlePledge(
+  db: Db,
+  who: Settling,
+  settling: Settled,
+  status: Exclude<PledgeStatus, 'OPEN'>,
+  outcome: string | null,
+  sceneTurn: number,
+  dryRun = false,
+  /** FAILED only. */
+  failure: { atFault: boolean; toUnaware: boolean; endedByEventId?: string } = { atFault: false, toUnaware: false }
+): Promise<WorldChange[]> {
+  // Somebody the world had no record of when the promise was made may be in
+  // it by now.
+  const pledge = settling.toNpcId || settling.toFactionId
+    ? settling
+    : { ...settling, ...(await whoIs(db, who.campaignId, settling.toName)) }
+  const { atFault } = failure
+  const toUnaware = failure.toUnaware && (await pledgeHolder(db, pledge)) !== null
+  if (!dryRun) {
+    await db.pledge.update({
+      where: { id: pledge.id },
+      data: { status, outcome, turnSettled: sceneTurn, overdueSince: null, atFault, toUnaware, endedByEventId: failure.endedByEventId ?? null },
+    })
+  }
+  if (status === 'RELEASED') return []
+  if (!toUnaware) await reactToPledge(db, who, pledge, status, atFault, dryRun)
 
   const to = pledge.toNpcId ?? pledge.toFactionId
-  changes.push({
+  return [{
     entityType: 'CHARACTER',
     entityId: who.characterId,
     entityName: who.characterName,
     campaignId: who.campaignId,
-    field: kept ? 'promiseKept' : 'promiseBroken',
+    field: status === 'KEPT' ? 'promiseKept' : status === 'BROKEN' ? 'promiseBroken' : 'promiseFailed',
     // The promise itself, so two settled in one turn stay two events.
     previousValue: pledge.description.slice(0, 120),
     newValue: pledge.toName ?? '(nobody)',
-    reason: `${who.characterName} ${why}${outcome ? ` (${outcome})` : ''}`,
+    reason: `${who.characterName} ${whatTheyDid(status, atFault, pledge.description)}${outcome ? ` (${outcome})` : ''}`,
     significant: true,
     importance: pledge.weight >= 3 ? 'MAJOR' : 'NORMAL',
     originLocationId: who.locationId ?? null,
     relatedIds: to ? [to] : [],
     ...(who.origin ? { origin: who.origin } : {}),
-  })
-  return changes
+  }]
 }
 
 /** Everything a scene reported about one character's promises. */
@@ -192,8 +227,9 @@ export async function applyPledgeChanges(
 ): Promise<WorldChange[]> {
   if (reported.length === 0) return []
   const changes: WorldChange[] = []
-  const meta = await db.worldMeta.findUnique({ where: { campaignId: who.campaignId }, select: { totalElapsedGameHours: true } })
+  const meta = await db.worldMeta.findUnique({ where: { campaignId: who.campaignId }, select: { totalElapsedGameHours: true, simulationTurn: true } })
   const now = meta?.totalElapsedGameHours ?? 0
+  const simulationTurn = meta?.simulationTurn ?? 0
   const due = (days: number | undefined) => (days !== undefined && days >= 0 ? now + days * 24 : null)
 
   for (const change of reported) {
@@ -211,6 +247,7 @@ export async function applyPledgeChanges(
       )
       if (same) continue
       const { toName, toNpcId, toFactionId } = await whoIs(db, who.campaignId, to)
+      const needsNpcId = (await whoIs(db, who.campaignId, change.needs_alive?.trim() || null)).toNpcId
       await db.pledge.create({
         data: {
           campaignId: who.campaignId,
@@ -218,6 +255,10 @@ export async function applyPledgeChanges(
           toName,
           toNpcId,
           toFactionId,
+          needsNpcId,
+          aboutIds: await idsNamed(db, who.campaignId, change.about ?? []),
+          sinceTurn: simulationTurn,
+          checkedTurn: simulationTurn,
           description,
           weight: WEIGHTS[change.weight ?? 'given'],
           dueAtHours: due(change.due_in_days),
@@ -239,6 +280,10 @@ export async function applyPledgeChanges(
       continue
     }
 
+    if (change.action === 'fail') {
+      changes.push(...(await failInScene(db, who, change, open, description, sceneTurn)))
+      continue
+    }
     const pledge = findPledge(open, description, change.to)
     if (!pledge) {
       console.warn(`  ⚠️ ${who.characterName}: no open promise matches "${description}", so nothing was settled`)
@@ -255,6 +300,38 @@ export async function applyPledgeChanges(
   return changes
 }
 
+/** It turned out in a scene that a promise cannot be kept, or whoever it was made to has now been told. */
+async function failInScene(
+  db: Db,
+  who: Settling,
+  change: PledgeChange,
+  open: Pledge[],
+  description: string,
+  sceneTurn: number
+): Promise<WorldChange[]> {
+  const pledge = findPledge(open, description, change.to)
+  if (pledge) {
+    const needed = pledge.needsNpcId
+      ? await db.nPC.findUnique({ where: { id: pledge.needsNpcId }, select: { isAlive: true } })
+      : null
+    return settlePledge(db, who, pledge, 'FAILED', change.outcome?.trim().slice(0, MAX_TEXT) || null, sceneTurn, false, {
+      atFault: change.at_fault ?? false,
+      // With a death behind it, they hear as anybody hears of a death.
+      toUnaware: !change.they_know && needed?.isAlive === false,
+    })
+  }
+  const untold = change.they_know
+    ? findPledge(await db.pledge.findMany({ where: { characterId: who.characterId, status: 'FAILED', toUnaware: true } }), description, change.to)
+    : null
+  if (!untold) {
+    console.warn(`  ⚠️ ${who.characterName}: no promise matches "${description}", so nothing was settled`)
+    return []
+  }
+  await db.pledge.update({ where: { id: untold.id }, data: { toUnaware: false } })
+  await reactToPledge(db, who, untold, 'FAILED', change.at_fault ?? untold.atFault)
+  return []
+}
+
 /** Who a name belongs to: a person first, then a faction. */
 async function whoIs(
   db: Pick<Db, 'nPC' | 'faction'>,
@@ -269,15 +346,37 @@ async function whoIs(
   return { toName: faction?.name ?? name, toNpcId: null, toFactionId: faction?.id ?? null }
 }
 
+/** Whatever in the world goes by one of these names. */
+async function idsNamed(db: Pick<Db, 'nPC' | 'faction' | 'location' | 'quest'>, campaignId: string, names: string[]): Promise<string[]> {
+  const wanted = names.map((n) => n.trim()).filter(Boolean).slice(0, 8)
+  if (wanted.length === 0) return []
+  const where = { campaignId, OR: wanted.map((name) => ({ name: { equals: name, mode: 'insensitive' as const } })) }
+  const select = { id: true } as const
+  const rows = [
+    ...(await db.nPC.findMany({ where, select })),
+    ...(await db.faction.findMany({ where, select })),
+    ...(await db.location.findMany({ where, select })),
+    ...(await db.quest.findMany({ where, select })),
+  ]
+  return rows.map((r) => r.id)
+}
+
 /** What readers need of a character's pledges, newest first. */
 export const PLEDGE_SELECT = {
-  id: true, toName: true, description: true, weight: true, status: true, outcome: true,
-  dueAtHours: true, overdueSince: true, turnSettled: true,
+  id: true, characterId: true, toName: true, toNpcId: true, toFactionId: true, needsNpcId: true, aboutIds: true,
+  sinceTurn: true, description: true, weight: true, status: true, outcome: true,
+  dueAtHours: true, overdueSince: true, turnSettled: true, toUnaware: true,
+  needsNpc: { select: { name: true, isAlive: true } },
 } as const
-type PledgeRow = Pick<Pledge, keyof typeof PLEDGE_SELECT>
+type PledgeRow = Prisma.PledgeGetPayload<{ select: typeof PLEDGE_SELECT }>
 
 /** One line per open promise for the storyteller, most pressing first, then broken ones. */
-export function describePledges(pledges: PledgeRow[] | undefined, nowHours: number): { open: string[]; broken: string[] } {
+export function describePledges(
+  pledges: PledgeRow[] | undefined,
+  nowHours: number,
+  /** What each character has heard since that bears on it (pledgeNews.ts). */
+  news: PledgeNews = new Map()
+): { open: string[]; broken: string[]; untold: string[] } {
   const rows = pledges ?? []
   const span = (hours: number) => {
     const n = Math.max(1, Math.round(hours >= 24 ? hours / 24 : hours))
@@ -293,7 +392,9 @@ export function describePledges(pledges: PledgeRow[] | undefined, nowHours: numb
         const notes = [
           ...(p.toName ? [`to ${p.toName}`] : []),
           ...(p.weight >= 3 ? ['sworn'] : p.weight <= 1 ? ['said in passing'] : []),
+          ...(p.needsNpc?.isAlive === false ? [`CANNOT BE KEPT: ${p.needsNpc.name} is dead, and they have not heard`] : []),
           ...(left === null ? [] : [left <= 0 ? `OVERDUE by ${span(-left)}` : `due in ${span(left)}`]),
+          ...(news.has(p.id) ? [`HEARD SINCE: ${news.get(p.id)!.map((n) => n.text).join(' ')}`] : []),
         ]
         return `"${p.description}"${notes.length > 0 ? ` (${notes.join(', ')})` : ''}`
       }),
@@ -302,6 +403,10 @@ export function describePledges(pledges: PledgeRow[] | undefined, nowHours: numb
       .sort((a, b) => (b.turnSettled ?? 0) - (a.turnSettled ?? 0))
       .slice(0, 3)
       .map((p) => `"${p.description}"${p.toName ? ` (to ${p.toName})` : ''}`),
+    untold: rows
+      .filter((p) => p.status === 'FAILED' && p.toUnaware)
+      .slice(0, 3)
+      .map((p) => `"${p.description}" (to ${p.toName}${p.outcome ? `: ${p.outcome}` : ''})`),
   }
 }
 
@@ -313,12 +418,14 @@ export interface PledgeForSheet {
   due: string | null
   overdue: boolean
   /** Null while it still stands. */
-  settled: 'kept' | 'broken' | 'released' | null
+  settled: 'kept' | 'broken' | 'released' | 'failed' | null
   outcome: string | null
+  /** What they have heard since that bears on it, while it stands. */
+  news: string[]
 }
 
 /** The character sheet's view: dates and words, never weights or costs. */
-export function pledgesForSheet(pledges: PledgeRow[], nowHours: number, calendar: GeneratedCalendar | null): PledgeForSheet[] {
+export function pledgesForSheet(pledges: PledgeRow[], nowHours: number, calendar: GeneratedCalendar | null, news: PledgeNews = new Map()): PledgeForSheet[] {
   return pledges.map((p) => ({
     id: p.id,
     to: p.toName,
@@ -328,6 +435,7 @@ export function pledgesForSheet(pledges: PledgeRow[], nowHours: number, calendar
     overdue: p.status === 'OPEN' && p.dueAtHours !== null && p.dueAtHours <= nowHours,
     settled: p.status === 'OPEN' ? null : (p.status.toLowerCase() as PledgeForSheet['settled']),
     outcome: p.outcome,
+    news: p.status === 'OPEN' ? (news.get(p.id) ?? []).map((n) => n.text) : [],
   }))
 }
 

@@ -1142,7 +1142,7 @@ export async function applyCharacterChanges(
         pledgeChanges,
         currentTurnNumber
       ))
-      if (pledgeChanges.some((c) => c.action === 'keep' || c.action === 'break')) {
+      if (pledgeChanges.some((c) => c.action === 'keep' || c.action === 'break' || c.action === 'fail')) {
         updateData.relationships = relationships as unknown as Prisma.InputJsonObject
       }
     }

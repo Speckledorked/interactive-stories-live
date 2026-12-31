@@ -21,6 +21,8 @@ vi.mock('@/lib/game/debts', () => ({ summarizeDebts: vi.fn().mockReturnValue([])
 vi.mock('@/lib/game/standing', () => ({ summarizeStandings: vi.fn().mockReturnValue([]) }))
 vi.mock('@/lib/wiki/contactNpcStubs', () => ({ ensureContactNpcStubs: vi.fn() }))
 
+vi.mock('@/lib/game/pledgeNews', () => ({ loadPledgeNews: vi.fn(async () => new Map([['p1', [{ eventId: 'e', heardTurn: 1, text: 'Her brother has moved on.' }]]])) }))
+
 import { getUser } from '@/lib/auth'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
 import { prisma } from '@/lib/prisma'
@@ -85,9 +87,14 @@ describe('GET', () => {
     })
     const body = await (await GET(getRequest(), { params: { id: 'camp1', characterId: 'char1' } })).json()
     expect(body.promises).toEqual([
-      { id: 'p1', to: 'Mira', text: 'Find her brother', sworn: true, due: '2 Month 1, Year 1', overdue: true, settled: null, outcome: null },
+      { id: 'p1', to: 'Mira', text: 'Find her brother', sworn: true, due: '2 Month 1, Year 1', overdue: true, settled: null, outcome: null, news: ['Her brother has moved on.'] },
     ])
     expect(body).not.toHaveProperty('pledges')
+
+    // Anybody may open the sheet, but what Rowan has heard is Rowan's.
+    ;(getUser as any).mockResolvedValueOnce({ userId: 'somebody-else' })
+    const theirs = await (await GET(getRequest(), { params: { id: 'camp1', characterId: 'char1' } })).json()
+    expect(theirs.promises[0].news).toEqual([])
   })
 
   it('ships the campaign advancement track so a rank can be placed', async () => {

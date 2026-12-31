@@ -44,6 +44,17 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'promises-meet-the-world',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Promises keep up with the world',
+    body: [
+      'When something happens that bears on a promise you made, you now see it on your sheet under that promise once the news reaches you. A place falls, a faction collapses, somebody changes sides, or someone else gets there first.',
+      'News can settle a promise too, even while you are away. If it can no longer be kept, it ends as "could not be kept" rather than broken, unless you caused it or were already late.',
+      'Whoever you made it to learns of it in their own time. You can get there first and tell them yourself.',
+    ],
+  },
+  {
     id: 'promises-that-matter',
     version: '1.4',
     date: '2026-12-31',

@@ -58,6 +58,7 @@ vi.mock('@/lib/ai/sceneStakes', () => ({
   generateSceneStakes: vi.fn().mockResolvedValue(null),
 }));
 
+vi.mock('../deathNews', () => ({ hearOfDeaths: vi.fn(async () => undefined) }));
 vi.mock('../placeKnowledge', () => ({ learnPlaces: vi.fn(async () => undefined) }));
 
 vi.mock('../travelTime', () => ({

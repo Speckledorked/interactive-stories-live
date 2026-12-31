@@ -326,7 +326,7 @@ ${campaign.aiSystemPrompt}
 
 WORLD STATE:
 ${JSON.stringify(worldSummaryData, null, 2)}
-${characterContext}
+${worldSummaryData.the_dead?.length ? 'Nobody in the_dead is alive: do not write them as present, acting or expected. Where no player character has heard, do not say or hint that they are dead either.\n' : ''}${characterContext}
 
 LAST SCENE RESOLUTION:
 ${lastScene?.sceneResolutionText || 'This is the first scene of the campaign. There is no prior action to continue from - the character has not yet set foot in the story.'}

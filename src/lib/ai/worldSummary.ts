@@ -3,6 +3,7 @@
 // two builders (a relevance-filtered one for large campaigns, a full one
 // for small campaigns), moved out of worldState.ts's original single file.
 
+import { theDead } from './theDead'
 import { RULE_FOR_PROMPT } from './factionRuleForPrompt'
 import { pactsForPrompt } from '@/lib/game/pacts'
 import { NPC_PLEDGE_SELECT } from '@/lib/game/npcPledges'
@@ -263,6 +264,7 @@ export async function buildOptimizedWorldSummary(
   const withFeelings = whoFeelsStrongly(promptCharacters)
   const places = await loadPlacesForPrompt(campaignId, locations, promptCharacters, worldMeta, simTurn(worldMeta.simulationTurn))
   const relevantNpcs = allNpcs.filter(npc => {
+    if (!npc.isAlive) return false
     const isHighImportance = npc.importance >= 4
     const isNearby = characterLocations.size === 0 || // If no locations set, include all
       Array.from(characterLocations).some(loc => {
@@ -360,6 +362,7 @@ CAMPAIGN OVERVIEW (${summary.campaignPhase} phase, ${summary.totalScenes} scenes
     // Only relevant, discovered NPCs — fog of war: relevance alone isn't
     // enough, the party has to have actually encountered them.
     npcs: mapNpcsForPrompt(discoveredNpcs, discoveredNpcNameById, npcWitnessByNpcId, withFeelings),
+    the_dead: await theDead(campaignId, promptCharacters),
 
     // Only relevant, discovered factions. Numeric stats are deliberately
     // qualitative here, not exact — the deterministic tick needs the real
@@ -512,7 +515,7 @@ export async function buildWorldSummaryForAI(
   // relevance filtering at all (unlike buildOptimizedWorldSummary above),
   // so it's the more exposed of the two to unbounded growth in a
   // long-running, highly discovered campaign.
-  const allDiscoveredNpcs = npcs.filter(n => n.isDiscovered)
+  const allDiscoveredNpcs = npcs.filter(n => n.isDiscovered && n.isAlive)
   const discoveredNpcNameById = new Map(allDiscoveredNpcs.map(n => [n.id, n.name]))
   const discoveredNpcs = capForPrompt(allDiscoveredNpcs, MAX_NPCS_IN_PROMPT, promptPriority(withFeelings))
   const allDiscoveredFactions = factions.filter(f => f.isDiscovered)
@@ -549,6 +552,7 @@ export async function buildWorldSummaryForAI(
     characters: mapCharactersForPrompt(promptCharacters, witnessByCharacterId, metNpcNames(npcs), worldMeta.totalElapsedGameHours, await loadPledgeNews(campaignId, promptCharacters.flatMap(c => c.pledges ?? [])), campaign.statLabels, worldMeta.currentTurnNumber),
 
     npcs: mapNpcsForPrompt(discoveredNpcs, discoveredNpcNameById, npcWitnessByNpcId, withFeelings),
+    the_dead: await theDead(campaignId, promptCharacters),
 
     // Numeric stats are deliberately qualitative here, not exact — see
     // qualitativeStats.ts. The deterministic tick reads real numbers

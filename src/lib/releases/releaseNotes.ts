@@ -44,6 +44,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'deaths-far-away',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'People can die while you are elsewhere',
+    body: [
+      'Battles, struggles over who leads, the fall of a faction and the ruin of a town can now cost somebody you know their life. It is rare, and there is always a reason you can trace.',
+      'You hear of it when word reaches your character, not before. Until then the story carries on as if they were alive, because as far as you know they are.',
+      'It matters who they were. Somebody takes their place, their friends remember whose army it was, promises to them end or can no longer be kept, and an errand they gave you passes to whoever wants it done.',
+      'Nobody in the scene you are playing, near you, or in your last few scenes dies this way.',
+    ],
+  },
+  {
     id: 'favors-come-due',
     version: '1.4',
     date: '2026-12-31',

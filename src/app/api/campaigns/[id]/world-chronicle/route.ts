@@ -31,6 +31,7 @@ import { prisma } from '@/lib/prisma'
 import { getUser } from '@/lib/auth'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
 import { buildWorldEventFog } from '@/lib/api/worldEventFog'
+import { UNHEARD_DEATH } from '@/lib/game/deathNews'
 import { phraseWorldEvent } from '@/lib/game/worldEventPhrasing'
 // Not exported from this file: a route.ts may only export the names Next.js
 // reserves, and exporting these here failed `next build`. See the module.
@@ -67,6 +68,7 @@ export async function GET(
           // plans — crowd out the ones that matter. A chronicle flooded
           // with routine weather is not a browsable history, it is a log.
           significant: true,
+          NOT: UNHEARD_DEATH,
         },
         // Matches the admin route's ordering, with id as the tiebreak that
         // makes cursor paging total: turn numbers can freeze (#374), so

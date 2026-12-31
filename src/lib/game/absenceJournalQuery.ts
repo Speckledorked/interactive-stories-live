@@ -39,6 +39,7 @@
 // four rows reach players through here; the fourth (FACTION_DEFAULT) is a
 // deliberate negative discriminator — see factionDefaultDiscriminator.test.ts.
 
+import { UNHEARD_DEATH } from './deathNews'
 import { prisma } from '@/lib/prisma'
 import { buildAbsenceJournal, MAX_JOURNAL_ENTRIES, type AbsenceJournal } from './absenceJournal'
 import {
@@ -84,7 +85,7 @@ export async function loadAbsenceJournal(
   // hardcoded it.
   maxEntries: number = MAX_JOURNAL_ENTRIES
 ): Promise<AbsenceJournal> {
-  const scanWhere = { campaignId, createdAt: { gt: since } }
+  const scanWhere = { campaignId, createdAt: { gt: since }, NOT: UNHEARD_DEATH }
 
   // #524: the id set is built by iterating the SAME table the gate is
   // derived from, rather than naming models by hand.

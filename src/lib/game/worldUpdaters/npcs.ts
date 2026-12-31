@@ -12,7 +12,9 @@ import { appendBounded, GM_NOTES_BOUNDS } from '../textAppend'
 import { isUniqueConstraintViolation } from './uniqueConstraintGuard'
 import { sceneWorldChange } from './sceneWorldEvents'
 import type { WorldChange } from '../tick/types'
-import { feel, regardMap } from '../regard'
+import { applyGrudges } from '../grudges'
+
+export { GRUDGE_TRUST_DELTA, GRUDGE_TENSION_DELTA } from '../grudges'
 
 type Db = Prisma.TransactionClient
 export type NpcChange = NonNullable<WorldUpdates['npc_changes']>[number]
@@ -20,42 +22,6 @@ export type NpcChange = NonNullable<WorldUpdates['npc_changes']>[number]
 export interface NpcChangesResult {
   involvedNpcIds: string[]
   worldChanges: WorldChange[]
-}
-
-/** What killing somebody costs with each person who counted them a friend,
- *  on the -100..100 rapport meters. */
-export const GRUDGE_TRUST_DELTA = -40
-export const GRUDGE_TENSION_DELTA = 40
-
-/**
- * The dead have friends. Everyone living on record as an ALLY of the NPC a
- * player character just killed now holds it against that character.
- *
- * `killer.relationships` is updated in memory as well as in the database:
- * applyCharacterChanges runs next in the same transaction, works from this
- * same object, and writes the whole map back.
- */
-async function applyGrudges(tx: Db, campaignId: string, dead: NPC, killer: Character): Promise<void> {
-  const friend = { select: { id: true, name: true, isAlive: true } }
-  const ties = await tx.npcTie.findMany({
-    where: { campaignId, type: 'ALLY', OR: [{ npcAId: dead.id }, { npcBId: dead.id }] },
-    select: { npcA: friend, npcB: friend },
-  })
-  const mourners = ties.map((t) => (t.npcA.id === dead.id ? t.npcB : t.npcA)).filter((n) => n.isAlive)
-  if (mourners.length === 0) return
-
-  const relationships = { ...regardMap(killer.relationships) }
-  for (const mourner of mourners) {
-    relationships[mourner.id] = feel(
-      relationships[mourner.id],
-      { trust: GRUDGE_TRUST_DELTA, tension: GRUDGE_TENSION_DELTA },
-      `Killed their friend ${dead.name}`
-    )
-    console.log(`  🖤 ${mourner.name} will not forgive ${killer.name} for ${dead.name}`)
-  }
-  const data = { relationships: relationships as unknown as Prisma.InputJsonObject }
-  await tx.character.update({ where: { id: killer.id }, data })
-  killer.relationships = data.relationships as Prisma.JsonObject
 }
 
 /**

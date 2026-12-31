@@ -425,6 +425,7 @@ TIME PASSAGE:
 - Combat: minutes | Travel: hours | Investigation: hours | Rest: days
 - Travel between places takes what HOW FAR IT IS says. Never arrive early: when a character reaches another place, time_passage covers the whole road, and the prose lets that time pass. If it really was quicker (a ship, a train, a spell, most of the road covered earlier), say so in time_passage.quicker_because; otherwise the clock is moved on for you. Moving around inside a town is minutes.
 - What a place is like RIGHT NOW is under KNOWN LOCATIONS. Ruins look ruined, emptied streets are empty, and where trade is cut off shelves are bare and what is left costs more. Show it to whoever is there, and never describe a place as it was before.
+- Nobody listed under THE DEAD is alive: they never appear, speak, send word or act. A character who has not heard still speaks of them as living, and scene_text must not say or hint otherwise until somebody who would know tells them, or they find it out for themselves. People who lived near it, served beside them or loved them know, and the first thing they do when somebody asks for the dead, or has business with them, is say plainly that they are dead.
 - A place marked KNOWN TO is news to anybody else: they cannot name it, find it or say how it stands until somebody tells them. Name it aloud in scene_text when they are told, and they know it from then on.
 - Somebody from another world knows that world the way anybody would and has never heard of this one; somebody from here has never heard of theirs. Neither recognizes the other's places, customs or names for things until they are explained.
 - REQUIRED on every response — time_passage.hours or time_passage.days must always be present, even when the answer is 0. A response missing it fails validation and gets bounced back to you for correction.
@@ -1177,7 +1178,7 @@ ${buildCharactersSection(world_summary.characters)}
 
 IMPORTANT NPCs:
 ${buildNpcsSection(world_summary.npcs, world_summary.factions)}
-
+${world_summary.the_dead?.length ? `\nTHE DEAD:\n${world_summary.the_dead.map((d) => `- ${d}`).join('\n')}\n` : ''}
 FACTIONS:
 ${buildFactionsSection(world_summary.factions, world_summary.characters)}
 

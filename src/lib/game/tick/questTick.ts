@@ -31,6 +31,7 @@
 // learn of its giver's death only when that faction's turn came round.
 
 import { TickContext, TickHandlerResult, WorldChange } from './types'
+import { whoHeardOfDeaths } from './pledgeTick'
 import { appendBounded, QUEST_PROGRESS_BOUNDS } from '../textAppend'
 
 interface QuestHeir {
@@ -134,6 +135,14 @@ export async function tickQuests(ctx: TickContext): Promise<TickHandlerResult> {
     select: { name: true, attacker: { select: { name: true } }, defender: { select: { name: true } } },
   })
 
+  // The log is the party's, so it learns of a death when one of them does.
+  const deadGivers = quests.flatMap((q) => (q.givenByNpc && !q.givenByNpc.isAlive ? [q.givenByNpc.id] : []))
+  const party = deadGivers.length === 0 ? [] : await ctx.db.character.findMany({
+    where: { campaignId: ctx.campaignId, isAlive: true }, select: { id: true },
+  })
+  const heardOf = await whoHeardOfDeaths(ctx, deadGivers)
+  const known = (npcId: string) => party.length === 0 || party.some((c) => heardOf(npcId, c.id))
+
   const changes: WorldChange[] = []
 
   for (const quest of quests) {
@@ -150,7 +159,7 @@ export async function tickQuests(ctx: TickContext): Promise<TickHandlerResult> {
     const { givenByNpc: npc, givenByFaction: faction } = quest
     let lost: { id: string; name: string; kind: 'npc' | 'faction' } | null = null
     let heir: QuestHeir | null = null
-    if (npc && !npc.isAlive) {
+    if (npc && !npc.isAlive && known(npc.id)) {
       lost = { id: npc.id, name: npc.name, kind: 'npc' }
       heir = decideQuestHeir(npc.faction && { ...npc.faction, leaders: npc.faction.members })
     } else if (!npc && faction && !faction.isActive) {

@@ -45,6 +45,7 @@ import { extractAndApplyConsequences } from './consequences'
 import { formatRollReceipt } from './resolution'
 import { mechanicsUnavailableDetails, type MechanicsUnavailableInput } from '@/lib/game/mechanicsUnavailable'
 import { elapsedInGameHours, resolveWorldTurnHours } from './tick/pacing'
+import { hearOfDeaths } from './deathNews'
 import { learnPlaces } from './placeKnowledge'
 import { hoursTravelled, whereTheyStand } from './travelTime'
 import { ensureSurgeCorruptionChanges } from './corruption'
@@ -346,6 +347,7 @@ async function performResolution(
     } catch (error) {
       console.error('⚠️  Place knowledge failed (non-critical):', error)
     }
+    await hearOfDeaths(campaignId, simTurn(worldMeta.simulationTurn), aiResponse.scene_text || '', witnessCharacterIds)
 
     // 6.05. Apply the scene progress ledger — what this exchange
     // established/resolved, replacing re-derivation from raw prose (see

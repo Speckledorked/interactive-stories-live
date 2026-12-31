@@ -20,6 +20,7 @@ import { isSevereWeather } from '../tick/weatherTick'
 import { roadsFrom } from '../journeys'
 import { asBelieved, whatTheyKnow } from '../placeKnowledge'
 import { shortestPath, type AdjacencyEdge } from '../worldGraph'
+import { roadsClosed } from '../terrain'
 import { roadsBetween } from './geography'
 import { placeOnMap } from './layout'
 import { hiddenNames, isWritten, keepOn, namedOn, pictureKey, readNames, type Picture } from './picture'
@@ -52,6 +53,8 @@ export interface MapPlace {
 }
 export interface MapRoad { a: string; b: string }
 export interface MapTrade { id: string; holderId: string; through: string[]; state: 'OPEN' | 'BLOCKADED' | 'STORM' }
+/** A battle not long ago, as it was told. */
+export interface MapBattle { placeId: string; says: string }
 export interface MapArmy {
   factionId: string
   strength: 'thin' | 'ready' | 'strong'
@@ -84,6 +87,7 @@ export interface WorldMapView {
   roads: MapRoad[]
   trade: MapTrade[]
   armies: MapArmy[]
+  battles: MapBattle[]
   wars: MapWar[]
   /** In the order they were founded, which is what their colors go by. */
   factions: Array<{ id: string; name: string }>
@@ -107,7 +111,7 @@ async function drawMissing(
 }
 
 async function drawOneWorld(
-  campaignId: string, places: Array<{ id: string; mapX: number | null; mapY: number | null; landmass: string | null; region: string | null; name: string }>, edges: AdjacencyEdge[], picture: Picture | null
+  campaignId: string, places: Array<{ id: string; mapX: number | null; mapY: number | null; landmass: string | null; region: string | null; terrain: string | null; name: string }>, edges: AdjacencyEdge[], picture: Picture | null
 ): Promise<boolean> {
   let roadsChanged = false
   const placed = new Map(places.flatMap((p) => (p.mapX !== null && p.mapY !== null ? [[p.id, { x: p.mapX, y: p.mapY }] as const] : [])))
@@ -127,7 +131,7 @@ async function drawOneWorld(
     Object.assign(p, { mapX: spot.x, mapY: spot.y, ...land })
     if (named && count > 0) {
       // The picture says how far off it really is.
-      const roads = roadsBetween(places.flatMap((o) => (o.mapX !== null && o.mapY !== null ? [{ id: o.id, x: o.mapX, y: o.mapY }] : [])))
+      const roads = roadsBetween(places.flatMap((o) => (o.mapX !== null && o.mapY !== null ? [{ id: o.id, x: o.mapX, y: o.mapY, terrain: o.terrain }] : [])))
         .filter((r) => r.locationAId === p.id || r.locationBId === p.id)
       if (roads.length > 0) {
         await prisma.$transaction([
@@ -140,6 +144,9 @@ async function drawOneWorld(
   }
   return roadsChanged
 }
+
+/** How many turns a battle is marked on the map for. */
+const LATELY = 8
 
 export interface Viewer { userId: string; role: CampaignRole; everything?: boolean }
 
@@ -186,6 +193,15 @@ export async function worldMapFor(campaignId: string, { userId, role, everything
     }),
     prisma.faction.findMany({ where: { campaignId, leaderCharacterId: { in: own.map((c) => c.id) } }, select: { id: true } }),
   ])
+  const fought = await prisma.worldEvent.findMany({
+    where: {
+      campaignId, type: 'faction.battle', originLocationId: { not: null }, turnNumber: { gte: turn - LATELY },
+      // Word of it that came to them garbled is not something to draw.
+      ...(lifted ? {} : { witnesses: { some: { characterId: { in: own.map((c) => c.id) }, distorted: false } } }),
+    },
+    orderBy: [{ turnNumber: 'desc' }, { id: 'asc' }], take: 40,
+    select: { targetId: true, relatedIds: true, originLocationId: true, reason: true },
+  })
   const picture: Picture | null = campaign?.mapPicture ? { ...campaign.mapPicture, names: readNames(campaign.mapPicture.names) } : null
   const edges = await drawMissing(campaignId, truth, drawnEdges, picture)
     ? await prisma.locationAdjacency.findMany({ where: { campaignId }, select: { locationAId: true, locationBId: true, distance: true } })
@@ -201,6 +217,7 @@ export async function worldMapFor(campaignId: string, { userId, role, everything
   const powers = new Map(factions.map((f) => [f.id, f]))
   const at = new Map(places.map((p) => [p.id, p]))
   const seen = (id: string | null): string | null => (id && known.has(id) ? id : null)
+  const closed = (id: string) => sees(id) && roadsClosed(at.get(id)!)
   const stormy = (id: string) => sees(id) && isSevereWeather(at.get(id)!.weather, at.get(id)!.weatherSeverity)
   const people = places.map((p) => p.population ?? 0).sort((a, b) => a - b)
   const share = (n: number) => people.filter((p) => p <= n).length / people.length
@@ -228,7 +245,7 @@ export async function worldMapFor(campaignId: string, { userId, role, everything
     trade.push({
       id: r.id, holderId: from.ownerFactionId,
       through: path?.every((id) => known.has(id)) ? path : [from.id, to.id],
-      state: shut(r) ? 'BLOCKADED' : stormy(from.id) || stormy(to.id) ? 'STORM' : 'OPEN',
+      state: shut(r) ? 'BLOCKADED' : closed(from.id) || closed(to.id) ? 'STORM' : 'OPEN',
     })
   }
 
@@ -259,6 +276,12 @@ export async function worldMapFor(campaignId: string, { userId, role, everything
     })
   }
 
+  // The latest fight at each place, by whoever they know, where they know.
+  const battles = fought
+    .filter((b, i) => fought.findIndex((o) => o.originLocationId === b.originLocationId) === i)
+    .filter((b) => known.has(b.originLocationId!) && powers.has(b.targetId) && b.relatedIds.every((id) => powers.has(id) || known.has(id)))
+    .map((b) => ({ placeId: b.originLocationId!, says: b.reason }))
+
   return {
     turn,
     charted: Array.isArray(campaign?.mapSeas),
@@ -284,7 +307,7 @@ export async function worldMapFor(campaignId: string, { userId, role, everything
       written: picture !== null && !p.world && isWritten(picture, p.name, { x: p.mapX!, y: p.mapY! }),
     })),
     roads: edges.filter((e) => known.has(e.locationAId) && known.has(e.locationBId)).map((e) => ({ a: e.locationAId, b: e.locationBId })),
-    trade, armies: hosts,
+    trade, armies: hosts, battles,
     wars: talkedOf.filter((w) => powers.has(w.attackerFactionId) && powers.has(w.defenderFactionId)).map((w) => ({
       id: w.id, name: w.name, attackerId: w.attackerFactionId, defenderId: w.defenderFactionId,
       placeId: seen(w.contestedLocationId), standing: describeWarMomentum(w.momentum),

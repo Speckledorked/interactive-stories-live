@@ -19,10 +19,10 @@ type Tx = Prisma.TransactionClient
 
 /** Roads follow the ground. Those of a place not on the map yet stay as they are. */
 async function remakeRoads(tx: Tx, campaignId: string): Promise<void> {
-  const placed = await tx.location.findMany({ where: { campaignId, world: null, mapX: { not: null }, mapY: { not: null } }, select: { id: true, mapX: true, mapY: true }, orderBy: { id: 'asc' } })
+  const placed = await tx.location.findMany({ where: { campaignId, world: null, mapX: { not: null }, mapY: { not: null } }, select: { id: true, mapX: true, mapY: true, terrain: true }, orderBy: { id: 'asc' } })
   const ids = placed.map((p) => p.id)
   await tx.locationAdjacency.deleteMany({ where: { campaignId, locationAId: { in: ids }, locationBId: { in: ids } } })
-  const roads = roadsBetween(placed.map((p) => ({ id: p.id, x: p.mapX!, y: p.mapY! })))
+  const roads = roadsBetween(placed.map((p) => ({ id: p.id, x: p.mapX!, y: p.mapY!, terrain: p.terrain })))
   if (roads.length > 0) await tx.locationAdjacency.createMany({ data: roads.map((r) => ({ campaignId, ...r })), skipDuplicates: true })
 }
 

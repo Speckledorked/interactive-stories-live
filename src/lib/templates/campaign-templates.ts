@@ -563,11 +563,11 @@ export async function ensureDefaultAdjacency(campaignId: string, prisma: any): P
     where: { campaignId, world: null },
     // Stable order in, stable graph out — see buildDefaultAdjacency.
     orderBy: { id: 'asc' },
-    select: { id: true, mapX: true, mapY: true },
+    select: { id: true, mapX: true, mapY: true, terrain: true },
   })
   // Where every place has a spot on the map, the roads follow the ground.
-  const spots = locations.flatMap((l: { id: string; mapX?: number | null; mapY?: number | null }) =>
-    (typeof l.mapX === 'number' && typeof l.mapY === 'number' ? [{ id: l.id, x: l.mapX, y: l.mapY }] : []))
+  const spots = locations.flatMap((l: { id: string; mapX?: number | null; mapY?: number | null; terrain?: string | null }) =>
+    (typeof l.mapX === 'number' && typeof l.mapY === 'number' ? [{ id: l.id, x: l.mapX, y: l.mapY, terrain: l.terrain }] : []))
   const edges = spots.length === locations.length
     ? roadsBetween(spots)
     : buildDefaultAdjacency(locations.map((l: { id: string }) => l.id))

@@ -41,7 +41,8 @@ import { HIGH_BAND_MIN, MEDIUM_BAND_MIN, band } from './factionTick'
 import { TickContext, TickHandlerResult, WorldChange, clamp, findRivalId } from './types'
 import { EVENT_CAUSES, warOver, type CauseRef } from './causes'
 import { TIE_INCLUDE, factionTies } from '../tieGraph'
-import { fieldStrength } from '../armies'
+import { sideStrength } from '../armies'
+import { biteOf } from '../terrain'
 import { decideArcDelta, decideArcResolution } from '../arc'
 import { rosterFactionFilter } from './capOrdering'
 import { isSevereWeather } from './weatherTick'
@@ -637,12 +638,12 @@ async function resolveWarProgress(
     }),
     ctx.db.location.findMany({
       where: { campaignId: ctx.campaignId },
-      select: { id: true, ownerFactionId: true, weather: true, weatherSeverity: true },
+      select: { id: true, ownerFactionId: true, weather: true, weatherSeverity: true, terrain: true },
     }),
   ])
   const supplyOwnerByLocationId = new Map(supplyLocations.map((l) => [l.id, l.ownerFactionId]))
   const supplyWeatherByLocationId = new Map(
-    supplyLocations.map((l) => [l.id, { condition: l.weather, severity: l.weatherSeverity }])
+    supplyLocations.map((l) => [l.id, { condition: l.weather, severity: biteOf(l.terrain, l.weatherSeverity) }])
   )
   const supplyOwnedCounts = new Map<string, number>()
   for (const l of supplyLocations) {
@@ -697,8 +698,9 @@ async function resolveWarProgress(
       continue
     }
 
-    const attackerMilitaryTotal = attackerSide.reduce((sum, p) => sum + fieldStrength(p.faction), 0)
-    const defenderMilitaryTotal = defenderSide.reduce((sum, p) => sum + fieldStrength(p.faction), 0)
+    const prize = supplyLocations.find((l) => l.id === war.contestedLocationId)
+    const attackerMilitaryTotal = sideStrength(attackerSide.map((p) => p.faction), prize)
+    const defenderMilitaryTotal = sideStrength(defenderSide.map((p) => p.faction), prize)
 
     // The attacker needs a working supply route to the front — evaluated
     // from the attacker's perspective: a route touching the contested

@@ -247,6 +247,7 @@ function onWorld(view: WorldMapView, world: string | null): WorldMapView {
     roads: view.roads.filter((r) => there.has(r.a) && there.has(r.b)),
     trade: view.trade.filter((t) => t.through.every((id) => there.has(id))),
     armies: view.armies.filter((a) => there.has(a.at)),
+    battles: view.battles.filter((b) => there.has(b.placeId)),
     ...(world ? { picture: null, seas: [], wars: [], factions: [] } : {}),
   }
 }
@@ -566,6 +567,15 @@ function Chart({ view, shown, kind, selected, onSelect, backdrop, moving, onMove
             <circle cy={-20} r={3.5} fill="var(--map-land)" />
           </g>
         )}
+        {shown.armies && view.battles.map((b) => {
+          const p = at.get(b.placeId)!
+          return (
+            <g key={`battle-${b.placeId}`} transform={`translate(${p.x - 20 * px} ${p.y - 14 * px}) scale(${px})`} pointerEvents="none">
+              <path d={CROSSED} stroke="var(--map-land)" strokeWidth={5} strokeLinecap="round" fill="none" />
+              <path d={CROSSED} stroke="var(--map-blood)" strokeWidth={2.2} strokeLinecap="round" fill="none" />
+            </g>
+          )
+        })}
         {[...fighting].map((id) => {
           const p = at.get(id)!
           return <circle key={id} className="world-map-fight" cx={p.x} cy={p.y - 7 * px} r={23 * px} fill="none" stroke="var(--map-blood)" strokeWidth={2 * px} pointerEvents="none" />
@@ -586,6 +596,9 @@ function Chart({ view, shown, kind, selected, onSelect, backdrop, moving, onMove
     </div>
   )
 }
+
+/** Two swords, crossed. */
+const CROSSED = 'M-7 -7L7 7M7 -7L-7 7M-7 3L-3 7M7 3L3 7'
 
 /** Half the room a place's drawing takes up. */
 const markOf = (p: MapPlace) => 11 + p.size * 2.5
@@ -673,6 +686,7 @@ function sayArmy(view: WorldMapView, army: MapArmy): string {
   if (army.doing === 'HOME') return `At home in ${at}`
   if (army.doing === 'FIGHTING') return `Fighting at ${at}${against}`
   const road = next ? `On the road from ${at} to ${next}` : `At ${at}`
+
   if (army.doing === 'RETURNING') return `${road}, going home`
   return `${road}${bound && bound !== next ? `, bound for ${bound}` : ''}${against}`
 }
@@ -723,6 +737,7 @@ function Powers({ view }: { view: WorldMapView }) {
         <Key says="Trade cut off"><line x1="2" y1="8" x2="30" y2="8" stroke="var(--map-blood)" strokeWidth="3" strokeDasharray="1 7" strokeLinecap="round" /></Key>
         <Key says="Land being fought over"><path d="M4 14L12 2M12 14L20 2M20 14L28 2" stroke="var(--map-blood)" strokeWidth="3" opacity="0.6" /></Key>
         <Key says="An army, with more bars the stronger it is"><g transform="translate(16 8.5) scale(0.75)"><path d="M-8 -11h16v15l-8 6l-8 -6Z" fill="var(--map-ink)" /><rect x="-5" y="-7.5" width="10" height="2" fill="var(--map-land)" /><rect x="-5" y="-3.5" width="10" height="2" fill="var(--map-land)" /></g></Key>
+        <Key says="A battle not long ago"><path d={CROSSED} transform="translate(16 8) scale(0.8)" stroke="var(--map-blood)" strokeWidth="2.6" strokeLinecap="round" fill="none" /></Key>
         <Key says="Where characters are"><path d="M16 13l-5 -9h10Z" fill="var(--map-blood)" /></Key>
       </dl>
     </div>
@@ -742,6 +757,7 @@ function PlaceCard({ campaignId, view, place, onClose, onMove }: { campaignId: s
   const holder = nameIn(view, place.holderId)
   const war = view.wars.find((w) => w.placeId === place.id)
   const armies = view.armies.filter((a) => a.at === place.id || a.next === place.id || a.bound === place.id)
+  const battle = view.battles.find((b) => b.placeId === place.id)
   const trade = view.trade.filter((t) => t.through[0] === place.id || t.through[t.through.length - 1] === place.id)
   const roads = view.roads.flatMap((r) => (r.a === place.id ? [r.b] : r.b === place.id ? [r.a] : []))
   const facts = [CONDITION[place.condition], place.stormy && 'Under a severe storm'].filter(Boolean)
@@ -771,6 +787,7 @@ function PlaceCard({ campaignId, view, place, onClose, onMove }: { campaignId: s
           {armies.map((a) => <li key={a.factionId}><span className="text-myth-ink">{nameIn(view, a.factionId)}.</span> {sayArmy(view, a)}.</li>)}
         </Part>
       )}
+      {battle && <Part title="Fought not long ago"><li>{battle.says}.</li></Part>}
       {trade.length > 0 && (
         <Part title="Trade">
           {trade.map((t) => (

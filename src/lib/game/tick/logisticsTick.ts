@@ -40,6 +40,8 @@
 // same-tick plumbing through warTick.ts.
 
 import { TickContext, TickHandlerResult, WorldChange, clamp } from './types'
+import { hostileGround } from '../armies'
+import { biteOf } from '../terrain'
 import { AdjacencyEdge, nearestLocation } from '../worldGraph'
 import { isSevereWeather } from './weatherTick'
 import { deriveConditionTags } from './locationConditionTick'
@@ -301,7 +303,7 @@ export function decideSupplyRouteCreation(
 export async function tickLogistics(ctx: TickContext): Promise<TickHandlerResult> {
   const locations = await ctx.db.location.findMany({
     where: { campaignId: ctx.campaignId },
-    select: { id: true, name: true, resourceSlots: true, ownerFactionId: true, weather: true, weatherSeverity: true, population: true, conditionScore: true },
+    select: { id: true, name: true, resourceSlots: true, ownerFactionId: true, weather: true, weatherSeverity: true, terrain: true, population: true, conditionScore: true },
   })
   if (locations.length === 0) return { changes: [] }
 
@@ -309,7 +311,7 @@ export async function tickLogistics(ctx: TickContext): Promise<TickHandlerResult
   // severe weather at either end of a route breaks it (see
   // hasWorkingRoute).
   const weatherByLocationId = new Map(
-    locations.map((l) => [l.id, { condition: l.weather, severity: l.weatherSeverity }])
+    locations.map((l) => [l.id, { condition: l.weather, severity: biteOf(l.terrain, l.weatherSeverity) }])
   )
 
   const [routes, adjacencyRows] = await Promise.all([
@@ -357,12 +359,20 @@ export async function tickLogistics(ctx: TickContext): Promise<TickHandlerResult
   }
 
   // Sync blockade state from wars currently sieging a location — same
-  // war-presence signal tickLocationCondition (#109) already reads.
-  const escalatingWars = await ctx.db.war.findMany({
-    where: { campaignId: ctx.campaignId, status: 'ESCALATING', contestedLocationId: { not: null } },
-    select: { contestedLocationId: true },
-  })
-  const contestedLocationIds = new Set(escalatingWars.map((w) => w.contestedLocationId))
+  // war-presence signal tickLocationCondition (#109) already reads — and
+  // from armies camped on ground an enemy of theirs holds.
+  const [escalatingWars, armies] = await Promise.all([
+    ctx.db.war.findMany({
+      where: { campaignId: ctx.campaignId, status: 'ESCALATING' },
+      select: { id: true, contestedLocationId: true, participants: { select: { factionId: true, side: true } } },
+    }),
+    ctx.db.army.findMany({ where: { campaignId: ctx.campaignId, warId: { not: null }, nextLocationId: null }, select: { factionId: true, warId: true, locationId: true } }),
+  ])
+  const ownerOf = new Map(locations.map((l) => [l.id, l.ownerFactionId]))
+  const contestedLocationIds = new Set([
+    ...escalatingWars.map((w) => w.contestedLocationId),
+    ...armies.filter((a) => hostileGround(a.factionId, ownerOf.get(a.locationId) ?? null, escalatingWars.find((w) => w.id === a.warId)) === 'ENEMY').map((a) => a.locationId),
+  ])
 
   for (const route of routes) {
     const shouldBeBlockaded = contestedLocationIds.has(route.fromLocationId) || contestedLocationIds.has(route.toLocationId)

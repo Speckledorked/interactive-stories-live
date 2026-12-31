@@ -9,11 +9,15 @@
 
 import { TickContext, TickHandlerResult, WorldChange, band, clamp } from './types'
 import { contestOver, fell, warOver } from './causes'
+import { hostileGround } from '../armies'
 import type { Season } from '../calendar'
 
 const WAR_DAMAGE = 8
 const CONTEST_STRAIN = 2
 const PEACETIME_RECOVERY = 1
+/** What an army costs a place each turn it stops there, living off it. Its own
+ *  faction's ground is where it is fed from, and its allies go easier. */
+const QUARTERING = { OWN: 0, FRIENDLY: 1, STRANGERS: 2, ENEMY: 3 }
 // STABLE midpoint (see deriveConditionTags below) — peacetime recovery
 // pulls a damaged/ruined place back toward this, never past it. An
 // already-thriving location has nothing to recover FROM and just holds;
@@ -92,7 +96,8 @@ export function explainConditionDrift(
   warPresent: boolean,
   isContested: boolean,
   seasonModifier: number = 0,
-  rebuilding: boolean = false
+  rebuilding: boolean = false,
+  quartering: number = 0
 ): ConditionDriftExplanation {
   let delta: number
   const reasoning: string[] = [`Current condition: ${location.conditionScore}/100.`]
@@ -116,6 +121,11 @@ export function explainConditionDrift(
     reasoning.push(`At peace and already at or above the ${BASELINE_CONDITION}-point baseline — holding steady, nothing left to recover.`)
   }
 
+  if (quartering > 0) {
+    reasoning.push(`An army is living off the place, costing it ${quartering}.`)
+    delta = Math.min(delta, 0) - quartering
+  }
+
   if (seasonModifier !== 0) {
     reasoning.push(`Season modifier: ${seasonModifier > 0 ? '+' : ''}${seasonModifier}.`)
     delta += seasonModifier
@@ -132,9 +142,10 @@ export function decideConditionDrift(
   warPresent: boolean,
   isContested: boolean,
   seasonModifier: number = 0,
-  rebuilding: boolean = false
+  rebuilding: boolean = false,
+  quartering: number = 0
 ): ConditionDriftDecision {
-  return { nextConditionScore: explainConditionDrift(location, warPresent, isContested, seasonModifier, rebuilding).nextConditionScore }
+  return { nextConditionScore: explainConditionDrift(location, warPresent, isContested, seasonModifier, rebuilding, quartering).nextConditionScore }
 }
 
 export type ConditionTag = 'ABANDONED' | 'RUINED' | 'DAMAGED' | 'STABLE' | 'PROSPEROUS' | 'CONTESTED'
@@ -170,11 +181,23 @@ export async function tickLocationCondition(ctx: TickContext): Promise<TickHandl
   // ESCALATING war — checked fresh each tick, after tickWars has already
   // run this turn (see TICK_HANDLERS ordering in worldTick.ts), so a war
   // that resolved this same turn no longer counts.
-  const warsContestingLocations = await ctx.db.war.findMany({
-    where: { campaignId: ctx.campaignId, status: 'ESCALATING', contestedLocationId: { not: null } },
-    select: { contestedLocationId: true },
-  })
-  const locationIdsAtWar = new Set(warsContestingLocations.map((w) => w.contestedLocationId))
+  const [wars, armies] = await Promise.all([
+    ctx.db.war.findMany({
+      where: { campaignId: ctx.campaignId, status: 'ESCALATING' },
+      select: { id: true, contestedLocationId: true, participants: { select: { factionId: true, side: true } } },
+    }),
+    ctx.db.army.findMany({
+      where: { campaignId: ctx.campaignId, nextLocationId: null },
+      select: { factionId: true, warId: true, locationId: true, faction: { select: { name: true } } },
+      orderBy: { factionId: 'asc' },
+    }),
+  ])
+  const locationIdsAtWar = new Set(wars.map((w) => w.contestedLocationId))
+  // Where a war is being fought the armies are the war, already counted.
+  const quartered = (l: { id: string; ownerFactionId: string | null }) => locationIdsAtWar.has(l.id) ? [] : armies
+    .filter((a) => a.locationId === l.id)
+    .map((a) => ({ ...a, cost: QUARTERING[hostileGround(a.factionId, l.ownerFactionId, wars.find((w) => w.id === a.warId))] }))
+    .filter((a) => a.cost > 0)
 
   const ownerIds = [
     ...new Set(
@@ -187,12 +210,14 @@ export async function tickLocationCondition(ctx: TickContext): Promise<TickHandl
         select: { id: true, name: true, resources: true, stability: true },
       })
     : []
-  const rebuilding = decideRebuilding(locations, owners, locationIdsAtWar)
+  // Nor does anybody rebuild around an army that is eating the place.
+  const rebuilding = decideRebuilding(locations.filter((l) => quartered(l).length === 0), owners, locationIdsAtWar)
 
   const changes: WorldChange[] = []
 
   for (const location of locations) {
     const warPresent = locationIdsAtWar.has(location.id)
+    const guests = quartered(location)
     // The season's nudge on drift (winter bites, spring heals) — 0 when
     // the campaign has no season in hand, and 0 when the location is
     // already at/above the BASELINE_CONDITION baseline: seasons only bite
@@ -203,7 +228,7 @@ export async function tickLocationCondition(ctx: TickContext): Promise<TickHandl
       ctx.season && location.conditionScore < BASELINE_CONDITION
         ? SEASON_CONDITION_MODIFIER[ctx.season]
         : 0
-    const decision = decideConditionDrift(location, warPresent, location.isContested, seasonModifier, rebuilding.has(location.id))
+    const decision = decideConditionDrift(location, warPresent, location.isContested, seasonModifier, rebuilding.has(location.id), guests.reduce((sum, a) => sum + a.cost, 0))
     if (decision.nextConditionScore === location.conditionScore) continue
 
     if (!ctx.dryRun) {
@@ -227,6 +252,8 @@ export async function tickLocationCondition(ctx: TickContext): Promise<TickHandl
       })
     }
 
+    // Worth telling when a place an army is living off drops a rung.
+    const strippedBare = guests.length > 0 && deriveConditionTags(location.conditionScore, false)[0] !== deriveConditionTags(decision.nextConditionScore, false)[0]
     // Worth telling once: the turn a broken place is fit to live in again.
     const backOnItsFeet = location.conditionScore < STABLE_MIN && decision.nextConditionScore >= STABLE_MIN
 
@@ -240,11 +267,15 @@ export async function tickLocationCondition(ctx: TickContext): Promise<TickHandl
       newValue: decision.nextConditionScore,
       causes: warPresent
         ? [warOver(location.id)]
+        : guests.length > 0
+        ? [{ type: ['faction.armyPassed', 'faction.armyArrived', 'faction.battle'], involves: [location.id], within: 15 }]
         : location.isContested
           ? [contestOver(location.id)]
           : [{ type: ['faction.warResolved', 'faction.warEnded'], involves: [location.id], within: 60 }],
       reason: warPresent
         ? `Ongoing war ravages ${location.name}`
+        : guests.length > 0
+        ? `${guests.map((a) => `The army of ${a.faction.name}`).join(' and ')} ${guests.length === 1 ? 'is' : 'are'} eating ${location.name} bare`
         : location.isContested
           ? `Contested rule strains ${location.name}`
           : backOnItsFeet
@@ -257,7 +288,7 @@ export async function tickLocationCondition(ctx: TickContext): Promise<TickHandl
       // A war-driven shift, or a place getting back on its feet, is significant enough for campaign
       // history/RAG — peacetime recovery and mere-contest strain are
       // routine drift, same tier as weatherTick's severity-only wobble.
-      significant: warPresent || backOnItsFeet,
+      significant: warPresent || backOnItsFeet || strippedBare,
       importance: warPresent ? 'MAJOR' : 'NORMAL',
     })
   }

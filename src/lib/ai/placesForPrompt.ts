@@ -6,7 +6,7 @@ import { prisma } from '@/lib/prisma'
 import { describeJourney, roadsFrom } from '@/lib/game/journeys'
 import { deriveConditionTags } from '@/lib/game/tick/locationConditionTick'
 import { resolveWorldTurnHours } from '@/lib/game/tick/pacing'
-import { isSevereWeather } from '@/lib/game/tick/weatherTick'
+import { roadsClosed } from '@/lib/game/terrain'
 import type { SimTurn } from '@/lib/game/turnClock'
 import type { AdjacencyEdge } from '@/lib/game/worldGraph'
 
@@ -49,7 +49,7 @@ export function describeTrade(placeId: string, trade: Trade[], known: Map<string
   const mine = trade.filter((t) => t.fromLocationId === placeId || t.toLocationId === placeId)
   const stormy = (id: string) => {
     const place = known.get(id)
-    return !!place && isSevereWeather(place.weather, place.weatherSeverity)
+    return !!place && roadsClosed(place)
   }
   const shut = mine.filter((t) => t.isBlockaded || stormy(t.fromLocationId) || stormy(t.toLocationId))
   if (shut.length === 0) return null

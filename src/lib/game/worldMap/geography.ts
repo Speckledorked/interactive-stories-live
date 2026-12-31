@@ -5,6 +5,7 @@
 // rough sketch of the whole world. The sketch is stretched to fit the map,
 // then nudged until everything written about it holds.
 
+import { roughness } from '../terrain'
 import { ROAD_UNIT, steady, type Spot } from './layout'
 
 export const TERRAINS = ['coast', 'island', 'plains', 'forest', 'hills', 'mountains', 'desert', 'swamp', 'snow', 'river', 'underground', 'sky'] as const
@@ -175,14 +176,14 @@ export function arrange({ ids, sketch, charted, bearings, regionOf, fixed }: Arr
 }
 
 /** The longest a road may be. Every tick that measures one was tuned to this. */
-const LONGEST = 10
+const LONGEST = 15
 
 /**
  * Roads for places whose spots are known. Two are joined when no third place
  * is nearer to both of them, which joins everywhere up, never crosses a road
  * over another, and leaves the long way round being the long way round.
  */
-export function roadsBetween(places: Array<Spot & { id: string }>): Array<{ locationAId: string; locationBId: string; distance: number }> {
+export function roadsBetween(places: Array<Spot & { id: string; terrain?: string | null }>): Array<{ locationAId: string; locationBId: string; distance: number }> {
   const roads: Array<{ locationAId: string; locationBId: string; distance: number }> = []
   for (let i = 0; i < places.length; i++) {
     for (let j = i + 1; j < places.length; j++) {
@@ -190,7 +191,7 @@ export function roadsBetween(places: Array<Spot & { id: string }>): Array<{ loca
       const long = apart(a, b)
       if (places.some((c) => c !== a && c !== b && Math.max(apart(a, c), apart(b, c)) < long)) continue
       const [locationAId, locationBId] = a.id < b.id ? [a.id, b.id] : [b.id, a.id]
-      roads.push({ locationAId, locationBId, distance: Math.min(LONGEST, Math.max(1, Math.round(long / SPREAD))) })
+      roads.push({ locationAId, locationBId, distance: Math.min(LONGEST, Math.max(1, Math.round((long / SPREAD) * roughness(a.terrain, b.terrain)))) })
     }
   }
   return roads

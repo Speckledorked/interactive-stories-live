@@ -44,6 +44,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'ground-and-battle',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'The ground matters, and armies meet on it',
+    body: [
+      'Mountains, swamp and snow are slow to cross. Journeys, marches, news and trade all take longer over rough ground, and bad weather closes the high and wild roads first.',
+      'Whoever holds a hill fort or a mountain pass is harder to drive out of it.',
+      'Enemy armies that run into each other now fight there and then. Both lose people, the beaten fall back, and the war swings. Battles are told in the Chronicle and marked on the map for anybody who has heard of them.',
+      'An army stopped on somebody else\'s land lives off it, and the place suffers for it. An enemy army camped on a trade route cuts it.',
+    ],
+  },
+  {
     id: 'where-they-are-from',
     version: '1.4',
     date: '2026-12-31',

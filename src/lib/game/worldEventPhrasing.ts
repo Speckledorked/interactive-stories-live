@@ -230,6 +230,8 @@ const PHRASINGS: Record<string, Phrasing> = {
   'faction.warJoined': { kind: 'war', flat: (n) => `${n} has joined a war already under way.` },
   'faction.armyRaised': { kind: 'war', flat: (n) => `The army of ${n} has set out for the war.` },
   'faction.armyArrived': { kind: 'war', flat: (n) => `The army of ${n} has reached the fighting.` },
+  'faction.armyPassed': { kind: 'war', flat: (n) => `The army of ${n} has come through and lived off the land.` },
+  'faction.battle': { kind: 'war', flat: (n) => `${n} has won a battle.` },
   'faction.armyHome': { kind: 'war', flat: (n) => `The army of ${n} is home again.` },
   'faction.warEnded': { kind: 'war', flat: (n) => `${n}'s war has ended.` },
   'faction.warResolved': { kind: 'war', flat: (n) => `${n}'s war has been decided.` },
@@ -376,6 +378,7 @@ const FIELD_LINES: Record<string, { kind: WorldEventKind; texts: Array<(name: st
   // absence-voiced lines in this set are neutralised rather than
   // duplicated per caller; nothing here may assume the reader was gone.
   warDeclared: { kind: 'war', texts: [(n) => `${n} went to war.`] },
+  battle: { kind: 'war', texts: [(n) => `${n} won a battle.`] },
   warResolved: { kind: 'war', texts: [(n) => `${n}'s war came to an end.`] },
   warEnded: { kind: 'war', texts: [(n) => `${n}'s war came to an end.`] },
   collapsed: { kind: 'power', texts: [(n) => `${n} fell apart entirely.`] },

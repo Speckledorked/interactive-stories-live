@@ -85,7 +85,7 @@ export async function chartWorld(campaignId: string, mode: ChartMode): Promise<C
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { title: true, description: true, universe: true, mapSeas: true, mapPicture: true } }),
     prisma.location.findMany({
       // Other worlds have maps to themselves (homeWorld.ts).
-      where: { campaignId, world: null }, select: { id: true, name: true, description: true, locationType: true, mapX: true, mapY: true, landmass: true, region: true }, orderBy: { id: 'asc' },
+      where: { campaignId, world: null }, select: { id: true, name: true, description: true, locationType: true, mapX: true, mapY: true, landmass: true, region: true, terrain: true }, orderBy: { id: 'asc' },
     }),
     prisma.faction.findMany({ where: { campaignId, isActive: true }, select: { id: true, name: true }, take: 30 }),
     prisma.loreEntry.count({ where: { campaignId } }),
@@ -121,7 +121,7 @@ interface Findings {
   campaignId: string
   drawn: SketchedGeography
   maps: WikiMap[]
-  places: Array<{ id: string; name: string; region: string | null }>
+  places: Array<{ id: string; name: string; region: string | null; terrain: string | null }>
   factions: Array<{ id: string; name: string }>
   fixed: Map<string, Spot>
   held: Map<string, Spot>
@@ -152,7 +152,7 @@ async function save(tx: Tx, { campaignId, drawn, maps, places: listed, factions,
   const abroad = await moveAbroad(tx, campaignId, drawn, listed.filter((p) => !fixed.has(p.id)))
   const places = listed.filter((p) => !abroad.has(p.id))
   const names = new Set(places.map((p) => p.name.toLowerCase()))
-  const added: Array<{ id: string; name: string; region: string | null }> = []
+  const added: Array<{ id: string; name: string; region: string | null; terrain: string | null }> = []
   for (const place of drawn.added.filter((a: AddedPlace) => !names.has(a.name.toLowerCase()))) {
     // Somebody may have reached it in a scene while this was being read.
     const there = await tx.location.findFirst({ where: { campaignId, name: { equals: place.name, mode: 'insensitive' } }, select: { id: true } })
@@ -165,7 +165,7 @@ async function save(tx: Tx, { campaignId, drawn, maps, places: listed, factions,
       },
       select: { id: true },
     })
-    added.push({ id, name: place.name, region: place.region })
+    added.push({ id, name: place.name, region: place.region, terrain: place.terrain })
   }
 
   const all = [...places, ...added]
@@ -201,7 +201,7 @@ async function save(tx: Tx, { campaignId, drawn, maps, places: listed, factions,
     const ids = all.map((p) => p.id)
     await tx.locationAdjacency.deleteMany({ where: { campaignId, OR: [{ locationAId: { in: ids } }, { locationBId: { in: ids } }] } })
   }
-  const roads = roadsBetween(all.map((p) => ({ id: p.id, ...spots.get(p.id)! })))
+  const roads = roadsBetween(all.map((p) => ({ id: p.id, ...spots.get(p.id)!, terrain: fixed.has(p.id) ? p.terrain : said.get(p.id)?.terrain })))
     .filter((r) => !fixed.has(r.locationAId) || !fixed.has(r.locationBId))
   if (roads.length > 0) await tx.locationAdjacency.createMany({ data: roads.map((r) => ({ campaignId, ...r })), skipDuplicates: true })
   return { placed: all.length - fixed.size + abroad.size, added: added.map((a) => a.name), fromWikiMap: charted.size }

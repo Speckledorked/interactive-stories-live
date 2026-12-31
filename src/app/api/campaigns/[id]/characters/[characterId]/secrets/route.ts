@@ -9,6 +9,7 @@ import { getUser } from '@/lib/auth'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
 import { isCampaignAdmin } from '@/lib/api/visibility'
 import { secretsForPlayer } from '@/lib/game/secrets'
+import { holdsForPlayer } from '@/lib/game/leverage'
 import { liesCaughtBy } from '@/lib/game/lies'
 
 type Params = { params: { id: string; characterId: string } }
@@ -21,8 +22,8 @@ const MOST_OF_YOUR_OWN = 5
 const refuse = (error: string, status: number) => NextResponse.json({ error }, { status })
 
 async function sheet(characterId: string) {
-  const [secrets, lies] = await Promise.all([secretsForPlayer(characterId), liesCaughtBy(characterId)])
-  return { ...secrets, lies }
+  const [secrets, lies, holds] = await Promise.all([secretsForPlayer(characterId), liesCaughtBy(characterId), holdsForPlayer(characterId)])
+  return { ...secrets, lies, holds }
 }
 
 async function open(request: NextRequest, { params }: Params, writing: boolean) {

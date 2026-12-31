@@ -91,6 +91,7 @@ vi.mock('../npcSocietyTick', () => ({
 vi.mock('../wakeTick', () => ({ tickWake: h.stub('wake') }))
 vi.mock('../economyTick', () => ({ tickEconomy: h.stub('economy') }))
 vi.mock('../lieTick', () => ({ tickLies: h.stub('lies') }))
+vi.mock('../leverageTick', () => ({ tickLeverage: h.stub('leverage') }))
 vi.mock('../secretTick', () => ({ tickSecrets: h.stub('secrets') }))
 vi.mock('../pledgeTick', () => ({ tickPledges: h.stub('pledges') }))
 vi.mock('../questTick', () => ({ tickQuests: h.stub('quests') }))
@@ -142,8 +143,8 @@ describe('runWorldTick — the handler sequence', () => {
   it('runs every registered handler exactly once', async () => {
     await runWorldTick('camp1', simTurn(7))
 
-    expect(callOrder).toHaveLength(30)
-    expect(new Set(callOrder).size).toBe(30)
+    expect(callOrder).toHaveLength(31)
+    expect(new Set(callOrder).size).toBe(31)
   })
 
   // Each case below is one of the five same-turn dependencies documented
@@ -332,7 +333,7 @@ describe('runWorldTick — context and accumulation', () => {
 
   it('collects every handler\'s changes, losing none', async () => {
     const result = await runWorldTick('camp1', simTurn(7))
-    expect(result.changes).toHaveLength(30)
+    expect(result.changes).toHaveLength(31)
     expect(result.changes.map(c => c.field).sort()).toEqual([...callOrder].sort())
   })
 
@@ -363,7 +364,7 @@ describe('runWorldTick — the fan-out to all three consumers', () => {
       const [campaignId, turnNumber, changes] = consumer.mock.calls[0] as any[]
       expect(campaignId).toBe('camp1')
       expect(turnNumber).toBe(7)
-      expect(changes).toHaveLength(30)
+      expect(changes).toHaveLength(31)
     }
   })
 
@@ -448,7 +449,7 @@ describe('runWorldTick — ctx.season wiring (#263)', () => {
 describe('runWorldTick — dry run', () => {
   it('still runs every handler, so the preview reflects real decisions', async () => {
     await runWorldTick('camp1', simTurn(7), { dryRun: true })
-    expect(callOrder).toHaveLength(30)
+    expect(callOrder).toHaveLength(31)
   })
 
   it('tells every handler it is a dry run, since each skips its own writes', async () => {
@@ -469,7 +470,7 @@ describe('runWorldTick — dry run', () => {
 
   it('returns the changes it would have made, with a zeroed history count', async () => {
     const result = await runWorldTick('camp1', simTurn(7), { dryRun: true })
-    expect(result.changes).toHaveLength(30)
+    expect(result.changes).toHaveLength(31)
     expect(result.historyEntriesCreated).toBe(0)
     expect(result.pendingAmbitions).toEqual([pendingAmbition])
   })

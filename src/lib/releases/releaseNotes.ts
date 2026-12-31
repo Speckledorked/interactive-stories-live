@@ -44,6 +44,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'secrets-used',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Secrets can be used against people',
+    body: [
+      'Somebody who knows a damaging secret no longer only keeps it or spreads it. They can hold it over whoever it would hurt, for money, a law, their seat, peace, or another secret.',
+      'You can do it too, in a scene. And somebody can do it to you: you will hear what they want, and you answer in a scene. Saying nothing counts as a no.',
+      'Giving in costs you, and they may be back. Refusing dares them to tell. Either way, nobody forgets it.',
+      'It stays between the two of you. Everybody else only sees what comes of it.',
+    ],
+  },
+  {
     id: 'word-gets-around',
     version: '1.4',
     date: '2026-12-31',

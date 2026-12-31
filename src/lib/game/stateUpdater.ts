@@ -25,6 +25,7 @@ import { applyLocationChanges } from './worldUpdaters/locations'
 import { applyQuestChanges } from './worldUpdaters/quests'
 import { applyBargainOffers } from './worldUpdaters/bargainOffers'
 import { applySecretChanges } from './secrets'
+import { applyLeverageChanges } from './leverage'
 import { applyLieChanges } from './lies'
 import { tellOfRefusals, tellOfWar } from '@/lib/notifications/leader-notices'
 import { applyFactionRule, type Refusal } from './worldUpdaters/factionRule'
@@ -292,6 +293,11 @@ export async function applyWorldUpdates(
         worldChanges.push(...(await applySecretChanges(
           tx, campaignId, world_updates.secret_changes, await simulationTurn(), sceneOrigin ? { present: witnessCharacterIds } : 'offscreen'
         )))
+      }
+
+      // A thing learned this scene can be used in it. The rest is the tick's.
+      if (sceneOrigin && world_updates.leverage_changes?.length) {
+        worldChanges.push(...(await applyLeverageChanges(tx, campaignId, world_updates.leverage_changes, await simulationTurn(), witnessCharacterIds)))
       }
 
       // 7c. Who lied, and who noticed. After secrets, which a lie may cover.

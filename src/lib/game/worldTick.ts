@@ -49,6 +49,7 @@ import { tickPlaceKnowledge } from './tick/placeKnowledgeTick'
 import { tickNpcSocialTies, tickNpcJointSchemes } from './tick/npcSocietyTick'
 import { tickWake } from './tick/wakeTick'
 import { tickEconomy } from './tick/economyTick'
+import { tickLeverage } from './tick/leverageTick'
 import { tickSecrets } from './tick/secretTick'
 import { tickLies } from './tick/lieTick'
 import { tickPledges } from './tick/pledgeTick'
@@ -225,6 +226,9 @@ import type { SimTurn } from './turnClock'
 // war this turn. tickFactions (collapse), tickFactionLeadership (who
 // succeeds a dead giver) and tickWars (who made peace) are the ones it reads.
 //
+// tickLeverage runs right before tickSecrets: somebody using a secret is not
+// also letting it slip.
+//
 // tickPlaceKnowledge runs right after tickInformation: what a character has
 // just heard changes what they know of the places it was about.
 //
@@ -232,9 +236,9 @@ import type { SimTurn } from './turnClock'
 // other handler above just produced (see game/integrity/ — the structural
 // tier of the Integrity Engine), so it needs to see this turn's writes, not
 // last turn's. See its own file for what it does and doesn't repair.
-const TICK_HANDLERS: TickHandler[] = [tickWeather, tickSeasonalPressure, tickFactionRelationships, tickBeliefDrift, tickNpcDisposition, tickFactions, tickFactionLeadership, tickPolitics, tickArmies, tickWars, tickTerritoryLoyalty, tickLocationCondition, tickLogistics, tickFactionAmbitions, tickNpcs, tickMigration, tickHomecoming, tickPledges, tickAllegiance, tickTestimony, tickInformation, tickPlaceKnowledge, tickNpcSocialTies, tickNpcJointSchemes, tickSecrets, tickLies, tickWake, tickEconomy, tickQuests, tickIntegrity]
+const TICK_HANDLERS: TickHandler[] = [tickWeather, tickSeasonalPressure, tickFactionRelationships, tickBeliefDrift, tickNpcDisposition, tickFactions, tickFactionLeadership, tickPolitics, tickArmies, tickWars, tickTerritoryLoyalty, tickLocationCondition, tickLogistics, tickFactionAmbitions, tickNpcs, tickMigration, tickHomecoming, tickPledges, tickAllegiance, tickTestimony, tickInformation, tickPlaceKnowledge, tickNpcSocialTies, tickNpcJointSchemes, tickLeverage, tickSecrets, tickLies, tickWake, tickEconomy, tickQuests, tickIntegrity]
 
-// Prisma's interactive-transaction default is 5s; this tick runs 30
+// Prisma's interactive-transaction default is 5s; this tick runs 31
 // handlers' worth of queries against real (if capped-at-10/20) rosters, well
 // past what that default budgets for. 20s leaves real headroom under the
 // cron sweep's per-invocation budget while still failing fast if a handler

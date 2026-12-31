@@ -29,6 +29,7 @@ describe('describeSecret', () => {
       { suspects: false, how: null, character: null, npc: { name: 'Oren', isAlive: true, isDiscovered: false } },
       { suspects: true, how: 'Found raider coin', character: { name: 'Kess' }, npc: null },
     ],
+    leverage: [],
     ...o,
   }) as any
   it('says exactly who knows, leaving out the dead', () => {

@@ -13,8 +13,9 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import type { SecretsForPlayer } from '@/lib/game/secrets'
 import type { CaughtLie } from '@/lib/game/lies'
+import type { HoldForPlayer } from '@/lib/game/leverage'
 
-type Sheet = SecretsForPlayer & { lies: CaughtLie[] }
+type Sheet = SecretsForPlayer & { lies: CaughtLie[]; holds: HoldForPlayer[] }
 
 interface Props {
   campaignId: string
@@ -68,11 +69,14 @@ export default function CharacterSecretsPanel({ campaignId, characterId, canAdd 
   })
 
   if (!secrets) return null
-  const { mine, known, suspected, lies } = secrets
+  const { mine, known, suspected, lies, holds } = secrets
+  const held = (id: string) => holds.filter((h) => h.secretId === id).map((h) => (
+    <p key={h.text} className={`mt-2 break-words text-sm italic ${h.side === 'against' ? 'text-myth-danger' : 'text-myth-ink-muted'}`}>{h.text}</p>
+  ))
   if (!canAdd && mine.length + known.length + suspected.length + lies.length === 0) return null
 
   return (
-    <section className="mt-6 rounded-lg border border-myth-border bg-myth-surface p-5">
+    <section id="secrets" className="mt-6 scroll-mt-20 rounded-lg border border-myth-border bg-myth-surface p-5">
       <h2 className="mb-1 text-xs font-semibold uppercase tracking-wide text-myth-ink-faint">Secrets</h2>
       <p className="mb-5 text-sm text-myth-ink-muted">What you hide, and what you have found out. Only you and the campaign&apos;s admins can see this.</p>
 
@@ -91,6 +95,7 @@ export default function CharacterSecretsPanel({ campaignId, characterId, canAdd 
                   <p className={`mt-1 text-xs ${s.out ? 'text-myth-danger' : 'text-myth-ink-muted'}`}>
                     {s.out ? 'This is out.' : s.toldTo.length > 0 ? `Knows from you: ${s.toldTo.join(', ')}` : 'You have told nobody.'}
                   </p>
+                  {held(s.id)}
                 </div>
                 {canAdd && s.canForget && (
                   <button
@@ -142,6 +147,7 @@ export default function CharacterSecretsPanel({ campaignId, characterId, canAdd 
                     {(s.how || s.out) && (
                       <p className="mt-1 break-words text-xs text-myth-ink-muted">{[s.how, s.out && s.how !== 'It came out.' ? 'It is out now.' : null].filter(Boolean).join(' ')}</p>
                     )}
+                    {held(s.id)}
                   </li>
                 ))}
               </ul>

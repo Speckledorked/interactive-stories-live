@@ -13,6 +13,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import type { WorldChange } from './tick/types'
 import type { SimTurn } from './turnClock'
+import { describeHold } from './leverageTerms'
 
 type Db = Prisma.TransactionClient
 
@@ -238,6 +239,14 @@ const FULL = {
     orderBy: { id: 'asc' },
     include: { npc: { select: { name: true, isAlive: true, isDiscovered: true } }, character: { select: { name: true } } },
   },
+  leverage: {
+    where: { status: { notIn: ['CARRIED_OUT', 'LAPSED'] } },
+    orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+    include: {
+      holderNpc: { select: { name: true } }, holderCharacter: { select: { name: true } },
+      targetNpc: { select: { name: true } }, targetCharacter: { select: { name: true } },
+    },
+  },
 } satisfies Prisma.SecretInclude
 type FullSecret = Prisma.SecretGetPayload<{ include: typeof FULL }>
 
@@ -253,7 +262,13 @@ export function describeSecret(secret: FullSecret): string {
   if (secret.exposedTurn !== null) {
     return `[${secretRef(secret.id)}] About ${name}: ${what} THIS IS OUT${secret.exposedHow ? ` (${secret.exposedHow})` : ''}. Have heard so far: ${know.join(', ') || 'nobody here'}.`
   }
-  return `[${secretRef(secret.id)}] About ${name}, ${WEIGHT_WORDS[secret.weight] ?? 'serious'}: ${what} Known only to: ${know.join(', ') || 'nobody alive'}.${suspect.length > 0 ? ` Suspected by: ${suspect.join('; ')}.` : ''}`
+  // Where things stand now between each two of them.
+  const holds = new Map<string, string>()
+  for (const l of secret.leverage) {
+    const [holder, target] = [(l.holderNpc ?? l.holderCharacter)!.name, (l.targetNpc ?? l.targetCharacter)!.name]
+    if (!holds.has(holder)) holds.set(holder, describeHold(l, holder, target))
+  }
+  return `[${secretRef(secret.id)}] About ${name}, ${WEIGHT_WORDS[secret.weight] ?? 'serious'}: ${what} Known only to: ${know.join(', ') || 'nobody alive'}.${suspect.length > 0 ? ` Suspected by: ${suspect.join('; ')}.` : ''}${[...holds.values()].map((h) => ` ${h}`).join('')}`
 }
 
 /** The storyteller's list: whatever concerns, or is known to, somebody it is about to write. */

@@ -1,3 +1,5 @@
+import type { FactionLawKind } from '@prisma/client'
+import type { Answer } from '@/lib/game/laws'
 import type { SecretChange } from '@/lib/game/secrets'
 import type { LieChange } from '@/lib/game/lies'
 import { openaiFetch } from '@/lib/ai/openaiCompat'
@@ -265,6 +267,10 @@ export interface AIGMResponse {
         goal?: 'EXPAND' | 'DEFEND' | 'ENRICH' | 'DESTABILIZE_RIVAL' | 'CONSOLIDATE'
         // Word a player character deliberately put about, true or not.
         rumor_spread?: 'WEAK' | 'STRONG'
+        // How a faction is run (lib/game/rule.ts).
+        law_changes?: Array<{ law: FactionLawKind; change: 'ENACT' | 'REPEAL' }>
+        matter_answer?: Answer
+        new_leader?: string
       }
     }>
     location_changes?: Array<{
@@ -505,6 +511,12 @@ export interface AIGMRequest {
       influence: string
       // World Sim Phase 6: set when a player character leads this faction.
       leader_character_id?: string | null
+      /** The laws it lives under, by name. */
+      laws?: string[]
+      /** What one of its people has put to the player who leads it. */
+      matter?: string
+      /** Its people, for the player who leads it. */
+      people?: string[]
     }>
     locations?: Array<{
       name: string

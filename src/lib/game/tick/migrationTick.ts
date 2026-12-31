@@ -127,6 +127,8 @@ export interface DestinationLocationInput {
    */
   ownerFactionResources?: number | null
   ownerFactionStability?: number | null
+  /** The owner's law on strangers, if it has one. */
+  borders?: 'OPEN' | 'CLOSED'
 }
 
 // A rumor of doom stays actionable for this many turns after the NPC
@@ -139,6 +141,8 @@ export const NPC_FLED_REASON = ' fled '
 // informationTick picks it up as a rumor (significant WorldChange), while
 // smaller flows stay routine background drift.
 const FLIGHT_RUMOR_THRESHOLD = 10
+/** How far a law on strangers moves a refugee's choice of where to go. */
+const BORDER_PULL = 20
 
 export interface MigratingNpcInput {
   id: string
@@ -179,13 +183,15 @@ export function ownerDistressPenalty(destination: DestinationLocationInput): num
 /** Pure — how much a refugee values a destination: its own condition
  * score, minus 15 for every LOW health signal on its owning faction (a
  * haven whose owner is starving or crumbling has an expiry date), minus
- * 10 when the destination is owned by the fleeing party's faction's rival
+ * 10 when the destination is owned by the fleeing party's faction's rival,
+ * and moved by whether its owner's law welcomes strangers
  * (refugees would rather not flee into the rival's arms — a preference,
  * not a veto). Exported for unit tests. */
 export function destinationScore(d: DestinationLocationInput, rivalId?: string | null): number {
   return (
     d.conditionScore -
-    15 * ownerDistressPenalty(d) -
+    15 * ownerDistressPenalty(d) +
+    (d.borders === 'OPEN' ? BORDER_PULL : d.borders === 'CLOSED' ? -BORDER_PULL : 0) -
     (rivalId && d.ownerFactionId === rivalId ? 10 : 0)
   )
 }
@@ -424,9 +430,13 @@ export async function tickMigration(ctx: TickContext): Promise<TickHandlerResult
   // using the same TIE_INCLUDE + findRivalId pairing factionTick.ts uses.
   const factions = await ctx.db.faction.findMany({
     where: { campaignId: ctx.campaignId },
-    include: TIE_INCLUDE,
+    include: { ...TIE_INCLUDE, laws: { where: { turnRepealed: null, kind: { in: ['OPEN_BORDERS', 'CLOSED_BORDERS'] } }, select: { kind: true } } },
   })
-  const ownerHealthByFactionId = new Map(factions.map((f) => [f.id, { resources: f.resources, stability: f.stability }]))
+  const ownerHealthByFactionId = new Map(factions.map((f) => {
+    const law = f.laws?.[0]?.kind
+    const borders = law === 'OPEN_BORDERS' ? 'OPEN' as const : law === 'CLOSED_BORDERS' ? 'CLOSED' as const : undefined
+    return [f.id, { resources: f.resources, stability: f.stability, borders }]
+  }))
   const rivalByFactionId = new Map<string, string>()
   for (const faction of factions) {
     const rivalId = findRivalId(factionTies(faction))
@@ -515,6 +525,7 @@ export async function tickMigration(ctx: TickContext): Promise<TickHandlerResult
         ownerFactionId: l.ownerFactionId,
         ownerFactionResources: health?.resources ?? null,
         ownerFactionStability: health?.stability ?? null,
+        borders: health?.borders,
       }
     })
   if (candidateDestinations.length === 0) return { changes: [] }

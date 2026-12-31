@@ -44,6 +44,19 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'rule-a-faction',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Lead a faction, and answer to it',
+    body: [
+      'If your character leads a faction, your character page now has a section for running it. Bring in laws or end them, set its direction, and see how loyal each of your people is.',
+      'Laws do real things. They fill or drain the stores, steady people or wear on them, raise fighters, and change who comes to live with you. Every one pleases some of your people and angers others.',
+      'Your people push back. They ask you for laws, and take it badly when you refuse or never answer. Somebody disloyal and ambitious enough will try to take your place, and can win.',
+      'Factions led by others work the same way, so their laws change and their leaders fall while you are busy elsewhere. A faction\'s laws are listed with it in the World section.',
+      'You can also take over a faction, give one up, or change its laws in the middle of a scene.',
+    ],
+  },
+  {
     id: 'npc-voices',
     version: '1.4',
     date: '2026-12-31',

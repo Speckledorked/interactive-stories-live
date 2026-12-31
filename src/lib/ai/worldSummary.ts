@@ -3,6 +3,7 @@
 // two builders (a relevance-filtered one for large campaigns, a full one
 // for small campaigns), moved out of worldState.ts's original single file.
 
+import { RULE_FOR_PROMPT } from './factionRuleForPrompt'
 import { PLEDGE_SELECT } from '@/lib/game/pledges'
 import { loadPledgeNews } from '@/lib/game/pledgeNews'
 import { loadWarOrigins } from '@/lib/game/warOrigins'
@@ -204,7 +205,7 @@ export async function buildOptimizedWorldSummary(
       }
     }),
     prisma.nPC.findMany({ where: { campaignId }, orderBy: { importance: 'desc' }, take: NPC_QUERY_BACKSTOP }),
-    prisma.faction.findMany({ where: { campaignId }, orderBy: { threatLevel: 'desc' }, take: FACTION_QUERY_BACKSTOP }),
+    prisma.faction.findMany({ where: { campaignId }, orderBy: { threatLevel: 'desc' }, take: FACTION_QUERY_BACKSTOP, include: RULE_FOR_PROMPT }),
     prisma.location.findMany({ where: { campaignId, isDiscovered: true } }),
     prisma.clock.findMany({
       where: { campaignId, isHidden: false }
@@ -452,7 +453,7 @@ export async function buildWorldSummaryForAI(
       }
     }),
     prisma.nPC.findMany({ where: { campaignId }, orderBy: { importance: 'desc' }, take: NPC_QUERY_BACKSTOP }),
-    prisma.faction.findMany({ where: { campaignId }, orderBy: { threatLevel: 'desc' }, take: FACTION_QUERY_BACKSTOP }),
+    prisma.faction.findMany({ where: { campaignId }, orderBy: { threatLevel: 'desc' }, take: FACTION_QUERY_BACKSTOP, include: RULE_FOR_PROMPT }),
     prisma.location.findMany({ where: { campaignId, isDiscovered: true } }),
     prisma.clock.findMany({
       where: { campaignId, isHidden: false } // Only visible clocks for players

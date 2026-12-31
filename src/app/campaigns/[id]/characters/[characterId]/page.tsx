@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { authenticatedFetch, getUser, isAuthenticated, setLastCampaignId } from '@/lib/clientAuth'
 import CharacterSheetDisplay from '@/components/character/CharacterSheetDisplay'
 import CharacterKnowledgePanel from '@/components/character/CharacterKnowledgePanel'
+import CharacterFactionPanel from '@/components/character/CharacterFactionPanel'
 import CharacterSecretsPanel from '@/components/character/CharacterSecretsPanel'
 import { pusherClient } from '@/lib/pusher'
 import { Home, Scroll, User } from 'lucide-react'
@@ -223,7 +224,10 @@ export default function CharacterPage() {
             the sheet above. Renders nothing when there is nothing known. */}
         <CharacterKnowledgePanel campaignId={campaignId} characterId={characterId} />
         {(campaign?.userRole === 'ADMIN' || character.userId === getUser()?.id) && (
-          <CharacterSecretsPanel key={characterId} campaignId={campaignId} characterId={characterId} canAdd={character.userId === getUser()?.id} />
+          <>
+            <CharacterFactionPanel key={`rule-${characterId}`} campaignId={campaignId} characterId={characterId} />
+            <CharacterSecretsPanel key={characterId} campaignId={campaignId} characterId={characterId} canAdd={character.userId === getUser()?.id} />
+          </>
         )}
       </main>
 

@@ -51,6 +51,8 @@
 // route handler can share the vocabulary — the same split as
 // visibility.ts, worldStateChanges.ts and campaignHealthBands.ts.
 
+import { LAWS, LAW_KINDS } from './laws'
+
 /**
  * Which way a numeric field moved. 'unknown' covers every non-numeric
  * change — a weather string, a boolean flag, a plan swap — where the fact
@@ -245,6 +247,23 @@ const PHRASINGS: Record<string, Phrasing> = {
     kind: 'power',
     flat: (n) => `${n}'s ambition has run its course.`,
   },
+
+  // --- factions: how they are run ---
+  'faction.lawEnacted': { kind: 'power', values: Object.fromEntries(LAW_KINDS.map((kind) => [kind, (n: string) => `${n} now lives under ${LAWS[kind].label.toLowerCase()}.`])) },
+  'faction.lawRepealed': { kind: 'power', flat: (n) => `${n} has done away with one of its laws.` },
+  'faction.petition': { kind: 'power', flat: (n) => `Somebody in ${n} has put a request to its leader.` },
+  'faction.petitionRefused': { kind: 'power', flat: (n) => `${n} has turned down one of its own.` },
+  'faction.challenge': { kind: 'power', flat: (n) => `Somebody in ${n} wants to lead it.` },
+  'faction.challengeSettled': {
+    kind: 'power',
+    values: {
+      HELD: (n) => `The leader of ${n} has seen off a challenge.`,
+      BOUGHT_OFF: (n) => `The leader of ${n} has seen off a challenge.`,
+      CAST_OUT: (n) => `The leader of ${n} has seen off a challenge.`,
+    },
+    flat: (n) => `${n} has changed hands.`,
+  },
+  'faction.leadership': { kind: 'power', flat: (n) => `${n} answers to new leadership now.` },
 
   // --- people ---
   'character.promiseKept': { kind: 'people', flat: (n) => `${n} kept their word.` },

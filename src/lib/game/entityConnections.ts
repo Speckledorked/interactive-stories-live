@@ -27,6 +27,9 @@
 // admin — a banded debt amount would be a number with no honest reading,
 // where a banded stability score at least has a meter to sit in.
 
+import type { FactionLawKind } from '@prisma/client'
+import { LAWS } from './laws'
+
 export type TieKind = 'ALLY' | 'RIVAL'
 
 export type NpcConnections = {
@@ -51,6 +54,8 @@ export type FactionConnections = {
   owes: FactionDebtEntry[]
   /** Debts others owe to this faction. */
   owed: FactionDebtEntry[]
+  /** The laws it lives under. Anybody there could tell you. */
+  laws: string[]
 }
 
 export type SupplyRouteEntry = {
@@ -119,7 +124,8 @@ export function factionConnectionsFor(
     debtorFactionId: string
     amount: number
   }>,
-  visibleFactionNameById: Map<string, string>
+  visibleFactionNameById: Map<string, string>,
+  laws: FactionLawKind[] = []
 ): FactionConnections {
   const owes: FactionDebtEntry[] = []
   const owed: FactionDebtEntry[] = []
@@ -140,7 +146,7 @@ export function factionConnectionsFor(
     ;(isDebtor ? owes : owed).push(entry)
   }
 
-  return { kind: 'FACTION', owes, owed }
+  return { kind: 'FACTION', owes, owed, laws: laws.map((kind) => LAWS[kind].label) }
 }
 
 /** Build the LOCATION card's logistics payload. */

@@ -65,6 +65,17 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     ],
   },
   {
+    id: 'towns-recover',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Towns can come back',
+    body: [
+      'A town wrecked by war is no longer finished. Whoever holds it will pay to rebuild it once the fighting stops, as long as they are in decent shape themselves.',
+      'When it is fit to live in again, the people who fled start coming home, and that includes the ones you know by name.',
+      'So who holds a town after a war matters. A broke or crumbling faction will leave it to mend by itself, and that takes much longer.',
+    ],
+  },
+  {
     id: 'rumors-and-grudges',
     version: '1.4',
     date: '2026-12-31',

@@ -46,7 +46,7 @@ import type { EventWitnessDistortion, WeatherCondition } from '@prisma/client'
 // a second distress threshold for the same score.
 const DISTRESS_THRESHOLD = 25
 // STABLE band or better — nowhere below this counts as "somewhere better."
-const VIABLE_THRESHOLD = 50
+export const VIABLE_THRESHOLD = 50
 // Bounded per distressed source location per tick — named NPCs are a
 // scarce, cast-defining resource; letting one bad tick empty a location's
 // entire population of them would be a much bigger narrative event than
@@ -130,7 +130,10 @@ export interface DestinationLocationInput {
 
 // A rumor of doom stays actionable for this many turns after the NPC
 // hears it — long enough to act on, short enough that stale gossip dies.
-const HEARSAY_DOOM_TURNS = 10
+export const HEARSAY_DOOM_TURNS = 10
+/** In the reason of every named NPC's flight, and nowhere else. How
+ *  homecomingTick recognizes who fled from who simply moved. */
+export const NPC_FLED_REASON = ' fled '
 // A single flight of this many people or more is newsworthy —
 // informationTick picks it up as a rumor (significant WorldChange), while
 // smaller flows stay routine background drift.
@@ -571,8 +574,8 @@ export async function tickMigration(ctx: TickContext): Promise<TickHandlerResult
       previousValue: move.fromLocationName,
       newValue: move.toLocationName,
       reason: rumorDriven
-        ? `${move.npcName} fled ${move.fromLocationName} for ${move.toLocationName} on rumors of its coming ruin`
-        : `${move.npcName} fled the deteriorating conditions in ${move.fromLocationName} for ${move.toLocationName}`,
+        ? `${move.npcName}${NPC_FLED_REASON}${move.fromLocationName} for ${move.toLocationName} on rumors of its coming ruin`
+        : `${move.npcName}${NPC_FLED_REASON}the deteriorating conditions in ${move.fromLocationName} for ${move.toLocationName}`,
       significant: true,
       importance: importance >= 5 ? 'MAJOR' : 'NORMAL',
     })

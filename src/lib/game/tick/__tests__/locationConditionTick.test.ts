@@ -4,11 +4,12 @@ vi.mock('@/lib/prisma', () => ({
   prisma: {
     location: { findMany: vi.fn(), update: vi.fn() },
     war: { findMany: vi.fn() },
+    faction: { findMany: vi.fn(async () => []), update: vi.fn() },
   },
 }))
 
 import { prisma } from '@/lib/prisma'
-import { decideConditionDrift, deriveConditionTags, explainConditionDrift, tickLocationCondition } from '../locationConditionTick'
+import { decideConditionDrift, decideRebuilding, deriveConditionTags, explainConditionDrift, tickLocationCondition } from '../locationConditionTick'
 import type { TickContext } from '../types'
 import { simTurn } from '@/lib/game/turnClock'
 
@@ -149,6 +150,26 @@ describe('deriveConditionTags (#109)', () => {
     const tags = deriveConditionTags(50, true)
     expect(tags[0]).not.toBe('CONTESTED')
     expect(tags).toContain('CONTESTED')
+  })
+})
+
+describe('decideRebuilding', () => {
+  const place = (id: string, conditionScore: number, over = {}) => ({ id, conditionScore, isContested: false, ownerFactionId: 'f1', ...over })
+  const owner = { id: 'f1', resources: 50, stability: 50 }
+  const pick = (locations: any[], owners = [owner], atWar: string[] = []) => [...decideRebuilding(locations, owners, new Set(atWar)).keys()]
+
+  it('works on the worst place an owner holds, one at a time', () => {
+    expect(pick([place('a', 40), place('b', 10), place('c', 10)])).toEqual(['b'])
+  })
+
+  it('leaves alone places under siege, disputed, sound or unowned', () => {
+    expect(pick([place('a', 10)], [owner], ['a'])).toEqual([])
+    expect(pick([place('a', 10, { isContested: true }), place('b', 60), place('c', 10, { ownerFactionId: null })])).toEqual([])
+  })
+
+  it('asks nothing of an owner who is broke or falling apart', () => {
+    expect(pick([place('a', 10)], [{ ...owner, resources: 33 }])).toEqual([])
+    expect(pick([place('a', 10)], [{ ...owner, stability: 33 }])).toEqual([])
   })
 })
 

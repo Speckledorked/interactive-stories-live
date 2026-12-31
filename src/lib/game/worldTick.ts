@@ -40,6 +40,7 @@ import { tickLogistics } from './tick/logisticsTick'
 import { tickFactionAmbitions } from './tick/ambitionTick'
 import { tickNpcs, MAJOR_IMPORTANCE_THRESHOLD } from './tick/npcTick'
 import { tickMigration } from './tick/migrationTick'
+import { tickHomecoming } from './tick/homecomingTick'
 import { tickInformation } from './tick/informationTick'
 import { tickNpcSocialTies, tickNpcJointSchemes } from './tick/npcSocietyTick'
 import { tickWake } from './tick/wakeTick'
@@ -140,7 +141,11 @@ import type { SimTurn } from './turnClock'
 // exempt from fleeing it again), and it depends on tickLocationCondition's
 // conditionScore from earlier in this same pass as its distress signal.
 //
-// tickInformation runs right after tickMigration on purpose (#101): an
+// tickHomecoming runs right after tickMigration on purpose: it brings people
+// back to places tickLocationCondition has just found fit to live in, and
+// works from the populations tickMigration has just written.
+//
+// tickInformation runs after both on purpose (#101): an
 // NPC-sourced significant WorldEvent's propagation origin uses that NPC's
 // post-commute locationId for this same turn, not last turn's — the same
 // freshness reasoning tickMigration itself documents above for reading
@@ -206,7 +211,7 @@ import type { SimTurn } from './turnClock'
 // other handler above just produced (see game/integrity/ — the structural
 // tier of the Integrity Engine), so it needs to see this turn's writes, not
 // last turn's. See its own file for what it does and doesn't repair.
-const TICK_HANDLERS: TickHandler[] = [tickWeather, tickSeasonalPressure, tickFactionRelationships, tickBeliefDrift, tickNpcDisposition, tickFactions, tickFactionLeadership, tickWars, tickTerritoryLoyalty, tickLocationCondition, tickLogistics, tickFactionAmbitions, tickNpcs, tickMigration, tickInformation, tickNpcSocialTies, tickNpcJointSchemes, tickWake, tickEconomy, tickQuests, tickIntegrity]
+const TICK_HANDLERS: TickHandler[] = [tickWeather, tickSeasonalPressure, tickFactionRelationships, tickBeliefDrift, tickNpcDisposition, tickFactions, tickFactionLeadership, tickWars, tickTerritoryLoyalty, tickLocationCondition, tickLogistics, tickFactionAmbitions, tickNpcs, tickMigration, tickHomecoming, tickInformation, tickNpcSocialTies, tickNpcJointSchemes, tickWake, tickEconomy, tickQuests, tickIntegrity]
 
 // Prisma's interactive-transaction default is 5s; this tick runs 21
 // handlers' worth of queries against real (if capped-at-10/20) rosters, well

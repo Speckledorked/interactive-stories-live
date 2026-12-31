@@ -908,6 +908,14 @@ enum DebtStatus {
   RESOLVED
 }
 
+enum DebtOutcome {
+  HONORED
+  REFUSED
+  IGNORED
+  FORGIVEN
+  LAPSED
+}
+
 enum PledgeStatus {
   OPEN
   KEPT
@@ -1327,7 +1335,14 @@ model Debt {
 
   description String // what the favor was — the fiction that created it
   status      DebtStatus @default(OUTSTANDING)
-  resolution  String? // how it ended (honored, refused, forgiven...)
+  resolution  String? // how it ended, in words
+  outcome     DebtOutcome?
+
+  /// What whoever is owed wants for it, once they have called it in.
+  asks          String?
+  calledTurn    Int? // world turn
+  calledAtScene Int?
+  calledToldAt  DateTime?
 
   turnCreated  Int       @default(0)
   turnResolved Int?

@@ -321,9 +321,8 @@ If the request seems impossible, suggest a viable alternative.`
       })
       await applyDebtChanges(
         prisma,
-        character.campaignId,
-        characterId,
-        character.name,
+        // Only ever a new debt, which moves nobody.
+        { campaignId: character.campaignId, character: { id: characterId, name: character.name }, relationships: {} },
         [{
           counterparty_name: costs.favor.counterparty_name,
           counterparty_type: costs.favor.counterparty_type,
@@ -332,7 +331,8 @@ If the request seems impossible, suggest a viable alternative.`
           description: costs.favor.description,
           reason: `Cost of downtime activity: ${activitySummary}`,
         }],
-        worldMeta?.currentTurnNumber ?? 0
+        worldMeta?.currentTurnNumber ?? 0,
+        0
       )
       extraRequirements.push(`Owes ${costs.favor.counterparty_name} a favor: ${costs.favor.description}`)
     }

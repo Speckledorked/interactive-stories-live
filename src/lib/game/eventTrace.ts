@@ -67,6 +67,8 @@ const NAMEABLE: Record<string, (ids: string[]) => string[]> = {
   'faction.pactKept': (ids) => ids,
   'faction.pactCalled': (ids) => ids,
   'faction.pactBroken': (ids) => ids,
+  'character.favorRepaid': (ids) => ids,
+  'character.favorRefused': (ids) => ids,
   'npc.promiseKept': (ids) => ids,
   'npc.promiseBroken': (ids) => ids,
   'faction.armyArrived': (ids) => ids,

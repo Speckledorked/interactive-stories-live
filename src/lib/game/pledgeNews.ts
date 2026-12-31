@@ -27,6 +27,7 @@ const MAX_ITEMS = 4
 const ROUTINE = [
   'faction.resources', 'faction.influence', 'faction.military', 'faction.threat', 'faction.debt', 'faction.beliefVector',
   'location_weather.weather', 'npc.currentPlan', 'npc.disposition', 'npc.importance',
+  'character.favorRepaid', 'character.favorRefused', 'npc.favorCalled', 'faction.favorCalled',
   'character.promiseMade', 'character.promiseKept', 'character.promiseBroken', 'character.promiseFailed',
 ]
 

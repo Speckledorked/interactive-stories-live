@@ -5,6 +5,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { applyDebtChanges, summarizeDebts, formatDebtsForPrompt, debtChangeFromConsequence, debtModifier, debtsWithCounterparty, DebtChange } from '../debts'
 
+const jason = { campaignId: 'camp1', character: { id: 'char1', name: 'Jason' }, relationships: {} }
 const makeDb = () => ({
   faction: { findFirst: vi.fn().mockResolvedValue(null) },
   nPC: { findFirst: vi.fn().mockResolvedValue(null) },
@@ -33,7 +34,7 @@ describe('applyDebtChanges — incur', () => {
   it('creates an outstanding debt and resolves a known counterparty id', async () => {
     db.nPC.findFirst.mockResolvedValue({ id: 'npc9' })
 
-    const log = await applyDebtChanges(db as any, 'camp1', 'char1', 'Jason', [incur], 12)
+    const { log } = await applyDebtChanges(db as any, jason, [incur], 12, 0)
 
     expect(db.debt.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -49,7 +50,7 @@ describe('applyDebtChanges — incur', () => {
   })
 
   it('still creates the debt when the counterparty is unknown (id null)', async () => {
-    await applyDebtChanges(db as any, 'camp1', 'char1', 'Jason', [incur], 12)
+    await applyDebtChanges(db as any, jason, [incur], 12, 0)
     expect(db.debt.create).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ counterpartyId: null }) })
     )
@@ -57,16 +58,16 @@ describe('applyDebtChanges — incur', () => {
 
   it('does not stack an identical open debt', async () => {
     db.debt.findFirst.mockResolvedValue({ id: 'existing' })
-    const log = await applyDebtChanges(db as any, 'camp1', 'char1', 'Jason', [incur], 12)
+    const { log } = await applyDebtChanges(db as any, jason, [incur], 12, 0)
     expect(db.debt.create).not.toHaveBeenCalled()
     expect(log).toEqual([])
   })
 
   it('skips changes missing name or description', async () => {
-    await applyDebtChanges(db as any, 'camp1', 'char1', 'Jason', [
+    await applyDebtChanges(db as any, jason, [
       { ...incur, counterparty_name: '  ' },
       { ...incur, description: '' },
-    ], 12)
+    ], 12, 0)
     expect(db.debt.create).not.toHaveBeenCalled()
   })
 })
@@ -84,12 +85,12 @@ describe('applyDebtChanges — resolve', () => {
   it('resolves the oldest matching open debt', async () => {
     db.debt.findFirst.mockResolvedValue({ id: 'debt1' })
 
-    const log = await applyDebtChanges(db as any, 'camp1', 'char1', 'Jason', [resolve], 20)
+    const { log } = await applyDebtChanges(db as any, jason, [resolve], 20, 0)
 
     expect(db.debt.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({ status: 'OUTSTANDING', direction: 'OWED_BY_CHARACTER' }),
-        orderBy: { createdAt: 'asc' },
+        orderBy: [{ calledTurn: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }],
       })
     )
     expect(db.debt.update).toHaveBeenCalledWith(
@@ -102,7 +103,7 @@ describe('applyDebtChanges — resolve', () => {
   })
 
   it('skips silently when no open debt matches', async () => {
-    const log = await applyDebtChanges(db as any, 'camp1', 'char1', 'Jason', [resolve], 20)
+    const { log } = await applyDebtChanges(db as any, jason, [resolve], 20, 0)
     expect(db.debt.update).not.toHaveBeenCalled()
     expect(log).toEqual([])
   })
@@ -186,7 +187,7 @@ describe('debtChangeFromConsequence (#69)', () => {
     const debt = debtChangeFromConsequence({
       type: 'debt', description: 'Smuggled them out', counterparty_name: 'Vashti', counterparty_type: 'npc',
     })!
-    const log = await applyDebtChanges(db as any, 'camp1', 'char1', 'Jason', [debt], 4)
+    const { log } = await applyDebtChanges(db as any, jason, [debt], 4, 0)
     expect(db.debt.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({

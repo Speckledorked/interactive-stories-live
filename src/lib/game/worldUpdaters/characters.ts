@@ -41,7 +41,7 @@ import { resolveArmorValue, resolveConsumableHeal } from '../inventory'
 import { parseKnowledgeState, addKnownConcept, removeKnownConcept } from '../knowledge'
 import { applyCapabilityChanges } from '../capabilities'
 import { sceneWorldChange } from './sceneWorldEvents'
-import { feel, importanceForRegard, regardMap, type RegardMap } from '../regard'
+import { feel, importanceForRegard, regard, regardMap, type RegardMap } from '../regard'
 import type { WorldChange } from '../tick/types'
 import { applyDebtChanges, debtChangeFromConsequence, DebtChange } from '../debts'
 import { applyStandingChanges } from '../standing'
@@ -1114,14 +1114,18 @@ export async function applyCharacterChanges(
     // see lib/game/debts.ts for matching semantics.
     const allDebtChanges = [...(pcChange.changes.debt_changes || []), ...consequenceDebts]
     if (allDebtChanges.length > 0) {
-      const debtLog = await applyDebtChanges(
-        tx,
-        campaignId,
-        character.id,
-        character.name,
-        allDebtChanges,
-        currentTurnNumber
-      )
+      const relationships: RegardMap = { ...regardMap((updateData.relationships as unknown) ?? character.relationships) }
+      const before = regardMap(character.relationships)
+      const moved = new Set(Object.keys(relationships).filter((id) => regard(relationships[id]) !== regard(before[id])))
+      const turn = allDebtChanges.some((d) => d.action === 'call')
+        ? (await tx.worldMeta.findUnique({ where: { campaignId }, select: { simulationTurn: true } }))?.simulationTurn ?? 0
+        : 0
+      const { log: debtLog, changes } = await applyDebtChanges(tx, {
+        campaignId, relationships, moved, origin: 'sceneResolution',
+        character: { id: character.id, name: character.name, locationId: (updateData.locationId as string | null | undefined) ?? character.locationId },
+      }, allDebtChanges, currentTurnNumber, turn)
+      worldChanges.push(...changes)
+      if (changes.length > 0) updateData.relationships = relationships as unknown as Prisma.InputJsonObject
       for (const line of debtLog) {
         console.log(`  🤝 ${line}`)
       }

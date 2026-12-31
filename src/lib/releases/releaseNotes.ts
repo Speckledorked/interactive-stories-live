@@ -44,6 +44,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'favors-come-due',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Favors come due',
+    body: [
+      'People and factions now collect what you owe them, when they need it: a war, a home falling apart, an empty purse, a rival. You will be told who is asking and what for, and your character page says so too.',
+      'Answer them in a scene. Repay it, refuse it, or talk them into something else or more time. Coming through earns their trust. Refusing, or never answering, costs it, along with your name with their people.',
+      'The same goes for a call to arms you have not served. The recruiters lose patience.',
+      'Nothing is held against you while you are away. Only scenes you play count as time to answer.',
+    ],
+  },
+  {
     id: 'words-given',
     version: '1.4',
     date: '2026-12-31',

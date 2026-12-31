@@ -838,9 +838,21 @@ export const OPAQUE_SHADOW: readonly string[] = [
   'UserNotificationSettings.quietHoursEnd',
   'UserNotificationSettings.quietHoursStart',
   'UserNotificationSettings.timezone',
+  // Every WorldEvent, and every link between them, is written by
+  // tick/worldEventLog.ts through a mapped createMany payload.
+  // worldEventLog.test.ts and eventTrace.liveDb.test.ts check the columns.
   'WorldEvent.checkKey',
+  'WorldEvent.field',
+  'WorldEvent.newValue',
+  'WorldEvent.origin',
   'WorldEvent.originLocationId',
+  'WorldEvent.previousValue',
+  'WorldEvent.reason',
+  'WorldEvent.targetId',
+  'WorldEvent.targetName',
   'WorldEvent.wakeSourceType',
+  'WorldEventCause.causeId',
+  'WorldEventCause.eventId',
   'WorldMeta.chronicleNarration',
 ]
 

@@ -13,6 +13,7 @@ import type { Season } from '../calendar'
 import type { TickRoster } from './capOrdering'
 import type { TieEntry } from '../tieGraph'
 import type { SimTurn } from '../turnClock'
+import type { CauseRef } from './causes'
 
 export type TickEntityType = 'NPC' | 'FACTION' | 'LOCATION_WEATHER' | 'LOCATION_CONDITION' | 'LOCATION_POPULATION' | 'CLOCK' | 'QUEST' | 'WAR' | 'CHARACTER' | 'DEBT' | 'LOCATION'
 
@@ -86,6 +87,11 @@ export interface WorldChange {
    * single natural location (FACTION-non-war, QUEST, CHARACTER, DEBT).
    */
   originLocationId?: string | null
+  /** Who and where else this concerned: the other side of a war, the place
+   *  taken, the person behind it. causes.ts says what each event expects. */
+  relatedIds?: string[]
+  /** What led to this, when the handler knows better than causes.ts. */
+  causes?: CauseRef[]
 }
 
 export interface TickContext {

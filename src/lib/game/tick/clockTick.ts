@@ -297,6 +297,8 @@ export async function advanceClocks(campaignId: string, simulationTurn?: SimTurn
         // steps toward it are texture, same tier as weather severity.
         significant: newTicks >= clock.maxTicks,
         importance: (newTicks >= clock.maxTicks ? 'MAJOR' : 'NORMAL') as 'MAJOR' | 'NORMAL',
+        relatedIds: [clock.sourceFactionId, clock.relatedFactionId, ...(clock.participantNpcIds ?? [])]
+          .filter((id): id is string => !!id),
       }))
     )
   }

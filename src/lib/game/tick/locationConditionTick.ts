@@ -8,6 +8,7 @@
 // faction is on this turn's roster.
 
 import { TickContext, TickHandlerResult, WorldChange, band, clamp } from './types'
+import { contestOver, fell, warOver } from './causes'
 import type { Season } from '../calendar'
 
 const WAR_DAMAGE = 8
@@ -222,6 +223,7 @@ export async function tickLocationCondition(ctx: TickContext): Promise<TickHandl
         field: 'resources', previousValue: builder.resources, newValue: builder.resources - REBUILD_COST,
         reason: `${builder.name} pays to rebuild ${location.name}`,
         significant: false, importance: 'MINOR',
+        causes: [fell('location_condition.conditionScore', [location.id], 60)],
       })
     }
 
@@ -236,6 +238,11 @@ export async function tickLocationCondition(ctx: TickContext): Promise<TickHandl
       field: 'conditionScore',
       previousValue: location.conditionScore,
       newValue: decision.nextConditionScore,
+      causes: warPresent
+        ? [warOver(location.id)]
+        : location.isContested
+          ? [contestOver(location.id)]
+          : [{ type: ['faction.warResolved', 'faction.warEnded'], involves: [location.id], within: 60 }],
       reason: warPresent
         ? `Ongoing war ravages ${location.name}`
         : location.isContested

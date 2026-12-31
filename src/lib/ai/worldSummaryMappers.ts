@@ -278,7 +278,9 @@ export function mapWarsForPrompt(
   // had been played told the AI GM a war had been running for a negative
   // number of turns. turnsElapsed's signature is what now stops that:
   // both arguments have to be on the same clock.
-  simulationTurn: SimTurn
+  simulationTurn: SimTurn,
+  /** How each war began, by war id (game/warOrigins.ts). */
+  origins: Map<string, string> = new Map()
 ) {
   return activeWars
     .filter(w => discoveredFactionIds.has(w.attackerFactionId) && discoveredFactionIds.has(w.defenderFactionId))
@@ -293,7 +295,8 @@ export function mapWarsForPrompt(
         attacker_allies: attackerAllies,
         defender_allies: defenderAllies,
         momentum: describeWarMomentum(w.momentum),
-        turns_elapsed: turnsElapsed(simulationTurn, simTurn(w.startedTurn))
+        turns_elapsed: turnsElapsed(simulationTurn, simTurn(w.startedTurn)),
+        ...(origins.has(w.id) ? { how_it_began: origins.get(w.id) } : {})
       }
     })
 }

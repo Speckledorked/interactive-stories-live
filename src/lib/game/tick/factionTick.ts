@@ -19,6 +19,7 @@
 
 import type { Faction, FactionGoal } from '@prisma/client'
 import { TickContext, TickHandlerResult, WorldChange, clamp, findRivalId, hasActiveRival } from './types'
+import { fell, warOver, type CauseRef } from './causes'
 import { TIE_INCLUDE, factionTies } from '../tieGraph'
 import { BeliefVector, parseBeliefVector } from './beliefTick'
 import { NEUTRAL_DISPOSITION, parseDisposition } from './npcDispositionTick'
@@ -141,8 +142,12 @@ const BELIEF_OVERRIDE_THRESHOLD = 80
 // "more than one," not "any."
 const WAKE_CRISIS_THRESHOLD = 2
 
+/** What tipped the decision, for tracing it back to an event. */
+export type GoalDriver = 'stability' | 'losses' | 'war' | 'poverty' | 'belief' | 'rival' | 'strength' | 'quiet'
+
 export interface FactionGoalExplanation {
   goal: FactionGoal
+  driver: GoalDriver
   /** Human-readable trace of which check fired, in evaluation order — the
    * same branches decideFactionGoalReassessment picks from, just narrated
    * instead of discarded. #94: admin tooling reads this to show a host
@@ -201,7 +206,7 @@ export function explainFactionGoalReassessment(faction: {
   // of real change that should always be able to redirect it.
   if (stabilityBand === 'LOW') {
     reasoning.push('Stability has cratered — internal cohesion takes priority over any ambition.')
-    return { goal: 'DEFEND', reasoning }
+    return { goal: 'DEFEND', driver: 'stability', reasoning }
   }
 
   // #207: carrying multiple unresolved wakes is a real, ongoing crisis
@@ -211,7 +216,7 @@ export function explainFactionGoalReassessment(faction: {
   // waiting out an old commitment).
   if (Number(faction.activeWakeCount) >= WAKE_CRISIS_THRESHOLD) {
     reasoning.push(`Carrying ${faction.activeWakeCount} unresolved wake(s) (${WAKE_CRISIS_THRESHOLD}+ — still reeling from recent losses) — internal recovery takes priority over any ambition.`)
-    return { goal: 'DEFEND', reasoning }
+    return { goal: 'DEFEND', driver: 'losses', reasoning }
   }
 
   // A faction with armies in the field doesn't launch grand projects — it
@@ -221,19 +226,19 @@ export function explainFactionGoalReassessment(faction: {
   // territory burns.
   if (faction.atWar) {
     reasoning.push('At war — holding the line takes priority over any ambition.')
-    return { goal: 'DEFEND', reasoning }
+    return { goal: 'DEFEND', driver: 'war', reasoning }
   }
 
   // Otherwise, hold the current course until it has been given a fair run.
   const held = Number(faction.turnsOnCurrentGoal)
   if (Number.isFinite(held) && held >= 0 && held < GOAL_COMMITMENT_TURNS) {
     reasoning.push(`Has held its current goal (${faction.goal}) for only ${held} turn(s), short of the ${GOAL_COMMITMENT_TURNS}-turn commitment — staying the course rather than reassessing.`)
-    return { goal: faction.goal, reasoning }
+    return { goal: faction.goal, driver: 'quiet', reasoning }
   }
   // Too poor to attempt anything ambitious — rebuild the treasury first.
   if (resourcesBand === 'LOW') {
     reasoning.push('Resources are too low to attempt anything ambitious — rebuilding the treasury first.')
-    return { goal: 'ENRICH', reasoning }
+    return { goal: 'ENRICH', driver: 'poverty', reasoning }
   }
 
   // #104: a strongly-held disposition can redirect a faction toward a goal
@@ -247,21 +252,21 @@ export function explainFactionGoalReassessment(faction: {
     reasoning.push(`Belief vector: aggression ${belief.aggression}, isolationism ${belief.isolationism}, mercantilism ${belief.mercantilism}, zealotry ${belief.zealotry} (override threshold ${BELIEF_OVERRIDE_THRESHOLD}).`)
     if (belief.isolationism >= BELIEF_OVERRIDE_THRESHOLD) {
       reasoning.push(`Isolationism has drifted past the override threshold — the faction turtles inward regardless of its stat bands.`)
-      return { goal: 'CONSOLIDATE', reasoning }
+      return { goal: 'CONSOLIDATE', driver: 'belief', reasoning }
     }
     if (belief.zealotry >= BELIEF_OVERRIDE_THRESHOLD && militaryBand !== 'LOW') {
       const goal = faction.hasRival ? 'DESTABILIZE_RIVAL' : 'EXPAND'
       reasoning.push(`Zealotry has drifted past the override threshold and military isn't LOW — fervor pushes it to ${faction.hasRival ? 'undermine its rival' : 'expand'}.`)
-      return { goal, reasoning }
+      return { goal, driver: 'belief', reasoning }
     }
     if (belief.mercantilism >= BELIEF_OVERRIDE_THRESHOLD && resourcesBand !== 'HIGH') {
       reasoning.push(`Mercantilism has drifted past the override threshold and resources aren't already HIGH — profit-seeking wins out.`)
-      return { goal: 'ENRICH', reasoning }
+      return { goal: 'ENRICH', driver: 'belief', reasoning }
     }
     if (belief.aggression >= BELIEF_OVERRIDE_THRESHOLD && militaryBand !== 'LOW') {
       const goal = faction.hasRival ? 'DESTABILIZE_RIVAL' : 'EXPAND'
       reasoning.push(`Aggression has drifted past the override threshold and military isn't LOW — hostility pushes it to ${faction.hasRival ? 'undermine its rival' : 'expand'}.`)
-      return { goal, reasoning }
+      return { goal, driver: 'belief', reasoning }
     }
   }
 
@@ -270,16 +275,35 @@ export function explainFactionGoalReassessment(faction: {
   // competitor is more strategically pointed than generic growth.
   if (faction.hasRival && militaryBand === 'HIGH') {
     reasoning.push('Military is HIGH and a known rival exists — undermining a specific competitor beats blind expansion.')
-    return { goal: 'DESTABILIZE_RIVAL', reasoning }
+    return { goal: 'DESTABILIZE_RIVAL', driver: 'rival', reasoning }
   }
   // Strong on every front that matters for pushing outward — safe to expand.
   if (militaryBand === 'HIGH' && resourcesBand === 'HIGH') {
     reasoning.push('Military and resources are both HIGH — strong enough on every front to push outward.')
-    return { goal: 'EXPAND', reasoning }
+    return { goal: 'EXPAND', driver: 'strength', reasoning }
   }
   // Otherwise, hold what it has.
   reasoning.push('No threshold or override fired strongly enough to redirect it — holding what it has.')
-  return { goal: 'CONSOLIDATE', reasoning }
+  return { goal: 'CONSOLIDATE', driver: 'quiet', reasoning }
+}
+
+/** The event behind each driver, for the faction it moved. */
+const GOAL_CAUSES: Record<GoalDriver, (id: string) => CauseRef[]> = {
+  stability: (id) => [fell('faction.stability', [id])],
+  losses: (id) => [fell('faction.stability', [id])],
+  war: (id) => [warOver(id)],
+  poverty: (id) => [fell('faction.resources', [id])],
+  belief: (id) => [{ type: 'faction.beliefVector', target: [id] }],
+  rival: (id) => [
+    { type: 'faction.relationship', involves: [id], newValue: ['RIVAL'] },
+    { type: 'faction.military', target: [id], direction: 'up' },
+  ],
+  strength: (id) => [
+    { type: 'faction.military', target: [id], direction: 'up' },
+    { type: 'faction.resources', target: [id], direction: 'up' },
+  ],
+  // Nothing pushed it. If a war just let go of it, that is why it can rest.
+  quiet: (id) => [{ type: ['faction.warResolved', 'faction.warEnded'], involves: [id], within: 2 }],
 }
 
 export function decideFactionGoalReassessment(faction: Parameters<typeof explainFactionGoalReassessment>[0]): FactionGoal {
@@ -591,11 +615,11 @@ export async function tickFactions(ctx: TickContext): Promise<TickHandlerResult>
     where: { campaignId: ctx.campaignId, turnNumber: ctx.turnNumber - 1 },
     select: { fromLocationId: true },
   })
-  const flightHitsByFaction = new Map<string, number>()
+  const emptiedByFaction = new Map<string, string[]>()
   for (const flight of lastTurnFlights) {
     const ownerId = ownerByLocationId.get(flight.fromLocationId)
     if (!ownerId) continue
-    flightHitsByFaction.set(ownerId, (flightHitsByFaction.get(ownerId) ?? 0) + 1)
+    emptiedByFaction.set(ownerId, [...(emptiedByFaction.get(ownerId) ?? []), flight.fromLocationId])
   }
 
   // War participation feeds two decisions below: a faction losing its wars
@@ -645,7 +669,8 @@ export async function tickFactions(ctx: TickContext): Promise<TickHandlerResult>
     const activeWakeCount = await ctx.db.activeWake.count({
       where: { affectedFactionId: faction.id, resolvedAt: null },
     })
-    const collapse = decideFactionCollapse({ ...next, activeWakeCount, warLosingPressure: warLosingPressureByFaction.get(faction.id) })
+    const warLosingPressure = warLosingPressureByFaction.get(faction.id)
+    const collapse = decideFactionCollapse({ ...next, activeWakeCount, warLosingPressure })
 
     if (collapse.collapses) {
       // #103: recorded before anything else so tickWake (later in this same
@@ -799,6 +824,9 @@ export async function tickFactions(ctx: TickContext): Promise<TickHandlerResult>
           : `${faction.name} collapses under its own instability; ${successorName} rises from the wreckage`,
         significant: true,
         importance: 'MAJOR',
+        relatedIds: absorber?.isActive ? [absorber.id] : [],
+        // A losing war is what makes a shaken faction fall sooner.
+        causes: [fell('faction.stability', [faction.id]), ...(warLosingPressure ? [warOver(faction.id)] : [])],
       })
 
       // Skip normal goal reassignment/stat-band logging for a faction that
@@ -816,17 +844,18 @@ export async function tickFactions(ctx: TickContext): Promise<TickHandlerResult>
     // A faction that collapsed above has no stability left to lose — this
     // is the survivors' path only. Residents fleeing its territory last
     // turn rattle it: one stability per emptied location, capped.
+    const emptied = emptiedByFaction.get(faction.id) ?? []
     const flightHit =
-      Math.min(flightHitsByFaction.get(faction.id) ?? 0, MAX_FLIGHT_STABILITY_HIT) *
+      Math.min(emptied.length, MAX_FLIGHT_STABILITY_HIT) *
       FLIGHT_STABILITY_HIT_PER_LOCATION
     if (flightHit > 0) {
       next.stability = clamp(next.stability - flightHit, 0, 100)
     }
 
     const factionHasRival = hasActiveRival(relationships, activeFactionIds)
-    const nextGoal = faction.leaderCharacterId
-      ? faction.goal
-      : decideFactionGoalReassessment({
+    const reassessed = faction.leaderCharacterId
+      ? null
+      : explainFactionGoalReassessment({
           ...next,
           goal: faction.goal,
           hasRival: factionHasRival,
@@ -835,6 +864,7 @@ export async function tickFactions(ctx: TickContext): Promise<TickHandlerResult>
           activeWakeCount,
           atWar: factionIdsAtWar.has(faction.id),
         })
+    const nextGoal = reassessed?.goal ?? faction.goal
 
     if (!ctx.dryRun) {
       await ctx.db.faction.update({
@@ -867,6 +897,7 @@ export async function tickFactions(ctx: TickContext): Promise<TickHandlerResult>
         reason: `${faction.name}'s stability wavers as residents flee its territory`,
         significant: true,
         importance: 'NORMAL',
+        relatedIds: [...new Set(emptied)],
       })
     }
 
@@ -882,6 +913,7 @@ export async function tickFactions(ctx: TickContext): Promise<TickHandlerResult>
         reason: `${faction.name}'s circumstances shifted its priorities from ${faction.goal} to ${nextGoal}`,
         significant: true,
         importance: 'NORMAL',
+        causes: reassessed ? GOAL_CAUSES[reassessed.driver](faction.id) : [],
       })
     }
   }

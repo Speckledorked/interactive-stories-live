@@ -443,7 +443,7 @@ export const MECHANICS: readonly Mechanic[] = [
       'The people you meet are not scenery. The significant ones are simulated: they hold a goal, cycle through their own rhythm of watching, preparing, acting and resting, and move between the places they live and work.',
       'They have relationships with each other, not just with you, and those follow from the world\'s politics — colleagues are allies, and people in rival groups tend to inherit that stance personally. When two allies both decide to act at the same time, they start something together, and that becomes a real situation in motion.',
       'They remember you. What you did in front of someone shapes how they deal with you later, and they tell other people about it.',
-      'What a person privately thinks of you is not shown to you, and is not given to the narrator either. You learn where you stand with someone the way you would anywhere else: from how they behave.',
+      'What a person privately thinks of you is not shown to you. The narrator knows, and plays them that way. You learn where you stand with someone the way you would anywhere else: from how they behave.',
       'They can die, leave, fall out with each other, or flee somewhere safer without you present. Minor figures stay in the background until the story brings them forward.',
     ],
     aliases: ['npc', 'npcs', 'characters', 'people', 'who is this', 'disposition'],

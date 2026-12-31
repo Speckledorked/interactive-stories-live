@@ -15,6 +15,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
+import { ChevronDown } from 'lucide-react'
 import { TavernPage } from '@/components/tavern/TavernPage'
 import { TavernHeader } from '@/components/tavern/TavernHeader'
 import { TavernNav } from '@/components/tavern/TavernNav'
@@ -24,6 +25,7 @@ import { SpinnerBlock } from '@/components/ui/spinner'
 import { HEADER_OFFSET } from '@/components/tavern/headerOffset'
 import { authenticatedFetch } from '@/lib/clientAuth'
 import { fontDisplay } from '@/lib/fonts'
+import { EventTrace } from '@/components/world/EventTrace'
 import type { WorldEventKind } from '@/lib/game/worldEventPhrasing'
 
 interface ChronicleEntry {
@@ -54,6 +56,7 @@ export default function ChroniclePage() {
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState('')
+  const [openId, setOpenId] = useState<string | null>(null)
 
   const load = useCallback(
     async (from: string | null) => {
@@ -66,7 +69,7 @@ export default function ChroniclePage() {
         const data = await response.json()
         // Appended rather than replaced, so paging back builds one
         // continuous history instead of swapping pages under the reader.
-        setEntries((previous) => [...previous, ...(data.entries ?? [])])
+        setEntries((previous) => [...(from ? previous : []), ...(data.entries ?? [])])
         setCursor(data.nextCursor ?? null)
       } catch (err) {
         setError(err instanceof Error ? err.message : 'The chronicle could not be read.')
@@ -105,7 +108,8 @@ export default function ChroniclePage() {
       <main className={`mx-auto max-w-2xl px-4 ${HEADER_OFFSET} pb-28`}>
         <p className="mb-8 text-sm leading-relaxed text-myth-ink-muted">
           Everything the world has done on its own, newest first. Your own deeds live in the story
-          log; this is the part that happened whether you were watching or not.
+          log; this is the part that happened whether you were watching or not. Open any
+          line to see what led to it.
         </p>
 
         {loading ? (
@@ -135,7 +139,13 @@ export default function ChroniclePage() {
                   </h2>
                   <ul className="space-y-2.5">
                     {turn.entries.map((entry) => (
-                      <li key={entry.id} className="flex items-baseline gap-3">
+                      <li key={entry.id}>
+                        <button
+                          type="button"
+                          aria-expanded={openId === entry.id}
+                          onClick={() => setOpenId(openId === entry.id ? null : entry.id)}
+                          className="group -my-1 flex w-full items-baseline gap-3 rounded py-1 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-myth-border"
+                        >
                         <span className="w-16 flex-shrink-0 font-mono text-[10px] uppercase tracking-wider text-myth-ink-faint">
                           {KIND_LABELS[entry.kind]}
                         </span>
@@ -143,12 +153,20 @@ export default function ChroniclePage() {
                             as more important without a second visual
                             vocabulary for the reader to learn. */}
                         <span
-                          className={`text-sm leading-relaxed ${
+                          className={`flex-1 text-sm leading-relaxed group-hover:text-myth-ink ${
                             entry.major ? 'text-myth-ink' : 'text-myth-ink-muted'
                           }`}
                         >
                           {entry.text}
                         </span>
+                          <ChevronDown
+                            aria-hidden
+                            className={`h-4 w-4 flex-shrink-0 self-center text-myth-ink-faint transition-transform ${
+                              openId === entry.id ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+                        {openId === entry.id && <EventTrace campaignId={campaignId} eventId={entry.id} />}
                       </li>
                     ))}
                   </ul>

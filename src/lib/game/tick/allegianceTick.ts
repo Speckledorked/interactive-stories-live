@@ -136,12 +136,14 @@ export async function tickAllegiance(ctx: TickContext): Promise<TickHandlerResul
           ? `${npc.name} has left ${former.name} for ${employer.name}, who made a better offer`
           : `${npc.name} has entered the service of ${employer.name}`,
         significant: true, importance: 'NORMAL', originLocationId: npc.locationId,
+        relatedIds: [employer.id, ...(former ? [former.id] : [])],
       },
       {
         entityType: 'FACTION', entityId: employer.id, entityName: employer.name, campaignId: ctx.campaignId,
         field: 'resources', previousValue: before, newValue: employer.resources,
         reason: `${employer.name} paid to take on ${npc.name}`,
         significant: false, importance: 'NORMAL',
+        causes: [{ type: 'npc.allegiance', target: [npc.id], within: 0 }],
       }
     )
   }
@@ -233,6 +235,7 @@ export async function tickTestimony(ctx: TickContext): Promise<TickHandlerResult
         field: 'testimony', previousValue: before, newValue: after,
         reason: `${npc.name} ${direction > 0 ? 'vouched for' : 'spoke against'} ${character.name} to ${npc.faction.name}${why ? `: ${why}` : ''}`,
         significant: true, importance: 'NORMAL', originLocationId: npc.locationId,
+        relatedIds: [npc.id],
       })
       // One voice a turn, so a reputation builds instead of landing at once.
       break

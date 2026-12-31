@@ -144,7 +144,10 @@ describe('sim-clock turn columns are written from SimTurn values (#437)', () => 
     // changes, this is what says so instead of the suite going quietly green.
     const models = new Set(writes.map((w) => w.model))
     expect(writes.length).toBeGreaterThanOrEqual(15)
-    expect(models).toContain('worldEvent')
+    // Every WorldEvent goes through persistWorldEvents, whose own SimTurn
+    // parameter is the guard. A direct write would sidestep it, and would
+    // lose the links to what caused the event.
+    expect(models).not.toContain('worldEvent')
     expect(models).toContain('eventWitness')
     expect(models).toContain('timelineEvent')
   })

@@ -384,6 +384,7 @@ function buildNpcChanges(campaignId: string, npc: NPC, decision: NpcTickDecision
       previousValue: npc.currentLocation || '(unknown)',
       newValue: decision.nextLocation,
       reason: `${npc.name} moved from ${npc.currentLocation || 'an unknown location'} to ${decision.nextLocation} following their ${decision.timeOfDay} schedule`,
+      causes: [], // their own routine
       significant: true,
       importance: npc.importance >= 5 ? 'MAJOR' : 'NORMAL',
       originLocationId: npc.locationId,

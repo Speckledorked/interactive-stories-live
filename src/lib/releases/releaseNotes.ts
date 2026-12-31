@@ -44,6 +44,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'trace-what-happened',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Trace how things came to pass',
+    body: [
+      'Everything the world does on its own is now linked to what caused it. Open any line in the Chronicle to see what led to it and what came of it, so you can follow a war back to the grievance that started it.',
+      'It only tells you what your party could know. Where the trail runs into something still hidden, it simply stops.',
+      'The storyteller knows how each war began too, and tells it the same way.',
+      'Older events were not linked when they happened, so the trail starts from here.',
+    ],
+  },
+  {
     id: 'notifications-in-bulk',
     version: '1.4',
     date: '2026-12-31',

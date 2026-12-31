@@ -143,6 +143,7 @@ export async function applyClockResolutionEffects(
         significant: true,
         importance: 'NORMAL',
         origin: 'clockResolution',
+        relatedIds: [sourceClock.id],
       })
       continue
     }
@@ -173,6 +174,7 @@ export async function applyClockResolutionEffects(
         significant: true,
         importance: Math.abs(delta) >= 10 ? 'MAJOR' : 'NORMAL',
         origin: 'clockResolution',
+        relatedIds: [sourceClock.id],
       })
       continue
     }
@@ -210,6 +212,7 @@ export async function applyClockResolutionEffects(
         significant: true,
         importance: 'NORMAL',
         origin: 'clockResolution',
+        relatedIds: [sourceClock.id],
       })
       continue
     }

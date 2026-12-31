@@ -3,6 +3,7 @@
 // two builders (a relevance-filtered one for large campaigns, a full one
 // for small campaigns), moved out of worldState.ts's original single file.
 
+import { loadWarOrigins } from '@/lib/game/warOrigins'
 import { prisma } from '@/lib/prisma'
 import { AIGMRequest } from './client'
 import { buildOptimizedContext, capForPrompt, clampPromptStrings } from './contextManager' // Phase 14.6: Context optimization
@@ -381,7 +382,7 @@ CAMPAIGN OVERVIEW (${summary.campaignPhase} phase, ${summary.totalScenes} scenes
     // factions they've never encountered. Coalitions: ally counts only
     // include discovered factions, same fog-of-war rule as everything else
     // here — a hidden faction joining a known war doesn't get outed by it.
-    wars: mapWarsForPrompt(activeWars, allFactions, discoveredFactionIds, simTurn(worldMeta.simulationTurn)),
+    wars: mapWarsForPrompt(activeWars, allFactions, discoveredFactionIds, simTurn(worldMeta.simulationTurn), await loadWarOrigins(campaignId, activeWars)),
 
     // Use compressed timeline from context manager
     recent_timeline_events: compressedTimeline
@@ -553,7 +554,7 @@ export async function buildWorldSummaryForAI(
     // "how's the war going" from momentum/turns_elapsed, don't improvise.
     // Fog of war: only wars where both sides are discovered; ally counts
     // only include discovered factions.
-    wars: mapWarsForPrompt(activeWars, factions, discoveredFactionIds, simTurn(worldMeta.simulationTurn)),
+    wars: mapWarsForPrompt(activeWars, factions, discoveredFactionIds, simTurn(worldMeta.simulationTurn), await loadWarOrigins(campaignId, activeWars)),
   } as any
 
   // Return both world summary and entities for reuse in memory retrieval.

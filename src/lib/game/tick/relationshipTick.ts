@@ -23,6 +23,7 @@
 import type { FactionGoal } from '@prisma/client'
 import { band } from './factionTick'
 import { FactionRelationshipEntry, TickContext, TickHandlerResult } from './types'
+import { warOver, type CauseRef } from './causes'
 import { tickPairwiseTies } from './relationshipEngine'
 import { rosterFactionFilter } from './capOrdering'
 import { edgesFromFactionRows } from '../tieGraph'
@@ -210,6 +211,11 @@ export async function tickFactionRelationships(ctx: TickContext): Promise<TickHa
     leaderTieRows.map((t) => [pairKey(factionByLeader.get(t.npcAId)!, factionByLeader.get(t.npcBId)!), t.type])
   )
 
+  const unpaidDebt = (a: string, b: string): CauseRef[] => defaultedPairKeys.has(pairKey(a, b))
+    ? [{ type: 'faction.influence', target: [a, b], direction: 'down', within: 6 }]
+    : []
+  const bothTurnedTo = (a: string, b: string): CauseRef[] => [a, b].map((id) => ({ type: 'faction.goal', target: [id] }))
+
   const { changes, upserts, deletes } = tickPairwiseTies({
     campaignId: ctx.campaignId,
     entityType: 'FACTION',
@@ -237,6 +243,7 @@ export async function tickFactionRelationships(ctx: TickContext): Promise<TickHa
     buildExpireChange: (f, otherId, previous) => ({
       reason: `${f.name}'s ${previous.type === 'RIVAL' ? 'rivalry' : 'alliance'} with ${factionNameById.get(otherId) || 'a defunct faction'} lapses — the other side no longer exists as an independent faction`,
       significant: true,
+      causes: [{ type: 'faction.collapsed', target: [otherId] }],
     }),
     buildNeutralChange: (a, b, previous) => {
       const strained = defaultedPairKeys.has(pairKey(a.id, b.id))
@@ -247,6 +254,7 @@ export async function tickFactionRelationships(ctx: TickContext): Promise<TickHa
             ? `${a.name} and ${b.name} are no longer rivals, though their leaders have not forgiven each other`
             : `${a.name} and ${b.name} are no longer allies, though their leaders are still on good terms`,
           significant: true,
+          causes: bothTurnedTo(a.id, b.id),
         }
       }
       return {
@@ -254,6 +262,7 @@ export async function tickFactionRelationships(ctx: TickContext): Promise<TickHa
           ? `${a.name} and ${b.name} are no longer ${previous.type === 'RIVAL' ? 'rivals' : 'allies'} — a defaulted debt strains the relationship`
           : `${a.name} and ${b.name} are no longer ${previous.type === 'RIVAL' ? 'rivals' : 'allies'}`,
         significant: true,
+        causes: strained ? unpaidDebt(a.id, b.id) : bothTurnedTo(a.id, b.id),
       }
     },
     buildNewChange: (a, b, freshType, meta) => {
@@ -267,6 +276,14 @@ export async function tickFactionRelationships(ctx: TickContext): Promise<TickHa
       return {
         reason: strained ? `${reason} — strained by a defaulted debt` : reason,
         significant: true,
+        causes: [
+          ...unpaidDebt(a.id, b.id),
+          ...(meta === 'war'
+            ? [warOver(a.id, b.id)]
+            : meta === 'belief'
+              ? [a.id, b.id].map((id): CauseRef => ({ type: 'faction.beliefVector', target: [id] }))
+              : bothTurnedTo(a.id, b.id)),
+        ],
       }
     },
   })

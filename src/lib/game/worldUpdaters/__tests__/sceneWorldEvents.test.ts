@@ -16,7 +16,8 @@ describe('sceneWorldChange (#175)', () => {
       reason: 'Wounded in the ambush',
       significant: true,
       importance: 'NORMAL',
-      origin: 'sceneResolution'
+      origin: 'sceneResolution',
+      relatedIds: [],
     })
   })
 

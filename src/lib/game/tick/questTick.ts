@@ -116,7 +116,7 @@ export async function tickQuests(ctx: TickContext): Promise<TickHandlerResult> {
       reward: true,
       progressLog: true,
       updatedAt: true,
-      givenByNpc: { select: { name: true, isAlive: true, faction: { select: FACTION_SELECT } } },
+      givenByNpc: { select: { id: true, name: true, isAlive: true, faction: { select: FACTION_SELECT } } },
       givenByFaction: { select: FACTION_SELECT },
     },
     orderBy: { createdAt: 'asc' },
@@ -148,13 +148,13 @@ export async function tickQuests(ctx: TickContext): Promise<TickHandlerResult> {
     }
 
     const { givenByNpc: npc, givenByFaction: faction } = quest
-    let lost: { name: string; kind: 'npc' | 'faction' } | null = null
+    let lost: { id: string; name: string; kind: 'npc' | 'faction' } | null = null
     let heir: QuestHeir | null = null
     if (npc && !npc.isAlive) {
-      lost = { name: npc.name, kind: 'npc' }
+      lost = { id: npc.id, name: npc.name, kind: 'npc' }
       heir = decideQuestHeir(npc.faction && { ...npc.faction, leaders: npc.faction.members })
     } else if (!npc && faction && !faction.isActive) {
-      lost = { name: faction.name, kind: 'faction' }
+      lost = { id: faction.id, name: faction.name, kind: 'faction' }
       // The faction founded out of a collapse is named after what it came
       // from (decideFactionFounding), and inherits its unfinished business.
       const remnant = await ctx.db.faction.findFirst({
@@ -202,6 +202,7 @@ export async function tickQuests(ctx: TickContext): Promise<TickHandlerResult> {
         reason: `"${quest.name}": ${questGiverNote(lost, heir, quest.reward)}`,
         significant: true,
         importance: 'NORMAL',
+        relatedIds: [lost.id],
       })
     }
   }

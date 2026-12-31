@@ -3648,14 +3648,36 @@ model WorldEvent {
   // without a backfill.
   dedupeKey String?
 
-  campaign  Campaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  // Who and where else this concerned besides targetId: the other side of a
+  // war, the place taken, whoever was behind it. Plain ids for the same
+  // reason targetId is. tick/causes.ts says what each event type puts here.
+  relatedIds String[] @default([])
+
+  campaign  Campaign          @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   witnesses EventWitness[]
+  // What led to this, and what it led to.
+  causes    WorldEventCause[] @relation("effect")
+  effects   WorldEventCause[] @relation("cause")
 
   @@unique([campaignId, dedupeKey])
   @@index([campaignId, turnNumber])
   @@index([campaignId, targetType, targetId])
   @@index([campaignId, type])
   @@map("world_events")
+}
+
+// One event led to another. Written once, when the later event is saved
+// (tick/causes.ts), so a chain can be walked in either direction.
+model WorldEventCause {
+  eventId String
+  causeId String
+
+  event WorldEvent @relation("effect", fields: [eventId], references: [id], onDelete: Cascade)
+  cause WorldEvent @relation("cause", fields: [causeId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, causeId])
+  @@index([causeId])
+  @@map("world_event_causes")
 }
 
 // #101: a character's own record of which significant WorldEvents they

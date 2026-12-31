@@ -156,6 +156,7 @@ export async function tickTerritoryLoyalty(ctx: TickContext): Promise<TickHandle
         reason: `${rival.name} wins the loyalty of ${location.name}'s people, seizing it from ${owner.name}`,
         significant: true,
         importance: 'MAJOR',
+        relatedIds: [location.id, owner.id],
       })
     } else if (push.resolution.winner === 'A') {
       changes.push({
@@ -169,6 +170,7 @@ export async function tickTerritoryLoyalty(ctx: TickContext): Promise<TickHandle
         reason: `${owner.name}'s hold on ${location.name} is cemented; ${rival.name}'s contest fades`,
         significant: true,
         importance: 'NORMAL',
+        relatedIds: [location.id, rival.id],
       })
     } else {
       changes.push({
@@ -182,6 +184,7 @@ export async function tickTerritoryLoyalty(ctx: TickContext): Promise<TickHandle
         reason: `The contest over ${location.name} quietly settles, unresolved`,
         significant: false,
         importance: 'NORMAL',
+        relatedIds: [location.id, rival.id],
       })
     }
   }

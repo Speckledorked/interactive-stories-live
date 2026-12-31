@@ -216,7 +216,8 @@ export async function buildSceneResolutionRequest(
               // the roll charged for — a charge that earned +1 for closing
               // shouldn't be narrated from across the room.
               position: describeZone(mechanics.zonePosition),
-              ...(mechanics.corruptionSurgeBonus > 0 ? { corruption_surge: true } : {})
+              ...(mechanics.corruptionSurgeBonus > 0 ? { corruption_surge: true } : {}),
+              ...(mechanics.lawBroken ? { broke_law_of: mechanics.lawBroken } : {})
             }
           }
         : {})

@@ -37,7 +37,7 @@ const CONDITION: Record<MapPlace['condition'], string | null> = {
 const KNOWN: Record<MapPlace['known'], string | null> = {
   NOW: null, VISITED: 'As it was when you last had word of it.', TOLD: 'Going by what you have heard.', NAMED: 'You know there is such a place, and little more.',
 }
-const TRADE = { OPEN: 'Goods are moving', BLOCKADED: 'Cut off by the fighting', STORM: 'Held up by the weather' } as const
+const TRADE = { OPEN: 'Goods are moving', BLOCKADED: 'Nothing is getting through', STORM: 'Held up by the weather' } as const
 const STRENGTH = { thin: 'thin in numbers', ready: 'a fair force', strong: 'strong' } as const
 const LAYERS = [
   { key: 'land', label: 'Territory', icon: Flag },

@@ -919,6 +919,7 @@ export const ActionClassificationSchema = z.object({
   faction_name: z.string().nullable().optional().catch(null).default(null),
   npc_name: z.string().nullable().optional().catch(null).default(null),
   accepts_bargain: z.boolean().optional().catch(false).default(false),
+  breaks_law: z.boolean().optional().catch(false).default(false),
   matched_signature_id: z.string().nullable().optional().catch(null).default(null),
   engagement: z.enum(['melee', 'ranged', 'social']).nullable().optional().catch(null).default(null),
   moves_to_zone: z.enum(['close', 'near', 'far', 'distant']).nullable().optional().catch(null).default(null),

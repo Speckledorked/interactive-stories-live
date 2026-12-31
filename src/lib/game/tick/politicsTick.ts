@@ -12,6 +12,7 @@ import type { FactionLawKind } from '@prisma/client'
 import { TickContext, TickHandlerResult, WorldChange, band, clamp, stableHash } from './types'
 import { NEUTRAL_DISPOSITION, parseDisposition } from './npcDispositionTick'
 import { rosterFactionFilter } from './capOrdering'
+import { callUp } from './levy'
 import { fell, warOver, type CauseRef } from './causes'
 import { LAWS, LAW_KINDS, MOST_LAWS, campOf, describePetition, feelsAbout, type Answer, type Camp } from '../laws'
 import { OVERDUE_GRACE_SCENES } from '../pledges'
@@ -174,6 +175,7 @@ export async function tickPolitics(ctx: TickContext): Promise<TickHandlerResult>
     // A new law takes somebody getting round to it. Ending a bad one does not wait.
     if (wants && (!wants.enact || roll(turnNumber, f.id, 'law') < LAW_PCT)) changes.push(...(await changeLaw({ ...ruling, causes: wants.causes }, f, wants.kind, wants.enact, true)))
   }
+  await callUp(ctx, meta)
   return { changes }
 }
 

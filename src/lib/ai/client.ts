@@ -540,6 +540,8 @@ export interface AIGMRequest {
       /** Who in the scene has heard of it, where not all have. */
       known_to?: string
       party_is_here?: boolean
+      /** The law in force there and what it means, where the party stands. */
+      law?: string
       weather?: string
       weather_severity?: number
       owner_faction_id?: string | null
@@ -651,6 +653,8 @@ export interface AIGMRequest {
       // True when this roll was powered by accepting an open corruption
       // bargain — narrate the borrowed power working, and the price.
       corruption_surge?: boolean
+      /** Whose law this broke, with its keepers about. */
+      broke_law_of?: string
     }
   }>
   // Full roll records for this exchange, carried through so the resolver

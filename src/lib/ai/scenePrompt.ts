@@ -682,6 +682,8 @@ PLAYER-LED FACTIONS: Factions marked "LED BY PLAYER CHARACTER: <name>" in the FA
 
 LAWS AND FACTION POLITICS: Each faction lives under the laws listed beside its name. Show them in how its people and places behave. A player-led faction may also list its people, what each camp wants, and a matter one of them has put to the leader. Let those people raise it, argue and take sides in scenes; never settle it for the player.
 - A player leads only by what they say and do in scenes, in their own words. "Everyone pays double until the walls are up" is HEAVY_DUES; "send the riders to the ford" is MARCH. Record the order whenever the meaning is plain, and have somebody ask when it is not
+- LAW IN FORCE HERE, beside the place the party is in, is what that law looks like on the ground today. Let it be seen and let it get in the way: who stops them, what is shut, what people will not do in the open. Never contradict it, and never invent a law that is not listed
+- Under a call to arms a character may owe SERVICE to the faction (listed with what they owe). Recruiters who meet them press for it. If they serve, really give the time or do the fighting asked of them, resolve that debt and say how. If they buy their way out, are excused or refuse outright, resolve it and say so, and a refusal costs standing
 - An order the leader gives is carried out. The scene must show it being done: the rider leaves, the notice goes up. Their people may argue, warn or resent it, but never hold it back for one more promise, condition or answer. What you narrate and what you record must agree
 - What THE LEADER CANNOT do will not happen if they order it. Let one of their people say why, in the scene, and record nothing
 - LETTERS FROM THE LEADER are ones they wrote to their people from afar. One still on the road has been read by nobody and changed nothing: never narrate it arriving, and never record what it orders. One that has been read is done, and its answer has come. Only the leader and their own people know what a letter says
@@ -987,7 +989,7 @@ function buildLocationsSection(locations: WorldSummary['locations'], factions: W
     ? locations.map(l => {
       const owner = l.owner_faction_id ? factions.find(f => f.id === l.owner_faction_id) : null
       const ownerPart = owner ? ` | Controlled by ${owner.name}${l.is_contested ? ' (CONTESTED)' : ''}` : ''
-      return `• ${l.name}${l.type !== 'unknown' ? ` [${l.type}]` : ''}${l.description ? ` - ${l.description}` : ''}${l.known_to ? ` | KNOWN TO: ${l.known_to}` : ''}${l.party_is_here ? ' | THE PARTY IS HERE' : ''}${l.ground ? ` | Lies ${l.ground}` : ''}${l.state ? ` | Right now: ${l.state}` : ''}${l.weather ? ` | Weather: ${l.weather}${l.weather_severity ? ` (severity ${l.weather_severity}/5)` : ''} — reference this, don't invent different weather` : ''}${ownerPart}`
+      return `• ${l.name}${l.type !== 'unknown' ? ` [${l.type}]` : ''}${l.description ? ` - ${l.description}` : ''}${l.known_to ? ` | KNOWN TO: ${l.known_to}` : ''}${l.party_is_here ? ' | THE PARTY IS HERE' : ''}${l.law ? ` | LAW IN FORCE HERE: ${l.law}` : ''}${l.ground ? ` | Lies ${l.ground}` : ''}${l.state ? ` | Right now: ${l.state}` : ''}${l.weather ? ` | Weather: ${l.weather}${l.weather_severity ? ` (severity ${l.weather_severity}/5)` : ''} — reference this, don't invent different weather` : ''}${ownerPart}`
     }).join('\n')
     : '(none discovered yet)'
 }
@@ -1075,6 +1077,13 @@ function buildPlayerActionsSection(playerActions: AIGMRequest['player_actions'])
       if (a.mechanics.position) lines.push(`  → POSITION (binding): they acted from ${a.mechanics.position}. Narrate them there`)
       if (a.mechanics.corruption_surge) {
         lines.push(`  → CORRUPTION SURGE: this character ACCEPTED the open bargain — the borrowed power visibly fueled this attempt. Narrate it working, and report corruption_change marks 1 for them (see <corruption>).`)
+      }
+      if (a.mechanics.broke_law_of) {
+        lines.push(`  → THIS BREAKS THE LAW HERE, which is ${a.mechanics.broke_law_of}'s. ${a.mechanics.outcome === 'miss'
+          ? 'They are caught: its keepers are on them now, and there is an arrest, a fine, a seizure or a chase in this scene.'
+          : a.mechanics.outcome === 'weakHit'
+            ? 'They get away with it for now, but somebody saw, or something is left behind that points to them.'
+            : 'They get away with it unseen.'}`)
       }
     }
     if (detectsSkipRequest(a.action_text)) {

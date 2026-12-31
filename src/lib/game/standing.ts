@@ -112,6 +112,26 @@ export async function applyStandingChanges(
   return log
 }
 
+/**
+ * Pure: somebody caught breaking the law pays for it in how its keepers see
+ * them, whether or not the storyteller remembered to say so. Whatever the
+ * scene itself said of that faction stands.
+ */
+export function ensureCaughtCosts(
+  updates: { pc_changes?: Array<{ character_name_or_id: string; changes: { standing_changes?: StandingChange[] } }> },
+  caught: Array<{ characterId: string; characterName: string; lawOf: string }>
+): void {
+  for (const c of caught) {
+    const entries = (updates.pc_changes ??= [])
+    const theirs = entries.filter((pc) => [c.characterId, c.characterName].some((ref) => ref.toLowerCase() === pc.character_name_or_id.toLowerCase()))
+    const named = theirs.some((pc) => pc.changes?.standing_changes?.some((s) => s.faction_name?.trim().toLowerCase() === c.lawOf.toLowerCase()))
+    if (named) continue
+    const change: StandingChange = { faction_name: c.lawOf, delta: -1, reason: 'caught breaking their law' }
+    if (theirs[0]) theirs[0].changes = { ...theirs[0].changes, standing_changes: [...(theirs[0].changes?.standing_changes ?? []), change] }
+    else entries.push({ character_name_or_id: c.characterId, changes: { standing_changes: [change] } })
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Taking sides
 // ---------------------------------------------------------------------------

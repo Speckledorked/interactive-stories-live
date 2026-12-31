@@ -39,12 +39,17 @@
 // this table's, and reuses a proven query instead of threading new
 // same-tick plumbing through warTick.ts.
 
-import { TickContext, TickHandlerResult, WorldChange, clamp } from './types'
+// roster-exempt: goods move over places and roads, whoever holds them, and a
+// border law reaches every neighbor.
+
+import { TickContext, TickHandlerResult, WorldChange, band, clamp } from './types'
 import { hostileGround } from '../armies'
 import { biteOf } from '../terrain'
 import { AdjacencyEdge, nearestLocation } from '../worldGraph'
 import { isSevereWeather } from './weatherTick'
 import { deriveConditionTags } from './locationConditionTick'
+import { underLaws } from './politicsTick'
+import { bordersOf, enemies, heldAtBorder, neighborsByRoad, tradeFromNeighbors, type Borders } from './borderTrade'
 import type { WeatherCondition } from '@prisma/client'
 
 // Small, bounded per-slot gain — same rough scale as other tick deltas
@@ -361,12 +366,16 @@ export async function tickLogistics(ctx: TickContext): Promise<TickHandlerResult
   // Sync blockade state from wars currently sieging a location — same
   // war-presence signal tickLocationCondition (#109) already reads — and
   // from armies camped on ground an enemy of theirs holds.
-  const [escalatingWars, armies] = await Promise.all([
+  const [escalatingWars, armies, factions] = await Promise.all([
     ctx.db.war.findMany({
       where: { campaignId: ctx.campaignId, status: 'ESCALATING' },
       select: { id: true, contestedLocationId: true, participants: { select: { factionId: true, side: true } } },
     }),
     ctx.db.army.findMany({ where: { campaignId: ctx.campaignId, warId: { not: null }, nextLocationId: null }, select: { factionId: true, warId: true, locationId: true } }),
+    ctx.db.faction.findMany({
+      where: { campaignId: ctx.campaignId, isActive: true }, orderBy: { id: 'asc' },
+      select: { id: true, name: true, resources: true, laws: { where: { turnRepealed: null, kind: { in: ['OPEN_BORDERS', 'CLOSED_BORDERS'] } }, select: { kind: true, turnEnacted: true } } },
+    }),
   ])
   const ownerOf = new Map(locations.map((l) => [l.id, l.ownerFactionId]))
   const contestedLocationIds = new Set([
@@ -374,9 +383,27 @@ export async function tickLogistics(ctx: TickContext): Promise<TickHandlerResult
     ...armies.filter((a) => hostileGround(a.factionId, ownerOf.get(a.locationId) ?? null, escalatingWars.find((w) => w.id === a.warId)) === 'ENEMY').map((a) => a.locationId),
   ])
 
+  const changes: WorldChange[] = []
+  const powers = new Map(factions.map((f) => [f.id, f]))
+  const borders = new Map(factions.flatMap((f): Array<[string, Borders]> => {
+    const law = bordersOf(f.laws)
+    return law ? [[f.id, law]] : []
+  }))
+  const edges = adjacencyRows as AdjacencyEdge[]
+  const tradeNews = (id: string, by: string, how: 'CUT' | 'FLOWING' | 'HELD', reason: string): WorldChange => ({
+    entityType: 'FACTION', entityId: id, entityName: powers.get(id)!.name, campaignId: ctx.campaignId, field: 'borderTrade',
+    previousValue: 'none', newValue: how, reason, relatedIds: [by], significant: true, importance: 'NORMAL',
+  })
+
   for (const route of routes) {
-    const shouldBeBlockaded = contestedLocationIds.has(route.fromLocationId) || contestedLocationIds.has(route.toLocationId)
+    const owner = ownerOf.get(route.fromLocationId)
+    const wall = owner && powers.has(owner) && owner === ownerOf.get(route.toLocationId) ? heldAtBorder(route, owner, ownerOf, borders, edges) : null
+    const fighting = contestedLocationIds.has(route.fromLocationId) || contestedLocationIds.has(route.toLocationId)
+    const shouldBeBlockaded = fighting || wall !== null
     if (shouldBeBlockaded === route.isBlockaded) continue
+    if (wall && !fighting) {
+      changes.push(tradeNews(owner!, wall, 'HELD', `${powers.get(owner!)!.name} cannot get its goods through while ${powers.get(wall)!.name} keeps its borders closed`))
+    }
     if (!ctx.dryRun) {
       await ctx.db.supplyRoute.update({ where: { id: route.id }, data: { isBlockaded: shouldBeBlockaded } })
     }
@@ -386,15 +413,50 @@ export async function tickLogistics(ctx: TickContext): Promise<TickHandlerResult
     route.isBlockaded = shouldBeBlockaded
   }
 
+  // What the neighbors' borders do to everybody else's trade.
+  const neighbors = neighborsByRoad(ownerOf, edges)
+  const trade = tradeFromNeighbors(neighbors, borders, enemies(escalatingWars))
+  // A law from a scene carries the turn before this one.
+  for (const f of factions) {
+    const law = f.laws.find((l) => l.turnEnacted >= ctx.turnNumber - 1)
+    if (!law) continue
+    const told = await ctx.db.worldEvent.findMany({
+      where: { campaignId: ctx.campaignId, type: 'faction.borderTrade', relatedIds: { has: f.id }, newValue: { in: ['CUT', 'FLOWING'] }, turnNumber: { gte: law.turnEnacted } },
+      select: { targetId: true },
+    })
+    for (const id of neighbors.get(f.id) ?? []) {
+      const worth = trade.get(id) ?? 0
+      const [shut, theirs] = [law.kind === 'CLOSED_BORDERS', powers.get(id)]
+      if (!theirs || told.some((e) => e.targetId === id) || (shut ? worth >= 0 : worth <= 0)) continue
+      changes.push(shut
+        ? tradeNews(id, f.id, 'CUT', `${theirs.name} has lost the trade it did with ${f.name}, which has closed its borders`)
+        : tradeNews(id, f.id, 'FLOWING', `${theirs.name} is doing well out of the trade with ${f.name}, which has opened its borders`))
+    }
+  }
+  for (const [id, worth] of trade) {
+    const f = powers.get(id)
+    if (!f) continue
+    const resources = underLaws(f.resources, worth)
+    if (resources === f.resources) continue
+    if (!ctx.dryRun) await ctx.db.faction.update({ where: { id }, data: { resources } })
+    if (band(resources) === band(f.resources)) continue
+    changes.push({
+      entityType: 'FACTION', entityId: id, entityName: f.name, campaignId: ctx.campaignId, field: 'resources',
+      previousValue: f.resources, newValue: resources,
+      reason: worth > 0 ? `${f.name}'s stores have filled on the trade across its neighbors' open borders` : `${f.name}'s stores have run down since its neighbors closed their borders`,
+      significant: true, importance: band(resources) === 'LOW' ? 'MAJOR' : 'NORMAL',
+      causes: [{ type: 'faction.borderTrade', target: [id], newValue: worth > 0 ? ['FLOWING'] : ['CUT'] }],
+    })
+  }
+
   const decisions = decideExtraction(extractionLocations, routes, weatherByLocationId)
-  if (decisions.length === 0) return { changes: [] }
+  if (decisions.length === 0) return { changes }
 
   const gainByFaction = new Map<string, number>()
   for (const decision of decisions) {
     gainByFaction.set(decision.factionId, (gainByFaction.get(decision.factionId) ?? 0) + decision.resourceGain)
   }
 
-  const changes: WorldChange[] = []
   for (const [factionId, gain] of gainByFaction) {
     const faction = await ctx.db.faction.findUnique({
       where: { id: factionId },

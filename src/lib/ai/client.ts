@@ -516,6 +516,7 @@ export interface AIGMRequest {
       defender_allies: number
       momentum: string
       turns_elapsed: number
+      how_it_began?: string
     }>
     // Open quests, so the AI progresses/closes existing undertakings
     // instead of re-registering or forgetting them.

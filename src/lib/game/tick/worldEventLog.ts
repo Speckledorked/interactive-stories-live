@@ -13,6 +13,7 @@
 import { prisma } from '@/lib/prisma'
 import type { WorldEventActorType, WorldEventTargetType } from '@prisma/client'
 import { WorldChange } from './types'
+import { causesOf, matchesCause, type CausalEvent } from './causes'
 import type { SimTurn } from '@/lib/game/turnClock'
 
 function actorTypeFor(change: WorldChange): WorldEventActorType {
@@ -69,6 +70,96 @@ export interface PersistedWorldEvent {
   significant: boolean
 }
 
+/** Events of one type read back when looking for a cause. Newest first, so
+ *  only something with hundreds of later namesakes can be missed. */
+const CAUSE_LOOKBACK_ROWS = 200
+
+/**
+ * Link each event of a batch to what led to it: the latest match for each
+ * cause it names, earlier in this batch or else already on record. Failing
+ * costs the links, never the events.
+ */
+async function linkCauses(
+  campaignId: string,
+  turnNumber: SimTurn,
+  changes: WorldChange[],
+  dedupeKeys: string[],
+  rows: Array<{ id: string; dedupeKey: string | null }>
+): Promise<void> {
+  try {
+    const idByKey = new Map(rows.map((row) => [row.dedupeKey, row.id]))
+    const links: Array<{ eventId: string; causeId: string }> = []
+    const batch: CausalEvent[] = changes.map((change) => ({
+      type: typeFor(change),
+      targetId: change.entityId,
+      relatedIds: change.relatedIds ?? [],
+      previousValue: String(change.previousValue),
+      newValue: String(change.newValue),
+      turnNumber,
+    }))
+
+    const unresolved: Array<{ eventId: string; ref: ReturnType<typeof causesOf>[number] }> = []
+    changes.forEach((change, index) => {
+      const eventId = idByKey.get(dedupeKeys[index])
+      if (!eventId) return
+      for (const ref of causesOf(change)) {
+        if (ref.eventId) {
+          links.push({ eventId, causeId: ref.eventId })
+          continue
+        }
+        let at = index - 1
+        while (at >= 0 && !matchesCause(ref, batch[at], turnNumber)) at--
+        const causeId = at >= 0 ? idByKey.get(dedupeKeys[at]) : undefined
+        if (causeId) links.push({ eventId, causeId })
+        else unresolved.push({ eventId, ref })
+      }
+    })
+
+    if (unresolved.length > 0) {
+      const idsByType = new Map<string, Set<string>>()
+      for (const { ref } of unresolved) {
+        for (const type of [ref.type!].flat()) {
+          const ids = idsByType.get(type) ?? new Set<string>()
+          for (const id of [...(ref.target ?? []), ...(ref.involves ?? [])]) ids.add(id)
+          idsByType.set(type, ids)
+        }
+      }
+      const batchIds = rows.map((row) => row.id)
+      const past = (
+        await Promise.all(
+          [...idsByType].map(([type, ids]) =>
+            prisma.worldEvent.findMany({
+              where: {
+                campaignId,
+                type,
+                turnNumber: { lte: turnNumber },
+                id: { notIn: batchIds },
+                OR: [{ targetId: { in: [...ids] } }, { relatedIds: { hasSome: [...ids] } }],
+              },
+              select: {
+                id: true, type: true, targetId: true, relatedIds: true,
+                previousValue: true, newValue: true, turnNumber: true, createdAt: true,
+              },
+              orderBy: [{ turnNumber: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+              take: CAUSE_LOOKBACK_ROWS,
+            })
+          )
+        )
+      )
+        .flat()
+        .sort((a, b) => b.turnNumber - a.turnNumber || b.createdAt.getTime() - a.createdAt.getTime())
+      for (const { eventId, ref } of unresolved) {
+        const cause = past.find((event) => matchesCause(ref, event, turnNumber))
+        if (cause) links.push({ eventId, causeId: cause.id })
+      }
+    }
+
+    if (links.length > 0) await prisma.worldEventCause.createMany({ data: links, skipDuplicates: true })
+  } catch (error) {
+    console.error('⚠️ Failed to link world events to their causes (non-critical):', error)
+  }
+}
+
 /**
  * Persist a batch of WorldChanges as WorldEvent rows. Best-effort — a
  * failure here shouldn't take down tick processing or scene resolution.
@@ -114,8 +205,9 @@ export async function persistWorldEvents(
         checkKey: change.checkKey ?? null,
         wakeSourceType: change.wakeSourceType ?? null,
         originLocationId: change.originLocationId ?? null,
+        relatedIds: change.relatedIds ?? [],
       })),
-      select: { id: true, significant: true },
+      select: { id: true, significant: true, dedupeKey: true },
     })
 
     // skipDuplicates makes createManyAndReturn return only the rows it
@@ -133,12 +225,14 @@ export async function persistWorldEvents(
           dedupeKey: { in: dedupeKeys },
           id: { notIn: events.map((e) => e.id) },
         },
-        select: { id: true, significant: true },
+        select: { id: true, significant: true, dedupeKey: true },
       })
       console.log(`  ↩️  ${existing.length} world event(s) already recorded for turn ${turnNumber} — replay, not duplicated`)
+      await linkCauses(campaignId, turnNumber, changes, dedupeKeys, [...events, ...existing])
       return { count: events.length, events: [...events, ...existing] }
     }
 
+    await linkCauses(campaignId, turnNumber, changes, dedupeKeys, events)
     return { count: events.length, events }
   } catch (error) {
     console.error('⚠️ Failed to persist world events (non-critical):', error)

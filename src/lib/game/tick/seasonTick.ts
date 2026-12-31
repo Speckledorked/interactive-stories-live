@@ -93,6 +93,7 @@ export async function tickSeasonalPressure(ctx: TickContext): Promise<TickHandle
       reason: modifier.resourceRegenDelta > 0
         ? `Harvest season boosts ${faction.name}'s resources`
         : `Winter scarcity strains ${faction.name}'s resources`,
+      causes: [],
       // Routine seasonal drift, not history/RAG-worthy on its own — same
       // tier as weatherTick's severity-only wobble.
       significant: false,

@@ -15,6 +15,7 @@ import { parseBeliefVector } from './beliefTick'
 import { decideTerritoryClaim } from './territory'
 import { AdjacencyEdge } from '../worldGraph'
 import { persistWorldEvents } from './worldEventLog'
+import { contestOver } from './causes'
 import { logSignificantChanges } from './historyLog'
 import type { SimTurn } from '@/lib/game/turnClock'
 import { clockEventTitle } from '../clockEventTitle'
@@ -78,6 +79,21 @@ export async function resolveCompletedAmbitions(
       },
     })
 
+    // First, so that everything it brought about can point back at it.
+    changes.push({
+      entityType: 'FACTION',
+      entityId: faction.id,
+      entityName: faction.name,
+      campaignId,
+      field: 'ambitionResolved',
+      previousValue: 'pending',
+      newValue: outcome.success ? 'succeeded' : 'failed',
+      reason: outcome.consequenceText,
+      significant: true,
+      importance: 'MAJOR',
+      relatedIds: [clock.id],
+    })
+
     // Apply the other side of a successful DESTABILIZE_RIVAL — the named
     // rival actually takes the damage, not just a line in the acting
     // faction's flavor text.
@@ -101,6 +117,7 @@ export async function resolveCompletedAmbitions(
         reason: `${target.name} was undermined by ${faction.name}'s scheme, weakening its stability and resources`,
         significant: true,
         importance: 'NORMAL',
+        relatedIds: [faction.id],
       })
 
       // A successful scheme also puts one of the rival's holdings in play —
@@ -122,6 +139,7 @@ export async function resolveCompletedAmbitions(
           reason: `${faction.name}'s scheme has destabilized ${target.name}'s hold on ${targetHolding.name}`,
           significant: true,
           importance: 'MAJOR',
+          relatedIds: [targetHolding.id, faction.id],
         })
       }
     }
@@ -170,6 +188,7 @@ export async function resolveCompletedAmbitions(
       }
 
       if (claim.kind !== 'none') {
+        const formerOwnerId = locations.find((l) => l.id === claim.locationId)?.ownerFactionId
         const reasonByKind = {
           conquer: `${faction.name} seizes ${claim.locationName}, taking it from its former masters`,
           settle: `${faction.name} claims ${claim.locationName}, bringing it under its banner`,
@@ -186,6 +205,11 @@ export async function resolveCompletedAmbitions(
           reason: reasonByKind[claim.kind],
           significant: true,
           importance: 'MAJOR',
+          relatedIds: [claim.locationId, ...(formerOwnerId ? [formerOwnerId] : [])],
+          causes: [
+            contestOver(claim.locationId),
+            { type: 'faction.ambitionResolved', target: [faction.id], within: 0 },
+          ],
         })
         console.log(`  🗺️ ${reasonByKind[claim.kind]}`)
       }
@@ -270,19 +294,6 @@ export async function resolveCompletedAmbitions(
         visibility: clock.isHidden ? 'GM_ONLY' : 'PUBLIC',
         inGameDayNumber,
       },
-    })
-
-    changes.push({
-      entityType: 'FACTION',
-      entityId: faction.id,
-      entityName: faction.name,
-      campaignId,
-      field: 'ambitionResolved',
-      previousValue: 'pending',
-      newValue: outcome.success ? 'succeeded' : 'failed',
-      reason: outcome.consequenceText,
-      significant: true,
-      importance: 'MAJOR',
     })
 
     console.log(`  🎯 ${faction.name}'s ambition ${outcome.success ? 'succeeded' : 'failed'}: ${outcome.consequenceText}`)

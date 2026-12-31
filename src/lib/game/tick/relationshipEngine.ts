@@ -28,6 +28,7 @@
 // over the `upserts`/`deletes` this returns.
 
 import { TickEntityType, WorldChange } from './types'
+import type { CauseRef } from './causes'
 import { TieEdge, TieType as GraphTieType, canonicalTie, indexTies, pairKey, tiesOf } from '../tieGraph'
 
 export type TieType = GraphTieType | 'NEUTRAL'
@@ -35,6 +36,8 @@ export type TieType = GraphTieType | 'NEUTRAL'
 export interface TieChangeText {
   reason: string
   significant: boolean
+  /** What led to it. The engine only knows that it changed. */
+  causes: CauseRef[]
 }
 
 /** A pair to remove, canonically ordered. */
@@ -97,11 +100,12 @@ export function tickPairwiseTies<E extends { id: string; name: string }, M = und
       const pair = canonicalTie(e.id, otherId, tie.type, tie.since)
       if (pair) deletes.push({ aId: pair.aId, bId: pair.bId })
 
-      const { reason, significant } = buildExpireChange(e, otherId, tie)
+      const { reason, significant, causes } = buildExpireChange(e, otherId, tie)
       changes.push({
         entityType, entityId: e.id, entityName: e.name, campaignId,
         field: 'relationship', previousValue: tie.type, newValue: 'NEUTRAL',
         reason, significant, importance: 'NORMAL',
+        relatedIds: [otherId], causes,
       })
     }
   }
@@ -120,11 +124,12 @@ export function tickPairwiseTies<E extends { id: string; name: string }, M = und
         const pair = canonicalTie(a.id, b.id, existing.type, existing.since)
         if (pair) deletes.push({ aId: pair.aId, bId: pair.bId })
 
-        const { reason, significant } = buildNeutralChange(a, b, existing)
+        const { reason, significant, causes } = buildNeutralChange(a, b, existing)
         changes.push({
           entityType, entityId: a.id, entityName: a.name, campaignId,
           field: 'relationship', previousValue: existing.type, newValue: 'NEUTRAL',
           reason, significant, importance: 'NORMAL',
+          relatedIds: [b.id], causes,
         })
         continue
       }
@@ -134,11 +139,12 @@ export function tickPairwiseTies<E extends { id: string; name: string }, M = und
       const edge = canonicalTie(a.id, b.id, freshType, turnNumber)
       if (edge) upserts.push(edge)
 
-      const { reason, significant } = buildNewChange(a, b, freshType, meta)
+      const { reason, significant, causes } = buildNewChange(a, b, freshType, meta)
       changes.push({
         entityType, entityId: a.id, entityName: a.name, campaignId,
         field: 'relationship', previousValue: existing?.type || 'NEUTRAL', newValue: freshType,
         reason, significant, importance: 'NORMAL',
+        relatedIds: [b.id], causes,
       })
     }
   }

@@ -33,6 +33,8 @@ const CLAIMED_STABILITY: Record<string, number> = { WEAK: 10, STRONG: 90 }
 export const HEARSAY_EVENT_TYPES = ['faction.stability', 'faction.rumor']
 
 export interface HeardNews {
+  /** The event it was news of. */
+  eventId?: string
   /** When it reached this leader. */
   turnNumber: number
   distorted: boolean

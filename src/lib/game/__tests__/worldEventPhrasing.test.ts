@@ -16,12 +16,16 @@ import {
 
 const TICK_GLOB = join(__dirname, '..', 'tick', '*.ts')
 
-/** Every `field: '...'` literal the tick handlers write. */
+/** Written by scenes rather than the tick, through sceneWorldChange(). */
+const SCENE_FIELDS = ['isAlive']
+
+/** Every `field: '...'` literal the tick handlers write, and the
+ *  `{ key: '...', label` rows factionTick builds its numeric ones from. */
 function tickFieldNames(): Set<string> {
   const fields = new Set<string>()
   for (const file of globSync(TICK_GLOB).filter((f) => !f.includes('__tests__'))) {
     const source = readFileSync(file, 'utf8')
-    for (const match of source.matchAll(/\bfield:\s*'([a-zA-Z_.]+)'/g)) {
+    for (const match of source.matchAll(/(?:\bfield:\s*|\{ key: )'([a-zA-Z_.]+)'/g)) {
       fields.add(match[1])
     }
   }
@@ -42,6 +46,16 @@ function typeLayerFieldNames(): Set<string> {
 }
 
 describe('phraseWorldEvent', () => {
+  it('says what a change of state was, and keeps quiet about one it has no words for', () => {
+    const say = (type: string, newValue: string) => phraseWorldEvent({ type, targetName: 'Vale', previousValue: 'x', newValue })?.text
+    expect(say('faction.relationship', 'RIVAL')).toBe('Vale has made an enemy.')
+    expect(say('faction.relationship', 'SOMETHING')).toBeUndefined()
+    expect(say('faction.goal', 'EXPAND')).toBe('Vale has set its sights on new ground.')
+    expect(say('faction.goal', 'free text')).toBe('Vale is pursuing something new.')
+    expect(say('npc.isAlive', 'deceased')).toBe('Vale is dead.')
+    expect(say('npc.isAlive', 'alive')).toBeUndefined()
+  })
+
   it('never puts a raw value in the sentence', () => {
     // The anti-spreadsheet property. Feeding every phrased type a pair of
     // distinctive numbers proves the values are read for direction and
@@ -214,7 +228,7 @@ describe('vocabulary drift', () => {
   })
 
   it('has no type-layer phrasing for a field nothing writes any more', () => {
-    const stale = [...typeLayerFieldNames()].filter((f) => !tickFieldNames().has(f)).sort()
+    const stale = [...typeLayerFieldNames()].filter((f) => !tickFieldNames().has(f) && !SCENE_FIELDS.includes(f)).sort()
     expect(stale, `phrasings for fields no tick handler writes — dead vocabulary`).toEqual([])
   })
 

@@ -340,6 +340,7 @@ export async function tickFactionAmbitions(ctx: TickContext): Promise<TickHandle
       reason: `${faction.name} spent ${decision.resourceCost} resources committing to this ambition`,
       significant: false,
       importance: 'NORMAL',
+      causes: [{ type: 'faction.ambitionCommitted', target: [faction.id], within: 0 }],
     })
   }
 

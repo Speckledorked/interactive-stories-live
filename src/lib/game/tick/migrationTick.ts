@@ -34,6 +34,7 @@
 // leave others behind in the same emptying settlement.
 
 import { TickContext, TickHandlerResult, WorldChange, band, findRivalId } from './types'
+import { fell } from './causes'
 import { AdjacencyEdge, shortestPath } from '../worldGraph'
 import { NEUTRAL_DISPOSITION, parseDisposition } from './npcDispositionTick'
 import { isSevereWeather } from './weatherTick'
@@ -462,16 +463,18 @@ export async function tickMigration(ctx: TickContext): Promise<TickHandlerResult
       npcId: true,
       distorted: true,
       distortionFlavor: true,
-      worldEvent: { select: { targetId: true, newValue: true, type: true } },
+      worldEvent: { select: { id: true, targetId: true, newValue: true, type: true } },
     },
   })
   const hearsayDoom = new Map<string, string>()
+  const heardFrom = new Map<string, string>()
   for (const row of doomHearsay) {
     if (!row.npcId) continue
     // A large flight is itself the doom signal: the source location
     // reads as doomed, no score to parse — the flight IS the news.
     if (row.worldEvent.type === 'location_population.populationFlight') {
       hearsayDoom.set(row.npcId, row.worldEvent.targetId)
+      heardFrom.set(row.npcId, row.worldEvent.id)
       continue
     }
     const doomScore = parseInt(row.worldEvent.newValue ?? '', 10)
@@ -482,6 +485,7 @@ export async function tickMigration(ctx: TickContext): Promise<TickHandlerResult
     const perceivedScore = perceivedConditionScore(doomScore, row.distorted, row.distortionFlavor)
     if (perceivedScore >= DISTRESS_THRESHOLD) continue
     hearsayDoom.set(row.npcId, row.worldEvent.targetId)
+    heardFrom.set(row.npcId, row.worldEvent.id)
   }
 
   const distressedLocations: DistressedLocationInput[] = locations
@@ -578,6 +582,10 @@ export async function tickMigration(ctx: TickContext): Promise<TickHandlerResult
         : `${move.npcName}${NPC_FLED_REASON}the deteriorating conditions in ${move.fromLocationName} for ${move.toLocationName}`,
       significant: true,
       importance: importance >= 5 ? 'MAJOR' : 'NORMAL',
+      relatedIds: [move.fromLocationId, move.toLocationId],
+      causes: rumorDriven
+        ? [{ eventId: heardFrom.get(move.npcId) }]
+        : [fell('location_condition.conditionScore', [move.fromLocationId])],
     })
   }
 
@@ -623,6 +631,7 @@ export async function tickMigration(ctx: TickContext): Promise<TickHandlerResult
       reason: `${flight.count} residents fled ${flight.fromLocationName} for ${flight.toLocationName} as conditions collapsed`,
       significant: true,
       importance: 'NORMAL',
+      relatedIds: [flight.toLocationId],
     })
   }
 

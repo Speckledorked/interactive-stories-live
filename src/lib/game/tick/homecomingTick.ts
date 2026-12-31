@@ -136,7 +136,7 @@ export async function tickHomecoming(ctx: TickContext): Promise<TickHandlerResul
         entityType: 'LOCATION_POPULATION', entityId: id, entityName: nameById.get(id)!, campaignId: ctx.campaignId,
         field: 'population', previousValue: population, newValue: population + delta,
         reason: `People who sheltered in ${nameById.get(id)} are going home to ${home.name}`,
-        significant: false, importance: 'NORMAL',
+        significant: false, importance: 'NORMAL', causes: [],
       })
     }
 
@@ -182,7 +182,11 @@ export async function tickHomecoming(ctx: TickContext): Promise<TickHandlerResul
       entityType: 'NPC', entityId: npc.id, entityName: npc.name, campaignId: ctx.campaignId,
       field: 'currentLocation', previousValue: last.newValue ?? '(none)', newValue: home.name,
       reason: `${npc.name} has come home to ${home.name}, now that it is safe again`,
-      significant: true, importance: npc.importance >= 5 ? 'MAJOR' : 'NORMAL',
+      significant: true, importance: npc.importance >= 5 ? 'MAJOR' : 'NORMAL', relatedIds: [home.id],
+      causes: [
+        { type: 'location_condition.conditionScore', target: [home.id], direction: 'up' },
+        { type: 'npc.currentLocation', target: [npc.id] },
+      ],
     })
   }
 

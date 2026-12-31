@@ -408,6 +408,7 @@ export async function tickLogistics(ctx: TickContext): Promise<TickHandlerResult
       previousValue: faction.resources,
       newValue: newResources,
       reason: `${faction.name}'s worked territory delivers ${gain} resources over its supply lines`,
+      causes: [],
       // Routine background income, same significance tier as other small
       // per-tick numeric drifts (weatherTick's severity wobbles,
       // locationConditionTick's peacetime recovery) — not on its own worth

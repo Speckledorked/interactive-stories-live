@@ -39,6 +39,7 @@ import type { Prisma } from '@prisma/client'
 import type { FactionGoal } from '@prisma/client'
 import { HIGH_BAND_MIN, MEDIUM_BAND_MIN, band } from './factionTick'
 import { TickContext, TickHandlerResult, WorldChange, clamp, findRivalId } from './types'
+import { EVENT_CAUSES, warOver, type CauseRef } from './causes'
 import { TIE_INCLUDE, factionTies } from '../tieGraph'
 import { decideArcDelta, decideArcResolution } from '../arc'
 import { rosterFactionFilter } from './capOrdering'
@@ -684,6 +685,10 @@ async function resolveWarProgress(
         significant: true,
         importance: 'MAJOR',
         originLocationId: war.contestedLocationId ?? null,
+        relatedIds: [
+          attackerSide.length > 0 ? war.defenderFactionId : war.attackerFactionId,
+          ...(war.contestedLocationId ? [war.contestedLocationId] : []),
+        ],
       })
       continue
     }
@@ -858,6 +863,7 @@ async function resolveWarProgress(
       significant: true,
       importance: 'MAJOR',
       originLocationId: war.contestedLocationId ?? null,
+      relatedIds: [war.defenderFactionId, ...(war.contestedLocationId ? [war.contestedLocationId] : [])],
     })
   }
 
@@ -895,6 +901,7 @@ async function resolveWarProgress(
       reason: `${acc.name} burns resources sustaining the war effort`,
       significant: false,
       importance: 'MINOR',
+      causes: [warOver(factionId)],
     })
   }
 
@@ -1006,6 +1013,9 @@ async function growWarCoalitions(
           significant: true,
           importance: 'MAJOR',
           originLocationId: war.contestedLocationId ?? null,
+          relatedIds: side === 'ATTACKER'
+            ? [war.attackerFactionId, war.defenderFactionId]
+            : [war.defenderFactionId, war.attackerFactionId],
         })
 
         const index = remainingCandidates.findIndex((c) => c.id === joiner.id)
@@ -1088,7 +1098,7 @@ async function declareNewWars(ctx: TickContext, factionIdsAtWar: Set<string>): P
         },
         select: {
           npcId: true, turnNumber: true, distorted: true, distortionFlavor: true,
-          worldEvent: { select: { type: true, targetId: true, newValue: true } },
+          worldEvent: { select: { id: true, type: true, targetId: true, newValue: true } },
         },
       })
     : []
@@ -1102,6 +1112,7 @@ async function declareNewWars(ctx: TickContext, factionIdsAtWar: Set<string>): P
       aboutFactionId: row.worldEvent.targetId,
       type: row.worldEvent.type,
       newValue: row.worldEvent.newValue,
+      eventId: row.worldEvent.id,
     }
     const heard = newsByLeader.get(row.npcId)
     if (heard) heard.push(item)
@@ -1222,7 +1233,7 @@ async function declareNewWars(ctx: TickContext, factionIdsAtWar: Set<string>): P
     factionIdsAtWar.add(attacker.id)
     factionIdsAtWar.add(defender.id)
 
-    changes.push({
+    const change: WorldChange = {
       entityType: 'FACTION',
       entityId: attacker.id,
       entityName: attacker.name,
@@ -1236,7 +1247,16 @@ async function declareNewWars(ctx: TickContext, factionIdsAtWar: Set<string>): P
       significant: true,
       importance: 'MAJOR',
       originLocationId: decision.contestedLocationId ?? null,
-    })
+      relatedIds: [defender.id, ...(decision.contestedLocationId ? [decision.contestedLocationId] : [])],
+    }
+    // Acting on what it was told, true or not: the news itself is a cause.
+    const heard: CauseRef[] = believed !== undefined && band(believed) === 'LOW'
+      ? (newsByLeader.get(attackerLeaderId!) ?? [])
+          .filter((n) => n.aboutFactionId === defender.id)
+          .map((n) => ({ eventId: n.eventId }))
+      : []
+    if (heard.length > 0) change.causes = [...EVENT_CAUSES['faction.warDeclared'](change, change.relatedIds!), ...heard]
+    changes.push(change)
   }
 
   return changes

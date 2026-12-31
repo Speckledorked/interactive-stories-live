@@ -276,6 +276,11 @@ export async function tickFactionLeadership(ctx: TickContext): Promise<TickHandl
       })
     }
 
+    // Whoever it was that left the gap.
+    const lost = await ctx.db.nPC.findMany({
+      where: { factionId: faction.id, isAlive: false, factionRole: 'LEADER' },
+      select: { id: true },
+    })
     changes.push({
       entityType: 'NPC',
       entityId: decision.successorId,
@@ -287,6 +292,7 @@ export async function tickFactionLeadership(ctx: TickContext): Promise<TickHandl
       reason: decision.reason,
       significant: true,
       importance: 'MAJOR',
+      relatedIds: [faction.id, ...lost.map((npc) => npc.id)],
     })
   }
 

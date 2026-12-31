@@ -8,6 +8,7 @@
 import { prisma } from '@/lib/prisma'
 import { generateMilestoneRecap } from '@/lib/ai/worldState'
 import { NotificationService } from '@/lib/notifications/notification-service'
+import { persistWorldEvents } from './tick/worldEventLog'
 import { pickCrisisFaction, decideCrisisEscalation, CRISIS_WORLD_EVENT_TYPE, RECENT_CRISIS_LOOKBACK } from './tick/crisisClock'
 import { currentSimulationTurn } from './tick/simulationClock'
 import { simTurn, type SceneTurn } from './turnClock'
@@ -117,24 +118,18 @@ async function triggerMilestoneCrisis(campaignId: string, inGameDayNumber?: numb
   // the TimelineEvent row is deliberate: timeline summaries are free text,
   // and a deterministic decision should key off a structured, queryable
   // record rather than parsing prose.
-  await prisma.worldEvent.create({
-    data: {
-      campaignId,
-      turnNumber: simulationTurn,
-      type: CRISIS_WORLD_EVENT_TYPE,
-      origin: 'tick',
-      actorType: 'SYSTEM',
-      targetType: 'FACTION',
-      targetId: threat.id,
-      targetName: threat.name,
-      field: 'crisis',
-      previousValue: null,
-      newValue: clockName,
-      reason: blurb,
-      significant: true,
-      importance: 'MAJOR'
-    }
-  }).catch((err: unknown) => console.error('Crisis world event failed (non-critical):', err))
+  await persistWorldEvents(campaignId, simulationTurn, [{
+    entityType: 'FACTION',
+    entityId: threat.id,
+    entityName: threat.name,
+    campaignId,
+    field: 'crisis',
+    previousValue: '(none)',
+    newValue: clockName,
+    reason: blurb,
+    significant: true,
+    importance: 'MAJOR',
+  }])
 
   return blurb
 }

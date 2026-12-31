@@ -285,6 +285,7 @@ export async function tickWake(ctx: TickContext): Promise<TickHandlerResult> {
         importance: wasLeader ? 'MAJOR' : 'NORMAL',
         origin: 'wake',
         wakeSourceType: 'NPC',
+        relatedIds: [npc.id],
       })
     }
   }
@@ -360,6 +361,7 @@ export async function tickWake(ctx: TickContext): Promise<TickHandlerResult> {
           importance: 'NORMAL',
           origin: 'wake',
           wakeSourceType: 'FACTION',
+          relatedIds: [collapsed.id],
         })
       }
     }

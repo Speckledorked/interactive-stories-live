@@ -197,7 +197,7 @@ export async function applyNpcChanges(
           worldChanges.push(sceneWorldChange(
             campaignId, 'NPC', npc.id, npc.name, 'isAlive',
             npc.isAlive ? 'alive' : 'deceased', updateData.isAlive ? 'alive' : 'deceased', 'Scene resolution',
-            updateData.isAlive === false ? 'MAJOR' : 'NORMAL'
+            updateData.isAlive === false ? 'MAJOR' : 'NORMAL', npc.factionId ? [npc.factionId] : []
           ))
         }
 
@@ -297,7 +297,8 @@ export async function applyNpcAllegiances(
     Object.assign(npc, data)
     worldChanges.push(sceneWorldChange(
       campaignId, 'NPC', npc.id, npc.name, 'allegiance',
-      former?.name ?? '(none)', faction?.name ?? '(none)', 'Scene resolution'
+      former?.name ?? '(none)', faction?.name ?? '(none)', 'Scene resolution', 'NORMAL',
+      [faction?.id, former?.id].filter((id): id is string => !!id)
     ))
     console.log(`  🤝 ${npc.name} now serves ${faction?.name ?? 'no one'}`)
   }

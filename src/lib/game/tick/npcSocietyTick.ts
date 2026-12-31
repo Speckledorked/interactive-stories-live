@@ -44,6 +44,7 @@
 // dependency, just ties-then-consequences).
 
 import { TickContext, TickHandlerResult, WorldChange, stableHash } from './types'
+import type { CauseRef } from './causes'
 import { tickPairwiseTies } from './relationshipEngine'
 import { edgesFromFactionRows, edgesFromNpcRows, indexTies, pairKey, tiesOf } from '../tieGraph'
 import { MAJOR_IMPORTANCE_THRESHOLD, isActingPhase } from './npcTick'
@@ -225,6 +226,11 @@ export async function tickNpcSocialTies(ctx: TickContext): Promise<TickHandlerRe
   const existingEdges = edgesFromNpcRows(existingRows)
   const existingTies = indexTies(existingEdges)
 
+  const betweenTheirFactions = (a: { factionId: string | null }, b: { factionId: string | null }): CauseRef[] =>
+    a.factionId && b.factionId && a.factionId !== b.factionId
+      ? [{ type: 'faction.relationship', involves: [a.factionId, b.factionId] }]
+      : []
+
   const { changes, upserts, deletes } = tickPairwiseTies({
     campaignId: ctx.campaignId,
     entityType: 'NPC',
@@ -261,13 +267,15 @@ export async function tickNpcSocialTies(ctx: TickContext): Promise<TickHandlerRe
       }
       return { type: freshType, meta: viaTerritory }
     },
-    buildExpireChange: (n, _otherId, previous) => ({
+    buildExpireChange: (n, otherId, previous) => ({
       reason: `${n.name}'s ${previous.type === 'RIVAL' ? 'rivalry' : 'alliance'} lapses — the other party is no longer part of this world's active cast`,
       significant: false,
+      causes: [{ type: 'npc.isAlive', target: [otherId], newValue: ['deceased'] }],
     }),
     buildNeutralChange: (a, b, previous) => ({
       reason: `${a.name} and ${b.name} are no longer ${previous.type === 'RIVAL' ? 'rivals' : 'allies'}`,
       significant: false,
+      causes: betweenTheirFactions(a, b),
     }),
     buildNewChange: (a, b, freshType, viaTerritory) => ({
       reason: viaTerritory
@@ -279,6 +287,7 @@ export async function tickNpcSocialTies(ctx: TickContext): Promise<TickHandlerRe
           : `${a.name} and ${b.name} become ${freshType === 'RIVAL' ? 'rivals' : 'allies'} through their factions' own ${freshType === 'RIVAL' ? 'rivalry' : 'alliance'}`,
       // A new individual rivalry is worth a beat; a new same-faction/turf alliance is routine background texture.
       significant: freshType === 'RIVAL',
+      causes: viaTerritory ? [] : betweenTheirFactions(a, b),
     }),
   })
 
@@ -455,7 +464,7 @@ export async function tickNpcJointSchemes(ctx: TickContext): Promise<TickHandler
       entityType: 'NPC', entityId: aId, entityName: a.name, campaignId: ctx.campaignId,
       field: 'jointScheme', previousValue: '(none)', newValue: decision.name!,
       reason: decision.description!,
-      significant: true, importance: 'NORMAL',
+      significant: true, importance: 'NORMAL', relatedIds: [bId],
     })
   }
 

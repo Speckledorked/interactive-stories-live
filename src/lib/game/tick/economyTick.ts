@@ -271,6 +271,7 @@ export async function tickEconomy(ctx: TickContext): Promise<TickHandlerResult> 
         // down is the routine half of the same bookkeeping.
         significant: netting.settled,
         importance: 'NORMAL',
+        relatedIds: [debt.debtorFactionId],
       })
     }
   }
@@ -366,6 +367,7 @@ export async function tickEconomy(ctx: TickContext): Promise<TickHandlerResult> 
           importance: 'NORMAL',
           origin: 'wake',
           wakeSourceType: 'FACTION_DEFAULT',
+          relatedIds: [...new Set(debts.map((d) => d.debtorFactionId))],
         })
       }
 
@@ -408,6 +410,7 @@ export async function tickEconomy(ctx: TickContext): Promise<TickHandlerResult> 
               : `${debtorName} defaults on its debt — its word carries less weight now`,
           significant: true,
           importance: 'NORMAL',
+          relatedIds: [...new Set(debts.map((d) => d.creditorFactionId))],
         })
       }
     }
@@ -473,6 +476,7 @@ export async function tickEconomy(ctx: TickContext): Promise<TickHandlerResult> 
         // installment is routine bookkeeping on the way there.
         significant: repayment.settled,
         importance: 'NORMAL',
+        relatedIds: [repayment.creditorFactionId],
       })
       // The resources actually moved too — the repayment step wrote both
       // balances via faction.update, but only the debt change above was
@@ -493,6 +497,7 @@ export async function tickEconomy(ctx: TickContext): Promise<TickHandlerResult> 
         reason: `${debtorName} repays ${repayment.repaid} resources to ${creditorName}`,
         significant: false,
         importance: 'MINOR',
+        causes: [{ type: 'faction.debt', involves: [repayment.debtorFactionId, repayment.creditorFactionId], within: 0 }],
       })
       changes.push({
         entityType: 'FACTION',
@@ -505,6 +510,7 @@ export async function tickEconomy(ctx: TickContext): Promise<TickHandlerResult> 
         reason: `${debtorName} repays ${repayment.repaid} resources to ${creditorName}`,
         significant: false,
         importance: 'MINOR',
+        causes: [{ type: 'faction.debt', involves: [repayment.debtorFactionId, repayment.creditorFactionId], within: 0 }],
       })
     }
   }
@@ -608,6 +614,7 @@ export async function tickEconomy(ctx: TickContext): Promise<TickHandlerResult> 
       reason: `${lender.name} extends emergency aid to its struggling ally ${broke.name}`,
       significant: true,
       importance: 'NORMAL',
+      relatedIds: [lender.id],
     })
   }
 

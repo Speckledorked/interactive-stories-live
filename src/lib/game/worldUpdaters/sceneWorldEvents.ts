@@ -35,7 +35,8 @@ export function sceneWorldChange(
   previousValue: string | number,
   newValue: string | number,
   reason: string,
-  importance: 'NORMAL' | 'MAJOR' = 'NORMAL'
+  importance: 'NORMAL' | 'MAJOR' = 'NORMAL',
+  relatedIds: string[] = []
 ): WorldChange {
   return {
     campaignId,
@@ -51,6 +52,7 @@ export function sceneWorldChange(
     // this exchange — worth a history entry every time.
     significant: true,
     importance,
+    relatedIds,
     origin: 'sceneResolution'
   }
 }

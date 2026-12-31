@@ -117,6 +117,8 @@ interface Phrasing {
   down?: (name: string) => string
   /** Used when there is no direction to read, and as the fallback. */
   flat?: (name: string) => string
+  /** Where the new value itself is the news. Anything unlisted falls to `flat`, or silence. */
+  values?: Record<string, (name: string) => string>
 }
 
 /**
@@ -174,6 +176,33 @@ const PHRASINGS: Record<string, Phrasing> = {
     flat: (n) => `${n} has come apart.`,
   },
 
+  'faction.military': {
+    kind: 'power',
+    up: (n) => `${n} is gathering its strength.`,
+    down: (n) => `${n}'s ranks are thinning.`,
+  },
+  'faction.goal': {
+    kind: 'power',
+    values: {
+      EXPAND: (n) => `${n} has set its sights on new ground.`,
+      DESTABILIZE_RIVAL: (n) => `${n} is spoiling for a fight.`,
+      ENRICH: (n) => `${n} has turned to building its wealth.`,
+      DEFEND: (n) => `${n} is bracing for trouble.`,
+      CONSOLIDATE: (n) => `${n} is putting its own house in order.`,
+    },
+    flat: (n) => `${n} is pursuing something new.`,
+  },
+  // Not with whom: the fog check sees only the row's own target. A reader
+  // that has checked the other side too can add the name (eventTrace.ts).
+  'faction.relationship': {
+    kind: 'power',
+    values: {
+      ALLY: (n) => `${n} has gained an ally.`,
+      RIVAL: (n) => `${n} has made an enemy.`,
+      NEUTRAL: (n) => `${n} has let an old tie go cold.`,
+    },
+  },
+
   'faction.testimony': {
     kind: 'power',
     up: (n) => `Someone has put in a good word inside ${n}.`,
@@ -218,6 +247,7 @@ const PHRASINGS: Record<string, Phrasing> = {
   },
 
   // --- people ---
+  'npc.isAlive': { kind: 'people', values: { deceased: (n) => `${n} is dead.` } },
   'npc.currentLocation': { kind: 'people', flat: (n) => `${n} has moved on.` },
   'npc.currentPlan': { kind: 'people', flat: (n) => `${n} is set on something new.` },
   'npc.goal': { kind: 'people', flat: (n) => `${n} has turned to a new purpose.` },
@@ -379,6 +409,12 @@ export function phraseWorldEventVariants(
   const directional =
     (direction === 'up' && phrasing?.up) || (direction === 'down' && phrasing?.down) || null
   if (directional && phrasing) return { texts: [directional(name)], kind: phrasing.kind }
+
+  if (phrasing?.values) {
+    const said = phrasing.values[event.newValue ?? '']
+    const line = said ?? phrasing.flat
+    return line ? { texts: [line(name)], kind: phrasing.kind } : null
+  }
 
   const byField = FIELD_LINES[fieldOf(event.type)]
   if (byField) return { texts: byField.texts.map((t) => t(name)), kind: byField.kind }

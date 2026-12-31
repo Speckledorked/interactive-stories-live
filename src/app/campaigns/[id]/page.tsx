@@ -35,6 +35,7 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { Tabs } from '@/components/ui/tabs'
 import { Timeline, TimelineItem } from '@/components/ui/timeline'
+import { useLiveGameHours } from '@/hooks/useLiveGameHours'
 import { HEADER_OFFSET_SUBROW } from '@/components/tavern/headerOffset'
 
 interface CampaignData {
@@ -112,6 +113,11 @@ export default function CampaignLobbyPage() {
   } | null>(null)
   const [blockedUserIds, setBlockedUserIds] = useState<string[]>([])
   const [blockingUserId, setBlockingUserId] = useState<string | null>(null)
+
+  const elapsedGameHours = useLiveGameHours(
+    data?.campaign?.worldMeta?.totalElapsedGameHours ?? 0,
+    data?.campaign?.timeScaleHoursPerRealHour
+  )
 
   useEffect(() => {
     if (!isAuthenticated()) {
@@ -370,7 +376,6 @@ export default function CampaignLobbyPage() {
   const activeThreads = campaign.clocks.filter(
     (c: any) => !c.isHidden && !c.resolvedAt && c.maxTicks > 0 && c.currentTicks < c.maxTicks
   )
-  const elapsedGameHours = campaign.worldMeta?.totalElapsedGameHours ?? 0
   const season = deriveSeason(elapsedGameHours, campaign.calendarConfig ?? null)
   const hero = (
     <CampaignHero

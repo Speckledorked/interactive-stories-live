@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     campaign: { findMany: vi.fn() },
-    worldMeta: { update: vi.fn() },
+    worldMeta: { updateMany: vi.fn() },
   },
 }))
 vi.mock('../worldTurn', () => ({
@@ -23,7 +23,7 @@ const db = prisma as any
 
 beforeEach(() => {
   vi.clearAllMocks()
-  db.worldMeta.update.mockResolvedValue({})
+  db.worldMeta.updateMany.mockResolvedValue({ count: 1 })
 })
 
 describe('sweepWorldTurnsForAllCampaigns', () => {
@@ -40,21 +40,21 @@ describe('sweepWorldTurnsForAllCampaigns', () => {
     const result = await sweepWorldTurnsForAllCampaigns()
 
     expect(result.campaignsChecked).toBe(2)
-    expect(db.worldMeta.update).toHaveBeenCalledTimes(2)
+    expect(db.worldMeta.updateMany).toHaveBeenCalledTimes(2)
     // c1 had a prior tick and nothing banked by play, so it tops up the full gap
-    expect(db.worldMeta.update).toHaveBeenCalledWith(
+    expect(db.worldMeta.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { campaignId: 'c1' },
+        where: { campaignId: 'c1', lastRealTimeTickAt: new Date('2026-07-16T12:00:00Z') },
         data: expect.objectContaining({
           hoursSinceWorldTurn: { increment: expect.any(Number) },
           hoursBankedSinceLastHeartbeat: 0,
         }),
       })
     )
-    // c2 has never been swept, so nothing is banked (increment key omitted)
-    expect(db.worldMeta.update).toHaveBeenCalledWith({
-      where: { campaignId: 'c2' },
-      data: { hoursSinceWorldTurn: undefined, lastRealTimeTickAt: expect.any(Date), hoursBankedSinceLastHeartbeat: 0 },
+    // c2 has never been swept, so nothing is banked
+    expect(db.worldMeta.updateMany).toHaveBeenCalledWith({
+      where: { campaignId: 'c2', lastRealTimeTickAt: null },
+      data: { hoursSinceWorldTurn: { increment: 0 }, totalElapsedGameHours: { increment: 0 }, lastRealTimeTickAt: expect.any(Date), hoursBankedSinceLastHeartbeat: 0 },
     })
     expect(runWorldTurnIfDue).toHaveBeenCalledTimes(2)
   })
@@ -71,10 +71,11 @@ describe('sweepWorldTurnsForAllCampaigns', () => {
 
     await sweepWorldTurnsForAllCampaigns()
 
-    // ~24h real elapsed, play already banked more than that — nothing left to top up
-    expect(db.worldMeta.update).toHaveBeenCalledWith({
-      where: { campaignId: 'c1' },
-      data: { hoursSinceWorldTurn: undefined, lastRealTimeTickAt: expect.any(Date), hoursBankedSinceLastHeartbeat: 0 },
+    // ~24h real elapsed and play banked more than that, so there is nothing
+    // left to top up toward the next turn. The clock still moves a day.
+    expect(db.worldMeta.updateMany).toHaveBeenCalledWith({
+      where: { campaignId: 'c1', lastRealTimeTickAt: twentyFourHoursAgo },
+      data: { hoursSinceWorldTurn: { increment: 0 }, totalElapsedGameHours: { increment: expect.closeTo(24, 1) }, lastRealTimeTickAt: expect.any(Date), hoursBankedSinceLastHeartbeat: 0 },
     })
   })
 
@@ -122,7 +123,7 @@ describe('sweepWorldTurnsForAllCampaigns', () => {
     const result = await sweepWorldTurnsForAllCampaigns()
 
     expect(result.campaignsChecked).toBe(27)
-    expect(db.worldMeta.update).toHaveBeenCalledTimes(27) // every campaign still gets banked
+    expect(db.worldMeta.updateMany).toHaveBeenCalledTimes(27) // every campaign still gets banked
     // Every one was examined, none was due, so nothing was capped out.
     expect(runWorldTurnIfDue).toHaveBeenCalledTimes(27)
     expect(result.skippedAtCap).toBe(0)
@@ -179,9 +180,9 @@ describe('sweepWorldTurnsForAllCampaigns', () => {
       { id: 'bad-bank', worldMeta: { lastRealTimeTickAt: null } },
       { id: 'good', worldMeta: { lastRealTimeTickAt: null } },
     ])
-    db.worldMeta.update.mockImplementation(async ({ where }: any) => {
+    db.worldMeta.updateMany.mockImplementation(async ({ where }: any) => {
       if (where.campaignId === 'bad-bank') throw new Error('banking boom')
-      return {}
+      return { count: 1 }
     })
     ;(runWorldTurnIfDue as any).mockResolvedValue({ ran: true })
 
@@ -205,7 +206,7 @@ describe('sweepWorldTurnsForAllCampaigns', () => {
     const result = await sweepWorldTurnsForAllCampaigns()
 
     expect(result.campaignsChecked).toBe(45)
-    expect(db.worldMeta.update).toHaveBeenCalledTimes(45) // every campaign banked, across multiple batches
+    expect(db.worldMeta.updateMany).toHaveBeenCalledTimes(45) // every campaign banked, across multiple batches
     expect(result.failed).toBe(0)
   })
 
@@ -254,7 +255,7 @@ describe('sweepWorldTurnsForAllCampaigns', () => {
 })
 
 // #503: MAX_TURNS_PER_SWEEP is a COUNT, and the limit it protects is TIME.
-// 25 turns at ~20s each inside a maxDuration-60 invocation is a number that
+// 25 turns at ~20s each inside one invocation is a number that
 // cannot be reached — so the sweep did not stop when it ran long, it got
 // killed mid-turn, which is the one way to leave a turn's work in a state
 // nothing chose. Partial sweeps themselves are fine: the order is
@@ -267,12 +268,11 @@ describe('sweepWorldTurnsForAllCampaigns duration budget (#503)', () => {
     }))
     db.campaign.findMany.mockResolvedValue(campaigns)
 
-    // Each turn burns 20s of wall clock. With a 60s budget and a 12s
-    // reserve, only a couple can start.
+    // Each turn burns 60s of wall clock, so the 300s budget cannot fit ten.
     let clock = 0
     const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => clock)
     ;(runWorldTurnIfDue as any).mockImplementation(async () => {
-      clock += 20_000
+      clock += 60_000
       return { ran: true }
     })
 

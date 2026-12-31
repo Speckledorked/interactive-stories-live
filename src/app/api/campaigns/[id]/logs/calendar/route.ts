@@ -6,6 +6,7 @@
 // number. Never returns summaryGM — same redaction discipline as
 // rumors/route.ts, since a rumor marker here is built from the same
 // isOffscreen/PUBLIC-or-MIXED TimelineEvent rows that route reads.
+import { liveGameHours } from '@/lib/game/cronHeartbeat'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getUser } from '@/lib/auth'
@@ -31,7 +32,7 @@ export async function GET(
 
     const campaign = await prisma.campaign.findUnique({
       where: { id: campaignId },
-      select: { calendarConfig: true, worldMeta: { select: { totalElapsedGameHours: true } } },
+      select: { calendarConfig: true, timeScaleHoursPerRealHour: true, worldMeta: { select: { totalElapsedGameHours: true, lastRealTimeTickAt: true } } },
     })
     if (!campaign) {
       return NextResponse.json({ error: 'Campaign not found' }, { status: 404 })
@@ -42,7 +43,7 @@ export async function GET(
     // resolution would lazily generate a real one from — never blocks on
     // generating one just to render this view.
     const calendar = (campaign.calendarConfig as GeneratedCalendar | null) || DEFAULT_CALENDAR
-    const current = formatInGameDate(campaign.worldMeta?.totalElapsedGameHours || 0, calendar)
+    const current = formatInGameDate(liveGameHours(campaign.worldMeta, campaign.timeScaleHoursPerRealHour), calendar)
 
     const { searchParams } = new URL(request.url)
     const year = searchParams.has('year') ? parseInt(searchParams.get('year')!, 10) : current.year

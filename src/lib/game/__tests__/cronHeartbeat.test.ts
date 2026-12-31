@@ -1,6 +1,6 @@
 // src/lib/game/__tests__/cronHeartbeat.test.ts
 import { describe, it, expect } from 'vitest'
-import { computeHeartbeatBankedHours } from '../cronHeartbeat'
+import { computeHeartbeatBankedHours, liveGameHours } from '../cronHeartbeat'
 
 describe('computeHeartbeatBankedHours', () => {
   const now = new Date('2026-07-17T12:00:00Z')
@@ -82,5 +82,21 @@ describe('per-campaign time scale', () => {
     for (const bad of [0, -5, NaN, Infinity]) {
       expect(computeHeartbeatBankedHours(twoHoursAgo(now), now, 0, bad)).toBeCloseTo(2)
     }
+  })
+})
+
+describe('liveGameHours', () => {
+  const now = new Date('2026-07-17T12:30:00Z')
+  const stamped = new Date('2026-07-17T06:00:00Z')
+
+  it('reads the stored total plus the time since it was stored, at the campaign rate', () => {
+    const worldMeta = { totalElapsedGameHours: 100, lastRealTimeTickAt: stamped }
+    expect(liveGameHours(worldMeta, null, now)).toBeCloseTo(106.5)
+    expect(liveGameHours(worldMeta, 30, now)).toBeCloseTo(295)
+  })
+
+  it('has nothing to add to a clock that was never started', () => {
+    expect(liveGameHours({ totalElapsedGameHours: 100, lastRealTimeTickAt: null }, null, now)).toBe(100)
+    expect(liveGameHours(null, null, now)).toBe(0)
   })
 })

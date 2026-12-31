@@ -444,6 +444,7 @@ export class CampaignExporter {
         campaignId,
         currentTurnNumber: 1, // Reset to 1 for new campaign
         currentInGameDate: worldMeta.currentInGameDate,
+        lastRealTimeTickAt: new Date(), // the clock starts now
         currentLocation: worldMeta.currentLocation,
         otherMeta: worldMeta.otherMeta,
         gmNotes: worldMeta.gmNotes,

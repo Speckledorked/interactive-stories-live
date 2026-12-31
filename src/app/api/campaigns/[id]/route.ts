@@ -12,6 +12,7 @@ import { ErrorResponse } from '@/types/api'
 import { Prisma, UserRole } from '@prisma/client'
 import { redactGmNotes, redactGmNotesList } from '@/lib/game/visibility'
 import { liveInGameDate } from '@/lib/game/calendar'
+import { liveGameHours } from '@/lib/game/cronHeartbeat'
 import { isWorldSeeding } from '@/lib/lore/seedingGate'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
 import { handleRouteError } from '@/lib/api/errors'
@@ -114,6 +115,7 @@ export async function GET(
     }
 
     const isAdmin = membership.role === UserRole.ADMIN
+    const gameHours = liveGameHours(campaign.worldMeta, campaign.timeScaleHoursPerRealHour)
     const redactedCampaign = {
       ...campaign,
       pendingWorldSeed,
@@ -124,10 +126,8 @@ export async function GET(
       worldMeta: campaign.worldMeta
         ? {
             ...redactGmNotes(campaign.worldMeta, isAdmin),
-            currentInGameDate: liveInGameDate(
-              campaign.calendarConfig,
-              campaign.worldMeta.totalElapsedGameHours
-            ),
+            totalElapsedGameHours: gameHours,
+            currentInGameDate: liveInGameDate(campaign.calendarConfig, gameHours),
           }
         : campaign.worldMeta,
       characters: redactGmNotesList(campaign.characters, isAdmin).map(withoutHiddenFeelings),

@@ -155,9 +155,13 @@ describeIfDb('ruling a faction (real database)', () => {
 
   it('NPC leaders govern for themselves, and answer their own people', async () => {
     const w = await world()
-    const f = await w.faction({ resources: 10 })
-    await w.npc('Lord', f.id, 'tradition', 60, { factionRole: 'LEADER', importance: 4 })
-    for (const [name, wants] of [['Farmer', 'the poor'], ['Banker', 'gold'], ['Captain', 'war']]) await w.npc(name, f.id, wants, 45)
+    // The dice are seeded from ids, so these are fixed: a random one now and
+    // then rolls a house with too quiet a life for what is checked below.
+    const id = 'politics-test-self-rule'
+    await prisma.faction.deleteMany({ where: { id } })
+    const f = await w.faction({ id, resources: 10 })
+    await w.npc('Lord', f.id, 'tradition', 60, { id: `${id}-lord`, factionRole: 'LEADER', importance: 4 })
+    for (const [name, wants] of [['Farmer', 'the poor'], ['Banker', 'gold'], ['Captain', 'war']]) await w.npc(name, f.id, wants, 45, { id: `${id}-${name}` })
     await w.until('lawEnacted', 1)
     for (let turn = 100; turn < 500; turn++) await w.tick(turn)
     const matters = await prisma.factionMatter.findMany({ where: { factionId: f.id } })

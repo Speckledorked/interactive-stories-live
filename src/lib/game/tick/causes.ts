@@ -77,6 +77,7 @@ export const EVENT_CAUSES: Record<string, CauseRule> = {
   ],
   // related: the other side, then the contested place.
   'faction.warResolved': (c, [other]) => [
+    { type: 'faction.battle', involves: [c.entityId, other], within: RECENT },
     { type: 'faction.warDeclared', involves: [c.entityId, other] },
     { type: 'faction.warJoined', involves: [c.entityId, other], within: RECENT },
   ],
@@ -84,6 +85,16 @@ export const EVENT_CAUSES: Record<string, CauseRule> = {
   'faction.armyArrived': (c, [other]) => [
     { type: 'faction.warJoined', target: [c.entityId], within: RECENT },
     { type: 'faction.warDeclared', involves: [c.entityId, other] },
+  ],
+  // related: who they are at war with, then where they came through.
+  'faction.armyPassed': (c, [other]) => [
+    { type: 'faction.warJoined', target: [c.entityId], within: RECENT },
+    { type: 'faction.warDeclared', involves: [c.entityId, other] },
+  ],
+  // related: who lost it, then where, or the two ends of the road.
+  'faction.battle': (c, [loser]) => [
+    { type: WAR, involves: [c.entityId, loser] },
+    { type: 'faction.armyArrived', target: [c.entityId, loser], within: RECENT },
   ],
   'faction.warEnded': (c, [other]) => [
     { ...collapsed([other]), within: 3 },

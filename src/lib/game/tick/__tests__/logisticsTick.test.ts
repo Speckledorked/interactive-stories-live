@@ -6,6 +6,7 @@ vi.mock('@/lib/prisma', () => ({
     supplyRoute: { findMany: vi.fn(), update: vi.fn(), create: vi.fn() },
     locationAdjacency: { findMany: vi.fn() },
     war: { findMany: vi.fn() },
+    army: { findMany: vi.fn(async () => []) },
     faction: { findUnique: vi.fn(), update: vi.fn() },
   },
 }))

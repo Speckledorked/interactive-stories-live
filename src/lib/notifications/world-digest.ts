@@ -209,6 +209,15 @@ function warJoinedLines(names: string[]): string[] {
   ]
 }
 
+function battleLines(names: string[]): string[] {
+  const who = joinNames(names)
+  const verb = names.length === 1 ? 'has' : 'have'
+  return [
+    `${who} ${verb} beaten an enemy army in the field.`,
+    `Survivors on the road say ${who} ${verb} won a battle.`,
+  ]
+}
+
 function warResolvedLines(names: string[]): string[] {
   const who = joinNames(names)
   const verb = names.length === 1 ? 'was' : 'were'
@@ -409,6 +418,7 @@ function weatherLines(names: string[]): string[] {
 const LINE_GENERATORS: Record<string, (names: string[], changes: WorldChange[]) => string[]> = {
   warDeclared: warDeclaredLines,
   warJoined: warJoinedLines,
+  battle: battleLines,
   warResolved: warResolvedLines,
   warEnded: warResolvedLines,
   collapsed: collapsedLines,
@@ -488,6 +498,7 @@ export function formatDigestLine(change: WorldChange, turnNumber = 0): string {
 const TITLE_VARIANTS: Record<string, string[]> = {
   warDeclared: ['War Declared', 'The Drums Start', 'Swords Drawn'],
   warJoined: ['New Ally in the War', 'Another Banner Joins', 'The War Widens'],
+  battle: ['A Battle Won', 'Armies Meet', 'Blood in the Field'],
   warResolved: ['War Ended', 'The Fighting Stops', 'Terms Reached'],
   warEnded: ['War Ended', 'The Fighting Stops', 'Terms Reached'],
   collapsed: ['A Power Has Fallen', 'A Banner Comes Down', 'The End of a Power'],

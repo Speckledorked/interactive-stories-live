@@ -12,6 +12,9 @@ import { worldMapFor } from '../../worldMap/view'
 import { persistWorldEvents } from '../worldEventLog'
 import { tickArmies } from '../armyTick'
 import { tickWars } from '../warTick'
+import { tickLocationCondition } from '../locationConditionTick'
+import { tickLogistics } from '../logisticsTick'
+import { tickInformation } from '../informationTick'
 
 const describeIfDb = process.env.RUN_DB_TESTS === '1' ? describe : describe.skip
 
@@ -80,7 +83,14 @@ describeIfDb('armies and the map (real database)', () => {
     expect(await vale()).toMatchObject({ roadLeft: 1 })
     await prisma.location.update({ where: { id: ids.Ford }, data: { weather: 'CLEAR', weatherSeverity: 1 } })
     await turn(7)
-    expect(await turn(8)).toEqual(['armyArrived:Vale'])
+    // The day it gets there is a battle, and Ash is by now the weaker.
+    await prisma.faction.update({ where: { id: ids.Ash }, data: { military: 30 } })
+    const swing = (await prisma.war.findUniqueOrThrow({ where: { id: ids.war } })).momentum
+    expect(await turn(8)).toEqual(['battle:Vale', 'armyArrived:Vale'])
+    expect((await prisma.war.findUniqueOrThrow({ where: { id: ids.war } })).momentum).toBeGreaterThan(swing)
+    expect((await prisma.faction.findUniqueOrThrow({ where: { id: ids.Ash } })).military).toBeLessThan(30)
+    // Beaten at home, it has nowhere to fall back to.
+    expect(await prisma.army.findUniqueOrThrow({ where: { factionId: ids.Ash } })).toMatchObject({ locationId: ids.Gate, nextLocationId: null })
     expect(await vale()).toMatchObject({ locationId: ids.Gate, nextLocationId: null, turnArrived: 8 })
     expect(await turn(9)).toEqual([])
 
@@ -90,6 +100,61 @@ describeIfDb('armies and the map (real database)', () => {
     await turn(11)
     expect(await turn(12)).toEqual(['armyHome:Vale'])
     expect(await prisma.army.count({ where: { campaignId } })).toBe(0)
+  })
+
+  it('beats an army on the road and sends it back the way it came, for those who hear of it to see', async () => {
+    await prisma.faction.update({ where: { id: ids.Ash }, data: { military: 20 } })
+    await prisma.location.update({ where: { id: ids.Gate }, data: { ownerFactionId: ids.Vale } })
+    await place('Ashhold', { ownerFactionId: ids.Ash, population: 500 })
+    await road('Gate', 'Ashhold', 4)
+    const at = (locationId: string, next: string | null, left = 0, length = 0) => ({ campaignId, warId: ids.war, turnRaised: 3, locationId, nextLocationId: next, roadLeft: left, roadLength: length })
+    // Vale marches on Ashhold as Ash marches out of it for Gate.
+    await prisma.war.update({ where: { id: ids.war }, data: { contestedLocationId: ids.Gate } })
+    await prisma.army.create({ data: { factionId: ids.Ash, ...at(ids.Ashhold, ids.Gate, 1, 4) } })
+    await prisma.army.create({ data: { factionId: ids.Vale, ...at(ids.Gate, null), turnArrived: 3 } })
+    expect(await turn(4)).toEqual(['battle:Vale'])
+    const beaten = await prisma.army.findUniqueOrThrow({ where: { factionId: ids.Ash } })
+    expect(beaten).toMatchObject({ locationId: ids.Gate, nextLocationId: ids.Ashhold, turnArrived: null })
+    expect(await prisma.worldEvent.findFirstOrThrow({ where: { campaignId, type: 'faction.battle' } })).toMatchObject({ targetId: ids.Vale, originLocationId: ids.Gate, significant: true })
+
+    const user = await prisma.user.create({ data: { email: `${campaignId}@test.local`, password: 'x' } })
+    await prisma.character.create({ data: { campaignId, userId: user.id, name: 'Kess', stats: {}, locationId: ids.Valehold } })
+    const map = () => worldMapFor(campaignId, { userId: user.id, role: 'PLAYER' })
+    expect((await map()).battles).toEqual([])
+    expect((await worldMapFor(campaignId, { userId: 'somebody', role: 'ADMIN' })).battles).toMatchObject([{ placeId: ids.Gate, says: expect.stringContaining('Vale beats the army of Ash') }])
+    for (const n of [5, 6, 7, 8, 9, 10]) await tickInformation(ctx(n))
+    await prisma.worldMeta.update({ where: { campaignId }, data: { simulationTurn: 10 } })
+    const garbled = await prisma.eventWitness.findFirstOrThrow({ where: { campaignId, characterId: { not: null } } })
+    await prisma.eventWitness.update({ where: { id: garbled.id }, data: { distorted: false, distortionFlavor: null } })
+    expect((await map()).battles).toHaveLength(1)
+    await prisma.worldMeta.update({ where: { campaignId }, data: { simulationTurn: 30 } })
+    expect((await map()).battles).toEqual([])
+    await prisma.user.delete({ where: { id: user.id } })
+  })
+
+  it('eats the places it stops in, and cuts off trade through an enemy\'s', async () => {
+    await place('Ashmill', { ownerFactionId: ids.Ash, population: 90 })
+    await road('Ashmill', 'Gate', 1)
+    const route = await prisma.supplyRoute.create({ data: { campaignId, fromLocationId: ids.Ashmill, toLocationId: ids.Gate, controllingFactionId: ids.Ash } })
+    await prisma.war.update({ where: { id: ids.war }, data: { contestedLocationId: null } })
+    const army = (locationId: string) => prisma.army.upsert({
+      where: { factionId: ids.Vale }, create: { campaignId, factionId: ids.Vale, warId: ids.war, locationId, turnRaised: 3 }, update: { locationId },
+    })
+    const score = async (name: string) => (await prisma.location.findUniqueOrThrow({ where: { id: ids[name] } })).conditionScore
+    const cut = async () => (await prisma.supplyRoute.findUniqueOrThrow({ where: { id: route.id } })).isBlockaded
+    await army(ids.Ashmill)
+    const before = await score('Ashmill')
+    await tickLocationCondition(ctx(5))
+    await tickLogistics(ctx(5))
+    expect(await score('Ashmill')).toBeLessThan(before)
+    expect(await cut()).toBe(true)
+    // Among its own it costs nothing, and what it cut off opens again.
+    await army(ids.Valehold)
+    const home = await score('Valehold')
+    await tickLocationCondition(ctx(6))
+    await tickLogistics(ctx(6))
+    expect(await score('Valehold')).toBe(home)
+    expect(await cut()).toBe(false)
   })
 
   it('shows a player only what they have found, and the storyteller where the armies are', async () => {

@@ -4,6 +4,7 @@ vi.mock('@/lib/prisma', () => ({
   prisma: {
     location: { findMany: vi.fn(), update: vi.fn() },
     war: { findMany: vi.fn() },
+    army: { findMany: vi.fn(async () => []) },
     faction: { findMany: vi.fn(async () => []), update: vi.fn() },
   },
 }))
@@ -113,6 +114,13 @@ describe('explainConditionDrift (#126) — decideConditionDrift is a thin wrappe
   it('always reports the projected next score in the trace', () => {
     const { reasoning, nextConditionScore } = explainConditionDrift({ conditionScore: 60 }, true, false)
     expect(reasoning.join(' ')).toContain(String(nextConditionScore))
+  })
+})
+
+describe('an army living off a place', () => {
+  it('wears it down whatever state it is in, and stops it mending', () => {
+    for (const conditionScore of [80, 60, 40]) expect(explainConditionDrift({ conditionScore }, false, false, 0, false, 2).nextConditionScore).toBe(conditionScore - 2)
+    expect(explainConditionDrift({ conditionScore: 40 }, false, false, 0, false, 2).reasoning.join(' ')).toContain('living off')
   })
 })
 

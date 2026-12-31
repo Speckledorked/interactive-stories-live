@@ -11,7 +11,7 @@ import { prisma } from '@/lib/prisma'
 import { getUser } from '@/lib/auth'
 import { requireCampaignAdmin } from '@/lib/db/campaignAccess'
 import { explainFactionGoalReassessment } from '@/lib/game/tick/factionTick'
-import { fieldStrength } from '@/lib/game/armies'
+import { sideStrength } from '@/lib/game/armies'
 import { explainWarMomentum } from '@/lib/game/tick/warTick'
 import { findRivalId } from '@/lib/game/tick/types'
 import { TIE_INCLUDE, factionTies, type FactionTieRow } from '@/lib/game/tieGraph'
@@ -139,8 +139,9 @@ export async function GET(
             id: true, name: true, momentum: true, startedTurn: true,
             attacker: { select: { name: true } },
             defender: { select: { name: true } },
+            contestedLocation: { select: { terrain: true, ownerFactionId: true } },
             participants: {
-              select: { side: true, faction: { select: { military: true, army: { select: { turnArrived: true } }, isActive: true } } },
+              select: { side: true, faction: { select: { military: true, army: { select: { turnArrived: true } }, isActive: true, id: true } } },
             },
           },
         },
@@ -150,8 +151,8 @@ export async function GET(
     const wars = participations.map(({ war }) => {
       const attackerSide = war.participants.filter((p) => p.side === 'ATTACKER' && p.faction.isActive)
       const defenderSide = war.participants.filter((p) => p.side === 'DEFENDER' && p.faction.isActive)
-      const attackerMilitaryTotal = attackerSide.reduce((sum, p) => sum + fieldStrength(p.faction), 0)
-      const defenderMilitaryTotal = defenderSide.reduce((sum, p) => sum + fieldStrength(p.faction), 0)
+      const attackerMilitaryTotal = sideStrength(attackerSide.map((p) => p.faction), war.contestedLocation)
+      const defenderMilitaryTotal = sideStrength(defenderSide.map((p) => p.faction), war.contestedLocation)
       const explanation = explainWarMomentum(
         { id: war.id, momentum: war.momentum, startedTurn: war.startedTurn },
         war.attacker.name,

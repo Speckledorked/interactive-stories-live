@@ -19,7 +19,7 @@ export function asSketch(spots: Map<string, Spot>): Map<string, Spot> {
 /** Put whatever on this world has no spot yet onto its map, with roads to it.
  *  `sketch` is where those lie, 0 to 100 like `asSketch`. */
 export async function layOut(tx: Tx, campaignId: string, world: string, sketch: Map<string, Spot>): Promise<void> {
-  const places = await tx.location.findMany({ where: { campaignId, world }, select: { id: true, mapX: true, mapY: true, region: true }, orderBy: { id: 'asc' } })
+  const places = await tx.location.findMany({ where: { campaignId, world }, select: { id: true, mapX: true, mapY: true, region: true, terrain: true }, orderBy: { id: 'asc' } })
   const fixed = new Map(places.flatMap((p) => (p.mapX !== null && p.mapY !== null ? [[p.id, { x: p.mapX, y: p.mapY }] as const] : [])))
   const fresh = places.filter((p) => !fixed.has(p.id))
   if (fresh.length === 0) return
@@ -28,6 +28,6 @@ export async function layOut(tx: Tx, campaignId: string, world: string, sketch: 
     sketch: new Map([...sketch, ...asSketch(fixed)]), regionOf: new Map(places.map((p) => [p.id, p.region])),
   })
   for (const { id } of fresh) await tx.location.update({ where: { id }, data: { mapX: spots.get(id)!.x, mapY: spots.get(id)!.y } })
-  const roads = roadsBetween(places.map((p) => ({ id: p.id, ...spots.get(p.id)! }))).filter((r) => !fixed.has(r.locationAId) || !fixed.has(r.locationBId))
+  const roads = roadsBetween(places.map((p) => ({ id: p.id, ...spots.get(p.id)!, terrain: p.terrain }))).filter((r) => !fixed.has(r.locationAId) || !fixed.has(r.locationBId))
   if (roads.length > 0) await tx.locationAdjacency.createMany({ data: roads.map((r) => ({ campaignId, ...r })), skipDuplicates: true })
 }

@@ -92,6 +92,7 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     title: 'Time passes while you are away',
     body: [
       'Your world kept moving when you were gone, but its calendar did not. Wars could be fought and lost on a single afternoon. The date now moves along with everything else.',
+      'Whoever runs the campaign can set how fast time goes by between scenes, from nearly still to about a month a day, so a season can turn while you are still around to see it.',
       'Rumors repeat themselves far less, too. The same weather is no longer the same headline every time.',
     ],
   },

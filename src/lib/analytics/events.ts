@@ -168,6 +168,44 @@ export async function getCreationPathSplit(): Promise<CreationPathSplit> {
   return split
 }
 
+export interface MoneyFunnel {
+  /** Distinct users at each step. */
+  hitPaywall: number
+  startedCheckout: number
+  paid: number
+  purchases: number
+  totalDollars: number
+}
+
+/**
+ * From running out of funds to paying. Purchases are read from the ledger
+ * rather than an event, so the money shown is money that was credited.
+ */
+export async function getMoneyFunnel(): Promise<MoneyFunnel> {
+  const since = new Date(Date.now() - ANALYTICS_TOTALS_LOOKBACK_DAYS * 86400_000)
+  const usersWith = (type: AnalyticsEventType) =>
+    prisma.analyticsEvent.findMany({
+      where: { type, userId: { not: null }, createdAt: { gte: since } },
+      distinct: ['userId'],
+      select: { userId: true },
+    })
+  const [paywalled, checkouts, purchases] = await Promise.all([
+    usersWith('PAYWALL_SHOWN'),
+    usersWith('CHECKOUT_STARTED'),
+    prisma.transaction.findMany({
+      where: { stripeSessionId: { not: null }, createdAt: { gte: since } },
+      select: { userId: true, amount: true },
+    }),
+  ])
+  return {
+    hitPaywall: paywalled.length,
+    startedCheckout: checkouts.length,
+    paid: new Set(purchases.map(p => p.userId)).size,
+    purchases: purchases.length,
+    totalDollars: purchases.reduce((sum, p) => sum + p.amount, 0) / 100,
+  }
+}
+
 export interface DailyCount {
   date: string // YYYY-MM-DD (UTC)
   count: number

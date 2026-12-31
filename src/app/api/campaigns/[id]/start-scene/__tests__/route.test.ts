@@ -145,6 +145,7 @@ describe('POST balance preflight (#487)', () => {
     const response = await POST(req({}), { params: { id: 'camp1' } })
 
     expect(response.status).toBe(402)
+    expect(recordEvent).toHaveBeenCalledWith('PAYWALL_SHOWN', { userId: 'player1', campaignId: 'camp1', metadata: { at: 'start-scene' } })
     expect(createNewScene).not.toHaveBeenCalled()
     const body = await response.json()
     expect(body.error).toBe('Insufficient balance')

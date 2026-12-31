@@ -66,6 +66,7 @@ interface AnalyticsData {
   }
   worldLeak: { usersAffected: number; usersLeftWithNothing: number }
   creationPaths: { quick: number; full: number; unspecified: number }
+  money: { hitPaywall: number; startedCheckout: number; paid: number; purchases: number; totalDollars: number }
   signupsByDay: Array<{ date: string; count: number }>
   retention: CohortRetention[]
   stuckResolutionJobs: StuckJob[]
@@ -206,6 +207,24 @@ export default function AnalyticsDashboardPage() {
                   label="Never got a world at all"
                   value={data.worldLeak.usersLeftWithNothing}
                   sublabel={pct(data.worldLeak.usersLeftWithNothing, data.funnel.signups)}
+                />
+              </div>
+            </section>
+
+            <section>
+              <SectionHeader as="h2" title="Money" />
+              <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <StatTile label="Ran out of funds" value={data.money.hitPaywall} sublabel="players" />
+                <StatTile label="Opened checkout" value={data.money.startedCheckout} sublabel="players" />
+                <StatTile
+                  label="Paid"
+                  value={data.money.paid}
+                  sublabel={`${pct(data.money.paid, data.money.startedCheckout)} of checkouts`}
+                />
+                <StatTile
+                  label="Total added"
+                  value={`$${data.money.totalDollars.toFixed(2)}`}
+                  sublabel={`${data.money.purchases} purchase${data.money.purchases === 1 ? '' : 's'}`}
                 />
               </div>
             </section>

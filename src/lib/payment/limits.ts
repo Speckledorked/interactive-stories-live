@@ -11,4 +11,4 @@
  */
 export const MINIMUM_TOP_UP_CENTS = 500
 
-export const TOP_UP_OPTIONS_CENTS = [500, 1000, 2000]
+export const TOP_UP_OPTIONS_CENTS = [500, 1500, 3000]

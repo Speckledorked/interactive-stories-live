@@ -14,6 +14,7 @@ vi.mock('@/lib/analytics/events', () => ({
   // #508: the world-arrival leak and the creation-path split.
   getWorldCreationLeak: vi.fn(),
   getCreationPathSplit: vi.fn(),
+  getMoneyFunnel: vi.fn(),
   getSignupsByDay: vi.fn(),
   getRetentionByCohortWeek: vi.fn(),
   getUserCampaignListing: vi.fn(),
@@ -29,7 +30,7 @@ vi.mock('@/lib/prisma', () => ({
 
 import { getUser } from '@/lib/auth'
 import { isPlatformAdminEmail } from '@/lib/auth/platformAdmin'
-import { getFunnelCounts, getWorldCreationLeak, getCreationPathSplit, getSignupsByDay, getRetentionByCohortWeek, getUserCampaignListing, getCampaignCostSummary, getAICostByDay } from '@/lib/analytics/events'
+import { getFunnelCounts, getWorldCreationLeak, getCreationPathSplit, getMoneyFunnel, getSignupsByDay, getRetentionByCohortWeek, getUserCampaignListing, getCampaignCostSummary, getAICostByDay } from '@/lib/analytics/events'
 import { prisma } from '@/lib/prisma'
 import { GET } from '../route'
 
@@ -46,6 +47,7 @@ beforeEach(() => {
   ;(getFunnelCounts as any).mockResolvedValue({})
   ;(getWorldCreationLeak as any).mockResolvedValue({ usersAffected: 0, usersLeftWithNothing: 0 })
   ;(getCreationPathSplit as any).mockResolvedValue({ quick: 0, full: 0, unspecified: 0 })
+  ;(getMoneyFunnel as any).mockResolvedValue({ hitPaywall: 4, startedCheckout: 2, paid: 1, purchases: 1, totalDollars: 15 })
   ;(getSignupsByDay as any).mockResolvedValue([])
   ;(getRetentionByCohortWeek as any).mockResolvedValue([])
   ;(getUserCampaignListing as any).mockResolvedValue([])
@@ -85,6 +87,7 @@ describe('GET', () => {
     const body = await response.json()
     expect(response.status).toBe(200)
     expect(body.funnel).toEqual({ signups: 10 })
+    expect(body.money).toMatchObject({ hitPaywall: 4, totalDollars: 15 })
     expect(body.stuckResolutionJobs).toEqual([{ id: 'j1' }])
     expect(body.users).toHaveLength(1)
     expect(body.users[0].email).toBe('p@example.com')

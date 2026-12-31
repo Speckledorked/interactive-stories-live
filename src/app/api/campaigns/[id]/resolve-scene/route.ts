@@ -2,6 +2,7 @@
 // Resolve the current scene using AI GM
 // POST /api/campaigns/:id/resolve-scene
 
+import { recordEvent } from '@/lib/analytics/events'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/auth'
 import { UserRole } from '@prisma/client'
@@ -131,6 +132,7 @@ export async function POST(
     const { preflightSceneBilling } = await import('@/lib/game/resolutionBilling')
     const preflight = await preflightSceneBilling(currentScene.id)
     if (!preflight.ok) {
+      await recordEvent('PAYWALL_SHOWN', { userId: user.userId, campaignId, metadata: { at: 'resolve-scene' } })
       return NextResponse.json<ErrorResponse>(
         { error: preflight.error || 'Insufficient balance', details: preflight.details },
         { status: 402 }

@@ -74,6 +74,8 @@ export default function SettingsPage() {
     setUser(currentUser)
     setDisplayName(currentUser?.name || '')
     setLastCampaignIdState(getLastCampaignId())
+    // Back from checkout: the balance and its message are on this tab.
+    if (new URLSearchParams(window.location.search).has('payment')) setActiveTab('profile')
     setLoading(false)
   }, [])
 

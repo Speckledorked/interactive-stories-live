@@ -44,6 +44,78 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'the-story-stops-where-you-would-answer',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'The story stops where you would answer',
+    body: [
+      'You would swing a sword once and read about the whole fight: the parry, the riposte, the surrender, all of it decided without you. MythOS was playing your scenes out for you.',
+      'It now takes the one thing you did, shows what comes of it right away, and stops at the point where you would want to answer. If somebody is about to grab you, disarm you or drag you off, you see it coming and get to do something about it.',
+      'Replies are shorter for the same reason. And stairs no longer groan with resentment: things and places have stopped having feelings.',
+    ],
+  },
+  {
+    id: 'choose-how-your-world-plays',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Choose how your world plays',
+    body: [
+      'A horror story and a swashbuckling one used to play by the same rules. When you make a campaign you can now pick a style for it, or let your premise decide.',
+      'Balanced is how it has always worked, and every existing campaign keeps it. Grim makes a clean success harder to come by, and a fight that goes badly goes very badly. Heroic leans your way. Intrigue gives you favors to call in and secrets to expose, and makes sure violence always costs you something.',
+      'Whoever runs the campaign can change it later in its settings.',
+    ],
+  },
+  {
+    id: 'your-world-at-a-glance',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Your world at a glance',
+    body: [
+      'The front page of a campaign has been rebuilt. It opens on your world, with the way back into your story right there, and then tells you what is going on today: the season and the hour, the weather, what the leading power is up to, how the wars are going, the latest rumor, and whatever is closest to breaking.',
+      'The rest of MythOS has a new coat of paint to match.',
+    ],
+  },
+  {
+    id: 'faces-for-the-people-you-meet',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Faces for the people you meet',
+    body: [
+      'New characters get a painted portrait, based on how you described them. If it is not how you pictured them, you can have it painted again once a day.',
+      'The people who give you your quests get one too, once you have met them. Characters made before this can be painted from their sheet.',
+    ],
+  },
+  {
+    id: 'time-passes-while-you-are-away',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Time passes while you are away',
+    body: [
+      'Your world kept moving when you were gone, but its calendar did not. Wars could be fought and lost on a single afternoon. The date now moves along with everything else.',
+      'Rumors repeat themselves far less, too. The same weather is no longer the same headline every time.',
+    ],
+  },
+  {
+    id: 'bring-in-a-whole-wiki',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Bring in a whole wiki',
+    body: [
+      'Building a world on a big wiki used to pick up only a slice of it, and mostly the start of the alphabet. MythOS now looks across the whole thing and brings in far more, working through it in the background.',
+      'You can choose which categories to bring in and which to leave out. Import the same wiki again later and only the pages you do not already have are added.',
+    ],
+  },
+  {
+    id: 'paying-is-clearer',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Paying is clearer',
+    body: [
+      'You now pay for each turn as it finishes, rather than for a whole scene at the end, and the markup on what a turn costs to run has been halved. If you cannot cover a turn, you are told before you take it.',
+      'You can add $5, $15 or $30. Run out in the middle of a story and paying brings you straight back to it.',
+    ],
+  },
+  {
     id: 'what-your-character-knows',
     version: '1.3',
     date: '2026-10-26',

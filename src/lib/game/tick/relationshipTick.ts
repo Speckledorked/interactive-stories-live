@@ -21,8 +21,8 @@
 // relationships) without needing a two-pass tick.
 
 import type { FactionGoal } from '@prisma/client'
-import { band } from './factionTick'
-import { FactionRelationshipEntry, TickContext, TickHandlerResult } from './types'
+import { heard, seemsFailing, whatLeadersBelieve } from './hearsay'
+import { FactionRelationshipEntry, TickContext, TickHandlerResult, band } from './types'
 import { warOver, type CauseRef } from './causes'
 import { tickPairwiseTies } from './relationshipEngine'
 import { rosterFactionFilter } from './capOrdering'
@@ -70,7 +70,12 @@ function maxBeliefDistance(a: BeliefVector, b: BeliefVector): number {
   )
 }
 
-/** Pure decision function — no DB access, safe to unit test directly. */
+/**
+ * Pure decision function — no DB access, safe to unit test directly.
+ *
+ * `stability` is each faction as the OTHER one's leader imagines it, which is
+ * the truth only until they hear something else (hearsay.ts).
+ */
 export function decideRelationshipTick(
   a: { goal: FactionGoal; stability: number },
   b: { goal: FactionGoal; stability: number },
@@ -220,6 +225,7 @@ export async function tickFactionRelationships(ctx: TickContext): Promise<TickHa
     factionByLeader.set(leader.id, leader.factionId)
   }
   const leaderIds = [...factionByLeader.keys()]
+  const believes = await whatLeadersBelieve(ctx, leaders)
   const leaderTieRows = leaderIds.length > 1
     ? await ctx.db.npcTie.findMany({
         where: { campaignId: ctx.campaignId, npcAId: { in: leaderIds }, npcBId: { in: leaderIds } },
@@ -239,6 +245,24 @@ export async function tickFactionRelationships(ctx: TickContext): Promise<TickHa
   }
   const bothTurnedTo = (a: string, b: string): CauseRef[] => [a, b].map((id) => ({ type: 'faction.goal', target: [id] }))
 
+  // How two factions decide about each other, on what each has heard.
+  type Side = (typeof factions)[number]
+  const weigh = (a: Side, b: Side, onHearsay = true) => {
+    const seen = (one: Side, by: Side) => ({ goal: one.goal, stability: (onHearsay ? believes(by.id, one.id)?.stability : undefined) ?? one.stability })
+    return decideRelationshipTick(seen(a, b), seen(b, a), {
+      atWar: warPairKeys.has(pairKey(a.id, b.id)),
+      beliefA: parseBeliefVector(a.beliefVector),
+      beliefB: parseBeliefVector(b.beliefVector),
+      leaderTie: leaderTieByPair.get(pairKey(a.id, b.id)),
+    })
+  }
+  /** The news that made the difference, if any did. */
+  const swayedBy = (a: Side, b: Side): CauseRef[] =>
+    weigh(a, b).type === weigh(a, b, false).type ? [] : heard(believes(a.id, b.id), believes(b.id, a.id))
+  /** "Vale has heard that Ash is falling apart" */
+  const whoDoubts = (a: Side, b: Side) =>
+    [[a, b], [b, a]].filter(([by, of]) => seemsFailing(believes(by.id, of.id))).map(([by, of]) => `${by.name} has heard that ${of.name} is falling apart`).join(', and ')
+
   const { changes, upserts, deletes } = tickPairwiseTies({
     campaignId: ctx.campaignId,
     entityType: 'FACTION',
@@ -249,12 +273,7 @@ export async function tickFactionRelationships(ctx: TickContext): Promise<TickHa
     // nothing else ever expires a stale entry (see the module doc above).
     isValidOtherId: (otherId) => activeFactionIds.has(otherId),
     decide: (a, b) => {
-      const { type, pin } = decideRelationshipTick(a, b, {
-        atWar: warPairKeys.has(pairKey(a.id, b.id)),
-        beliefA: parseBeliefVector(a.beliefVector),
-        beliefB: parseBeliefVector(b.beliefVector),
-        leaderTie: leaderTieByPair.get(pairKey(a.id, b.id)),
-      })
+      const { type, pin } = weigh(a, b)
       // A fresh default strains this pair one step toward hostility —
       // applied to the decided type so the engine's upsert/delete/change
       // machinery treats the strained result as the honest decision.
@@ -272,6 +291,14 @@ export async function tickFactionRelationships(ctx: TickContext): Promise<TickHa
       const strained = defaultedPairKeys.has(pairKey(a.id, b.id))
       const lied = liedPairs.has(pairKey(a.id, b.id))
       const leaderTie = leaderTieByPair.get(pairKey(a.id, b.id))
+      const news = swayedBy(a, b)
+      if (!strained && !lied && news.length > 0 && previous.type === 'ALLY') {
+        return {
+          reason: `${a.name} and ${b.name} are no longer allies: ${whoDoubts(a, b)}`,
+          significant: true,
+          causes: news,
+        }
+      }
       if (!strained && !lied && leaderTie === previous.type) {
         return {
           reason: leaderTie === 'RIVAL'
@@ -310,7 +337,7 @@ export async function tickFactionRelationships(ctx: TickContext): Promise<TickHa
             ? [warOver(a.id, b.id)]
             : meta === 'belief'
               ? [a.id, b.id].map((id): CauseRef => ({ type: 'faction.beliefVector', target: [id] }))
-              : bothTurnedTo(a.id, b.id)),
+              : [...bothTurnedTo(a.id, b.id), ...swayedBy(a, b)]),
         ],
       }
     },

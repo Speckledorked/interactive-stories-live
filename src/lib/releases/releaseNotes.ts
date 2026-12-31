@@ -44,6 +44,17 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'word-gets-around',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'What leaders hear shapes everything',
+    body: [
+      'Leaders already went to war on what they had heard. Now they do everything else on it too, true or not.',
+      'Spread word that somebody is falling apart and their allies may drop them, refuse to lend to them, or turn on them. Spread word that they are thriving and an enemy may leave them alone, or a stranger may make friends.',
+      'You can trace a broken alliance or a refused loan back to the rumor behind it, if your character knows of both.',
+    ],
+  },
+  {
     id: 'letters-home',
     version: '1.4',
     date: '2026-12-31',

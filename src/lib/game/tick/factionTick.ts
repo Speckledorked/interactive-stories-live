@@ -18,7 +18,8 @@
 // existing campaign scale elsewhere in the codebase.
 
 import type { Faction, FactionGoal } from '@prisma/client'
-import { TickContext, TickHandlerResult, WorldChange, clamp, findRivalId, hasActiveRival } from './types'
+import { TickContext, TickHandlerResult, WorldChange, clamp, findRivalId, findRivalIds, hasActiveRival } from './types'
+import { heard, seemsFailing, seemsSound, whatLeadersBelieve } from './hearsay'
 import { fell, warOver, type CauseRef } from './causes'
 import { TIE_INCLUDE, factionTies } from '../tieGraph'
 import { BeliefVector, parseBeliefVector } from './beliefTick'
@@ -143,7 +144,7 @@ const BELIEF_OVERRIDE_THRESHOLD = 80
 const WAKE_CRISIS_THRESHOLD = 2
 
 /** What tipped the decision, for tracing it back to an event. */
-export type GoalDriver = 'stability' | 'losses' | 'war' | 'poverty' | 'belief' | 'rival' | 'strength' | 'quiet'
+export type GoalDriver = 'stability' | 'losses' | 'war' | 'poverty' | 'belief' | 'rival' | 'news' | 'strength' | 'quiet'
 
 export interface FactionGoalExplanation {
   goal: FactionGoal
@@ -192,6 +193,9 @@ export function explainFactionGoalReassessment(faction: {
    * Undefined/false keeps the pre-war behavior exactly.
    */
   atWar?: boolean
+  /** What its leader has heard of the rival in question, when that says
+   *  anything: falling apart, or in the best of health. */
+  rivalSeems?: 'FAILING' | 'SOUND'
 }): FactionGoalExplanation {
   const stabilityBand = band(faction.stability)
   const resourcesBand = band(faction.resources)
@@ -273,6 +277,16 @@ export function explainFactionGoalReassessment(faction: {
   // Strong enough to act, and there's a known rival to act against —
   // prioritized over blind expansion, since undermining a specific
   // competitor is more strategically pointed than generic growth.
+  // What it has heard of that rival decides how strong is strong enough.
+  if (faction.hasRival && faction.rivalSeems === 'FAILING' && militaryBand === 'MEDIUM') {
+    reasoning.push('Its leader has heard that a rival is falling apart, so a middling military is enough to move against it.')
+    return { goal: 'DESTABILIZE_RIVAL', driver: 'news', reasoning }
+  }
+  if (faction.hasRival && faction.rivalSeems === 'SOUND' && militaryBand === 'HIGH') {
+    reasoning.push('Military is HIGH, but its leader has heard that its rival is in the best of health, so it leaves that rival be.')
+    const goal = resourcesBand === 'HIGH' ? 'EXPAND' : 'CONSOLIDATE'
+    return { goal, driver: 'news', reasoning }
+  }
   if (faction.hasRival && militaryBand === 'HIGH') {
     reasoning.push('Military is HIGH and a known rival exists — undermining a specific competitor beats blind expansion.')
     return { goal: 'DESTABILIZE_RIVAL', driver: 'rival', reasoning }
@@ -298,6 +312,8 @@ const GOAL_CAUSES: Record<GoalDriver, (id: string) => CauseRef[]> = {
     { type: 'faction.relationship', involves: [id], newValue: ['RIVAL'] },
     { type: 'faction.military', target: [id], direction: 'up' },
   ],
+  // The news itself is added where the goal changes.
+  news: (id) => [{ type: 'faction.relationship', involves: [id], newValue: ['RIVAL'] }],
   strength: (id) => [
     { type: 'faction.military', target: [id], direction: 'up' },
     { type: 'faction.resources', target: [id], direction: 'up' },
@@ -647,6 +663,12 @@ export async function tickFactions(ctx: TickContext): Promise<TickHandlerResult>
     }
   }
 
+  // What each leader has heard of the others (hearsay.ts).
+  const believes = await whatLeadersBelieve(ctx, await ctx.db.nPC.findMany({
+    where: { campaignId: ctx.campaignId, isAlive: true, factionRole: 'LEADER', factionId: { in: factions.map((f) => f.id) } },
+    select: { id: true, factionId: true }, orderBy: [{ importance: 'desc' }, { id: 'asc' }],
+  }))
+
   for (const rawFaction of factions) {
     const pendingDelta = appliedDeltaThisTick.get(rawFaction.id)
     const faction = pendingDelta
@@ -853,12 +875,16 @@ export async function tickFactions(ctx: TickContext): Promise<TickHandlerResult>
     }
 
     const factionHasRival = hasActiveRival(relationships, activeFactionIds)
+    const rivals = findRivalIds(relationships).filter((id) => activeFactionIds.has(id)).map((id) => believes(faction.id, id))
+    const failing = rivals.find(seemsFailing)
+    const rivalSeems = failing ? 'FAILING' : rivals.length > 0 && rivals.every(seemsSound) ? 'SOUND' : undefined
     const reassessed = faction.leaderCharacterId
       ? null
       : explainFactionGoalReassessment({
           ...next,
           goal: faction.goal,
           hasRival: factionHasRival,
+          rivalSeems,
           turnsOnCurrentGoal: turnsOnGoalByFaction.get(faction.id),
           beliefVector: parseBeliefVector(faction.beliefVector),
           activeWakeCount,
@@ -910,10 +936,14 @@ export async function tickFactions(ctx: TickContext): Promise<TickHandlerResult>
         field: 'goal',
         previousValue: faction.goal,
         newValue: nextGoal,
-        reason: `${faction.name}'s circumstances shifted its priorities from ${faction.goal} to ${nextGoal}`,
+        reason: reassessed?.driver === 'news'
+          ? failing
+            ? `${faction.name} has heard that a rival is falling apart, and means to help it along`
+            : `${faction.name} has heard that its rival is in the best of health, and turns to other things`
+          : `${faction.name}'s circumstances shifted its priorities from ${faction.goal} to ${nextGoal}`,
         significant: true,
         importance: 'NORMAL',
-        causes: reassessed ? GOAL_CAUSES[reassessed.driver](faction.id) : [],
+        causes: reassessed ? [...GOAL_CAUSES[reassessed.driver](faction.id), ...(reassessed.driver === 'news' ? heard(...(failing ? [failing] : rivals)) : [])] : [],
       })
     }
   }

@@ -20,6 +20,7 @@ vi.mock('@/lib/prisma', () => ({
     // turn's DEFAULTED debts.
     factionDebt: { findMany: vi.fn(async () => []) },
     lie: { findMany: vi.fn(async () => []) },
+    eventWitness: { findMany: vi.fn(async () => []) },
   },
 }))
 

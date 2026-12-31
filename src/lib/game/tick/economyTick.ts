@@ -25,7 +25,8 @@
 //     that used to only produce a discarded log line (describeDefault)
 //     now determines the real, persisted FactionDebt.amount for a loan.
 // (b) A faction below BROKE_THRESHOLD with a still-active ALLY that can
-//     afford to help gets bailed out automatically — decideLoanExtension.
+//     afford to help gets bailed out — decideLoanExtension — unless that
+//     ally's leader has heard it is falling apart (hearsay.ts), true or not.
 //
 // Defaulting: an OUTSTANDING FactionDebt whose debtor has since collapsed
 // OR is still broke (BROKE_THRESHOLD again) flips to DEFAULTED and
@@ -49,6 +50,8 @@
 
 import { TickContext, TickHandlerResult, WorldChange, clamp, findAllyIds } from './types'
 import { TIE_INCLUDE, factionTies } from '../tieGraph'
+import { fell } from './causes'
+import { HEARSAY_BELIEF_TURNS, heard, seemsFailing, whatLeadersBelieve } from './hearsay'
 import { assessPayout, BROKE_THRESHOLD, GOLD_PER_RESOURCE_POINT, MAX_RESOURCE_COST_PER_PAYOUT } from '../factionPayout'
 import { isUniqueConstraintViolation } from '../worldUpdaters/uniqueConstraintGuard'
 import { planCycleNetting } from '../factionDebtGraph'
@@ -523,6 +526,12 @@ export async function tickEconomy(ctx: TickContext): Promise<TickHandlerResult> 
     select: { id: true, name: true, resources: true, ...TIE_INCLUDE },
   })
 
+  const lenders = [...new Set(brokeFactions.flatMap((f) => findAllyIds(factionTies(f))))]
+  const believes = await whatLeadersBelieve(ctx, lenders.length === 0 ? [] : await ctx.db.nPC.findMany({
+    where: { campaignId: ctx.campaignId, isAlive: true, factionRole: 'LEADER', factionId: { in: lenders } },
+    select: { id: true, factionId: true }, orderBy: [{ importance: 'desc' }, { id: 'asc' }],
+  }))
+
   for (const broke of brokeFactions) {
     // #311: excludes both an already-in-flight loan (OUTSTANDING) and a
     // recent default (DEFAULTED within the cooldown window, including one
@@ -559,11 +568,33 @@ export async function tickEconomy(ctx: TickContext): Promise<TickHandlerResult> 
     })
     if (allies.length === 0) continue
 
-    const decision = decideLoanExtension(
+    const candidates = (from: typeof allies) => decideLoanExtension(
       { factionId: broke.id, resources: broke.resources },
-      allies.map((a) => ({ factionId: a.id, resources: a.resources }))
+      from.map((a) => ({ factionId: a.id, resources: a.resources }))
     )
-    if (!decision) continue
+    // Nobody pours money into a house they have heard is coming down.
+    const decision = candidates(allies.filter((a) => !seemsFailing(believes(a.id, broke.id))))
+    if (!decision) {
+      const refuser = allies.find((a) => a.id === candidates(allies)?.lenderFactionId)
+      // Once for as long as the news lasts, not once a turn.
+      const said = refuser && await ctx.db.worldEvent.findFirst({
+        where: {
+          campaignId: ctx.campaignId, type: 'faction.aidRefused', targetId: refuser.id, relatedIds: { has: broke.id },
+          turnNumber: { gte: ctx.turnNumber - HEARSAY_BELIEF_TURNS },
+        },
+        select: { id: true },
+      })
+      if (refuser && !said) {
+        changes.push({
+          entityType: 'FACTION', entityId: refuser.id, entityName: refuser.name, campaignId: ctx.campaignId,
+          field: 'aidRefused', previousValue: '(asked)', newValue: 'refused',
+          reason: `${refuser.name} will not lend to ${broke.name}, having heard that it is falling apart`,
+          significant: true, importance: 'NORMAL', relatedIds: [broke.id],
+          causes: [fell('faction.resources', [broke.id]), ...heard(believes(refuser.id, broke.id))],
+        })
+      }
+      continue
+    }
 
     const lender = allies.find((a) => a.id === decision.lenderFactionId)!
     const newBrokeResources = clamp(broke.resources + decision.amount, 0, 100)

@@ -65,6 +65,7 @@ const NAMEABLE: Record<string, (ids: string[]) => string[]> = {
   'faction.armyPassed': (ids) => ids,
   'faction.battle': (ids) => ids,
   'faction.relationship': (ids) => ids,
+  'faction.aidRefused': (ids) => ids,
   'faction.territoryClaimed': (ids) => ids,
   'faction.territoryContested': (ids) => ids.slice(0, 1),
   'npc.allegiance': (ids) => ids,

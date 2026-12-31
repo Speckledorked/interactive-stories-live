@@ -24,7 +24,9 @@
 
 import type { FactionGoal, FactionArchetype } from '@prisma/client'
 import { HIGH_BAND_MIN, MEDIUM_BAND_MIN } from './factionTick'
-import { TickContext, TickHandlerResult, WorldChange, PendingAmbition, clamp, findRivalId, stableHash } from './types'
+import { TickContext, TickHandlerResult, WorldChange, PendingAmbition, clamp, findRivalIds, stableHash } from './types'
+import { EVENT_CAUSES } from './causes'
+import { heard, seemsFailing, seemsSound, whatLeadersBelieve, type Belief } from './hearsay'
 import { TIE_INCLUDE, factionTies } from '../tieGraph'
 import { BeliefVector } from './beliefTick'
 import { NEUTRAL_DISPOSITION, parseDisposition } from './npcDispositionTick'
@@ -232,8 +234,9 @@ export async function tickFactionAmbitions(ctx: TickContext): Promise<TickHandle
       factionId: { in: factions.map((f) => f.id) },
       factionRole: 'LEADER',
     },
-    select: { factionId: true, disposition: true },
+    select: { id: true, factionId: true, disposition: true },
   })
+  const believes = await whatLeadersBelieve(ctx, leaderRows)
   const leaderAmbitionByFaction = new Map<string, number>()
   for (const row of leaderRows) {
     if (!row.factionId) continue
@@ -285,12 +288,19 @@ export async function tickFactionAmbitions(ctx: TickContext): Promise<TickHandle
     // named faction instead of only affecting the one that committed to it.
     let targetFactionId: string | undefined
     let targetFactionName: string | undefined
+    let thought: Belief | undefined
     if (faction.goal === 'DESTABILIZE_RIVAL') {
-      const rivalId = findRivalId(factionTies(faction))
-      const rival = rivalId ? await ctx.db.faction.findUnique({ where: { id: rivalId } }) : null
-      if (rival?.isActive) {
+      const rivalIds = findRivalIds(factionTies(faction))
+      const living = rivalIds.length > 0 ? await ctx.db.faction.findMany({ where: { id: { in: rivalIds }, isActive: true }, select: { id: true, name: true } }) : []
+      const rivals = rivalIds.flatMap((id) => living.find((r) => r.id === id) ?? [])
+      const seen = (r: { id: string }) => believes(faction.id, r.id)
+      // The one it has heard is weakest, then the oldest grudge, and last one
+      // said to be in the best of health.
+      const rival = rivals.find((r) => seemsFailing(seen(r))) ?? rivals.find((r) => !seemsSound(seen(r))) ?? rivals[0]
+      if (rival) {
         targetFactionId = rival.id
         targetFactionName = rival.name
+        thought = seemsFailing(seen(rival)) ? seen(rival) : undefined
       }
     }
 
@@ -316,7 +326,7 @@ export async function tickFactionAmbitions(ctx: TickContext): Promise<TickHandle
       targetFactionName,
     })
 
-    changes.push({
+    const committed: WorldChange = {
       entityType: 'FACTION',
       entityId: faction.id,
       entityName: faction.name,
@@ -324,10 +334,12 @@ export async function tickFactionAmbitions(ctx: TickContext): Promise<TickHandle
       field: 'ambitionCommitted',
       previousValue: '(none)',
       newValue: '(taking shape)',
-      reason: `${faction.name} committed its resources to a major undertaking while pursuing ${faction.goal}`,
+      reason: `${faction.name} committed its resources to a major undertaking while pursuing ${faction.goal}${thought ? `, against ${targetFactionName}, which it has heard is falling apart` : ''}`,
       significant: true,
       importance: 'MAJOR',
-    })
+    }
+    if (thought) committed.causes = [...EVENT_CAUSES['faction.ambitionCommitted'](committed, []), ...heard(thought)]
+    changes.push(committed)
 
     changes.push({
       entityType: 'FACTION',

@@ -29,6 +29,7 @@ import { slugifyCapabilityKey, resolvePrerequisiteLinks } from '@/lib/game/capab
 import { kickLoreImportJob } from '@/lib/lore/loreQueue'
 import { clearPendingWorldSeed } from '@/lib/lore/reseedWorld'
 import { kickCampaignHeroImage } from '@/lib/game/campaignHeroImage'
+import { readAbilities, readAttributes } from '@/lib/ai/worldIdentity'
 import { chartWorld } from '@/lib/game/worldMap/chart'
 
 export interface ValidatedLoreImport {
@@ -141,6 +142,10 @@ export async function createCampaign(input: CreateCampaignInput) {
   // happens here. Shaped exactly like what generateWorldFromTemplate
   // returns, so everything downstream — the fallback branches included — is
   // the identical code path rather than a parallel one.
+  // What people here are measured by and can learn gets a reading of its own.
+  // With a wiki on the way it waits for that (lore/reseedWorld.ts).
+  const brief = { title, description: description || null, universe: template?.universe ?? resolvedUniverse }
+  const identity = preGenerated || validatedLore ? null : Promise.all([readAttributes(brief, []), readAbilities(brief, [])])
   const generated = preGenerated
     ? {
         worldSeed: preGenerated.worldSeed ?? '',
@@ -157,6 +162,7 @@ export async function createCampaign(input: CreateCampaignInput) {
         template ? undefined : resolvedUniverse,
         initialWorldSeed || undefined
       )
+  const [attributes, abilities] = (await identity) ?? []
   if (generated) {
     if (!initialWorldSeed) resolvedWorldSeed = generated.worldSeed
     generatedFactions = generated.factions
@@ -170,6 +176,9 @@ export async function createCampaign(input: CreateCampaignInput) {
     resolvedWorldSeed = template?.initialWorldSeed || ''
     console.log('⚠️ World generation failed, using fallback defaults')
   }
+
+  if (attributes) generatedStatLabels = attributes.labels
+  if (abilities) generatedCapabilities = abilities
 
   const playStyle = playStyleFor(input.playStyle ?? generated?.playStyle)
 

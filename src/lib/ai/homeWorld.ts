@@ -100,7 +100,7 @@ Return JSON:
 
   try {
     const result = await callChatCompletion({
-      apiKey, model: AI_MODELS.EFFICIENT, jsonMode: true, temperature: 0.3, maxTokens: 3000,
+      apiKey, model: AI_MODELS.BACKUP, jsonMode: true, temperature: 0.3, maxTokens: 3000,
       systemPrompt: 'You are a careful cartographer. You put places where they are. JSON only.', userPrompt: prompt,
     })
     if (!result.ok) {

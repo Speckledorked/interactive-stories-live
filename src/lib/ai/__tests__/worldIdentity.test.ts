@@ -32,6 +32,9 @@ describe('parseAttributes', () => {
     expect(read.stated).toBe(false)
     expect(read.labels.cool.from).toBeUndefined()
     expect(shownStats(read.labels)).toHaveLength(5)
+    // Eight would have to share the five places. Only a stated list gets to.
+    const many = parseAttributes({ stated: false, attributes: [...own, ...named('Luck', 'Seals')], used_for: {} }, [])!
+    expect(Object.values(many.labels).some((l) => l.label.includes('&'))).toBe(false)
     expect(parseAttributes({ stated: false, attributes: named('Cool', 'Might', 'Influence', 'Swiftness', 'Sorcery'), used_for: {} }, [])).toBeNull()
     expect(parseAttributes(null, [])).toBeNull()
   })

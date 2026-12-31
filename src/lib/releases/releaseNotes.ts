@@ -44,6 +44,17 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'truer-worlds',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Known worlds look more like themselves',
+    body: [
+      'Worlds with a map of their own are drawn much closer to it, with islands, seas and countries where they belong.',
+      'Abilities now begin with the power a world is best known for, its kinds and its stages, before single techniques. New worlds get this even without a wiki.',
+      'For a map you already have, an admin can press "Redraw the map" to have it laid out again.',
+    ],
+  },
+  {
     id: 'world-by-name',
     version: '1.4',
     date: '2026-12-31',

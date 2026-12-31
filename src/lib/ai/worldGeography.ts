@@ -3,6 +3,10 @@
 // between. One call. What it gives back is checked here and turned into spots
 // by game/worldMap/geography.ts; null means it could not be read, and the map
 // falls back to being laid out from the roads.
+//
+// It goes to the better model: this is done about once for a world, and the
+// efficient one mislays places in worlds with a map of their own (tried live
+// on One Piece and Naruto, 2026-12-31).
 
 import { callChatCompletion } from './chatCompletion'
 import { AI_MODELS } from './models'
@@ -158,7 +162,7 @@ Return JSON:
   try {
     const result = await callChatCompletion({
       apiKey,
-      model: AI_MODELS.EFFICIENT,
+      model: AI_MODELS.BACKUP,
       systemPrompt: 'You are a careful cartographer of fictional worlds. You put places where their source puts them. JSON only.',
       userPrompt: prompt,
       temperature: 0.3,

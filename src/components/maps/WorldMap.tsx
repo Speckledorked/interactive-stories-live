@@ -19,6 +19,7 @@ import { PLACE_KINDS, placeKind, type PlaceKind } from '@/lib/game/worldMap/kind
 import { groundBetween, landAround, REACH } from '@/lib/game/worldMap/land'
 import type { Spot } from '@/lib/game/worldMap/layout'
 import type { MapArmy, MapPlace, WorldMapView } from '@/lib/game/worldMap/view'
+import { NameWorld } from './NameWorld'
 import { MoveBar, PictureTools } from './PictureTools'
 import { Compass, line, outline, PlaceArt, road, scenery, Scenery, wander } from './mapArt'
 import { Button } from '@/components/ui/button'
@@ -134,7 +135,7 @@ export function WorldMap({ campaignId }: { campaignId: string }) {
       ) : (
         <>
           {worlds.length > 1 && (
-            <div role="group" aria-label="Which world" className="mt-4 flex flex-wrap gap-2">
+            <div role="group" aria-label="Which world" className="mt-4 flex flex-wrap items-center gap-2">
               {worlds.map((w) => (
                 <button
                   key={w ?? ''} type="button" aria-pressed={w === world}
@@ -143,9 +144,10 @@ export function WorldMap({ campaignId }: { campaignId: string }) {
                     w === world ? 'border-myth-accent bg-myth-accent/10 text-myth-ink' : 'border-myth-border text-myth-ink-muted hover:border-myth-border-strong'
                   }`}
                 >
-                  {w ?? 'The world of this story'}
+                  {w ?? whole?.worldName ?? 'The world of this story'}
                 </button>
               ))}
+              {whole?.mayRedraw && world === null && <NameWorld url={url} name={whole.worldName} onNamed={setView} />}
             </div>
           )}
           <div className="mt-4 flex flex-wrap items-center gap-2">

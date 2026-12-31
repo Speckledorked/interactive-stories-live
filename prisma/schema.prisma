@@ -397,6 +397,9 @@ model Campaign {
   // units. Null until the world has been charted from its geography
   // (game/worldMap/chart.ts), and an empty list once it has and has none.
   mapSeas Json?
+  // What its people call the world the story is set in. Null until that has
+  // been worked out (game/worldName.ts), and '' when it has no name.
+  worldName String?
   // A map picture the admin brought, shown in place of the drawn one.
   mapPicture MapPicture?
 

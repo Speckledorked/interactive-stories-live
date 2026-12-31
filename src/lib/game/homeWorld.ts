@@ -12,6 +12,7 @@ import { deriveResourceSlots } from './resourceSlots'
 import { learnPlaces } from './placeKnowledge'
 import { currentSimulationTurn } from './tick/simulationClock'
 import { simTurn } from './turnClock'
+import { nameTheWorld } from './worldName'
 import { asSketch, layOut } from './worldMap/otherWorld'
 
 /** Outsiders whose own world nobody has worked out yet. */
@@ -34,7 +35,7 @@ export async function chartHome(campaignId: string, characterId: string): Promis
     return { name, places: there.map((p) => ({ name: p.name, ...at.get(p.id)! })) }
   })
   const home = await sketchHome({
-    title: campaign.title, universe: campaign.universe || 'Original', description: campaign.description ?? '', worlds,
+    title: campaign.title, universe: campaign.universe || 'Original', description: campaign.description ?? '', worlds, ownName: await nameTheWorld(campaignId),
     character: { name: who.name, homeland: who.homeland, backstory: who.backstory, description: who.description, startsAt: who.location?.name ?? null },
   })
   if (!home) return false

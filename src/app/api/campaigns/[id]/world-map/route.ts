@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getUser } from '@/lib/auth'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
 import { AI_ACTION_LIMIT, checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
+import { prisma } from '@/lib/prisma'
 import { chartWorld } from '@/lib/game/worldMap/chart'
 import { movePlace } from '@/lib/game/worldMap/pictureFile'
 import { worldMapFor } from '@/lib/game/worldMap/view'
@@ -27,14 +28,23 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
   }
 }
 
-/** Put a place somewhere else on the admin's own map picture. */
+/** Put a place somewhere else on the admin's own map picture, or say what the
+ *  world is called: { placeId, x, y } or { worldName }. */
 export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
   try {
     const user = await getUser(request)
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const membership = await getCampaignMembership(user.userId, params.id)
-    if (membership?.role !== 'ADMIN') return NextResponse.json({ error: 'Only campaign admins can move places' }, { status: 403 })
-    const { placeId, x, y } = (await request.json().catch(() => null)) ?? {}
+    if (membership?.role !== 'ADMIN') return NextResponse.json({ error: 'Only campaign admins can change the map' }, { status: 403 })
+    const { placeId, x, y, worldName } = (await request.json().catch(() => null)) ?? {}
+    if (typeof worldName === 'string') {
+      const name = worldName.trim()
+      if (!name || name.length > 60) return NextResponse.json({ error: 'Give it a name of up to 60 letters' }, { status: 400 })
+      const taken = await prisma.location.findFirst({ where: { campaignId: params.id, world: { equals: name, mode: 'insensitive' } }, select: { id: true } })
+      if (taken) return NextResponse.json({ error: 'Another world on this map already has that name' }, { status: 409 })
+      await prisma.campaign.update({ where: { id: params.id }, data: { worldName: name } })
+      return NextResponse.json({ map: await worldMapFor(params.id, { userId: user.userId, role: membership.role, everything: wantsAll(request) }) })
+    }
     if (typeof placeId !== 'string' || !Number.isFinite(x) || !Number.isFinite(y)) return NextResponse.json({ error: 'Say which place, and where' }, { status: 400 })
     if (!(await movePlace(params.id, placeId, { x, y }))) return NextResponse.json({ error: 'There is no such place on a map of your own' }, { status: 404 })
     return NextResponse.json({ map: await worldMapFor(params.id, { userId: user.userId, role: membership.role, everything: wantsAll(request) }) })

@@ -30,6 +30,7 @@ describe('readGeography', () => {
     const raw = (...worlds: Array<string | undefined>) => ({ places: places.map((p, i) => ({ name: p.name, x: 1, y: 1, world: worlds[i] })) })
     const ask = { ...request, places, title: 'The Vale', worlds: ['Earth'] }
     expect(readGeography(raw(undefined, 'the vale', undefined, 'earth'), ask)!.places.map((p) => p.world)).toEqual([null, null, null, 'Earth'])
+    expect(readGeography(raw(undefined, 'Weald'), { ...ask, ownName: 'Weald' })!.places.every((p) => p.world === null)).toBe(true)
     // Nearly everything on "another" world means that is this one.
     expect(readGeography(raw('Weald', 'Weald', 'Weald'), ask)!.places.every((p) => p.world === null)).toBe(true)
   })

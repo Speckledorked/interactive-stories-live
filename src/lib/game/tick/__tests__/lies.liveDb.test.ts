@@ -68,7 +68,8 @@ describeIfDb('lies (real database)', () => {
     const [vale, reach, coast] = [await w.faction('House Vale', 70), await w.faction('The Reach', 60), await w.faction('The Coast', 60)]
     const liar = await w.npc('Lord Reach', { factionId: reach.id, factionRole: 'LEADER' })
     const fooled = await w.npc('Coast Lord', { factionId: coast.id, factionRole: 'LEADER' })
-    const steward = await w.npc('Vale Steward', { factionId: vale.id })
+    // Enough of them that somebody is sure to speak up in the turns there are.
+    const household = await Promise.all(['Steward', 'Cook', 'Groom', 'Clerk'].map((who) => w.npc(`Vale ${who}`, { factionId: vale.id })))
     await w.rivals(vale.id, reach.id)
 
     // Vale has no leader to lie back.
@@ -88,7 +89,7 @@ describeIfDb('lies (real database)', () => {
     expect((await w.lie()).hearers).toMatchObject([{ npcId: fooled.id, seenThrough: false }])
     for (let turn = told + 2; turn < told + 40; turn++) expect(await w.tick(turn)).toEqual([])
 
-    await w.hears(rumor.id, told + 40, { npcId: steward.id })
+    for (const { id } of household) await w.hears(rumor.id, told + 40, { npcId: id })
     const caught = await w.until('caughtLying', told + 40, 20)
     const event = await w.event('npc.caughtLying')
     expect(event.causes.map((c) => c.causeId)).toEqual([rumor.id])

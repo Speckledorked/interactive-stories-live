@@ -9,6 +9,8 @@ import { TERRAINS, type Terrain } from '@/lib/game/worldMap/geography'
 
 export interface HomeRequest {
   title: string
+  /** What the story's own world is called, if it is known. */
+  ownName?: string | null
   universe: string
   description: string
   character: { name: string; homeland: string | null; backstory: string | null; description: string | null; startsAt: string | null }
@@ -36,11 +38,11 @@ const text = (v: unknown, most = 60): string | null => (typeof v === 'string' &&
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
 /** Pure. */
-export function readHome(raw: unknown, request: Pick<HomeRequest, 'title' | 'worlds'> & { character?: { startsAt: string | null } }): HomeSketch | null {
+export function readHome(raw: unknown, request: Pick<HomeRequest, 'title' | 'worlds' | 'ownName'> & { character?: { startsAt: string | null } }): HomeSketch | null {
   const r = raw as { world?: unknown; places?: unknown; starts_there?: unknown } | null
   if (!r || typeof r !== 'object' || !('world' in r)) return null
   const said = text(r.world)
-  if (!said || same(said, request.title)) return { world: null, places: [], startsThere: false }
+  if (!said || same(said, request.title) || same(said, request.ownName ?? '')) return { world: null, places: [], startsThere: false }
   const startsThere = r.starts_there === true
   // Where the story finds them is not at home, unless it says so.
   const seen = new Set<string>(!startsThere && request.character?.startsAt ? [request.character.startsAt.toLowerCase()] : [])
@@ -67,7 +69,8 @@ export async function sketchHome(request: HomeRequest): Promise<HomeSketch | nul
   const prompt = `A character in this story is an outsider: somebody who did not grow up in the world it is set in. Work out where they are from and draw the map of it as data.
 
 The story's own setting: ${request.universe}
-The story: "${request.title}"${request.description ? `\nAbout it: ${request.description}` : ''}
+${request.ownName ? `The world it is set on: ${request.ownName}
+` : ''}The story: "${request.title}"${request.description ? `\nAbout it: ${request.description}` : ''}
 
 The character: ${who.name}
 ${who.homeland ? `They say they are from: ${who.homeland}\n` : ''}${who.description ? `Who they are: ${who.description}\n` : ''}${who.backstory ? `Their past: ${who.backstory}\n` : ''}${who.startsAt ? `The story finds them at: ${who.startsAt}\n` : ''}

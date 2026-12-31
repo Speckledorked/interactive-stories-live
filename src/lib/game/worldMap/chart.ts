@@ -9,6 +9,7 @@ import { sketchGeography, type AddedPlace, type SketchedGeography } from '@/lib/
 import { retrieveRelevantLore } from '@/lib/ai/loreRetrieval'
 import { detectApiBase, fetchWikiMaps, type WikiMap } from '@/lib/lore/mediaWikiClient'
 import { deriveResourceSlots } from '../resourceSlots'
+import { nameTheWorld } from '../worldName'
 import { arrange, chartedOn, roadsBetween } from './geography'
 import type { Spot } from './layout'
 import { asSketch, layOut } from './otherWorld'
@@ -102,15 +103,17 @@ export async function chartWorld(campaignId: string, mode: ChartMode): Promise<C
   const lore = loreCount > 0
   const full = lore ? FULL.lore : mode === 'new' ? FULL.invented : 0
   const more = Math.min(MOST_ADDED, Math.max(0, full - places.length))
-  const [{ pages, overview }, maps] = lore
-    ? await Promise.all([placeLore(campaignId, places.map((p) => p.name)), wikiMaps(campaignId)])
-    : [{ pages: [], overview: '' }, []]
+  const [{ pages, overview }, maps, ownName] = await Promise.all([
+    lore ? placeLore(campaignId, places.map((p) => p.name)) : { pages: [], overview: '' },
+    lore ? wikiMaps(campaignId) : [],
+    nameTheWorld(campaignId),
+  ])
   const held = asSketch(fixed)
   const drawn = await sketchGeography({
     title: campaign.title, universe: campaign.universe || 'Original',
     description: [campaign.description, overview].filter(Boolean).join('\n\n'),
     places: places.map((p) => ({ name: p.name, description: p.description, type: p.locationType, x: held.get(p.id)?.x ?? null, y: held.get(p.id)?.y ?? null })),
-    factions: factions.map((f) => f.name), pages, more, worlds: worlds.map((w) => w.world!),
+    factions: factions.map((f) => f.name), pages, more, worlds: worlds.map((w) => w.world!), ownName,
   })
   if (!drawn) return null
   return prisma.$transaction((tx) => save(tx, { campaignId, drawn, maps, places, factions, fixed, held, picture }), { timeout: 30_000 })

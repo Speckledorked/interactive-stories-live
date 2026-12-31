@@ -161,8 +161,8 @@ async function worldOfNewPlace(tx: Db, campaignId: string, places: Array<{ id: s
   if (name) {
     const known = places.find((p) => p.world?.toLowerCase() === name.toLowerCase())?.world
     if (known) return known
-    const campaign = await tx.campaign.findUnique({ where: { id: campaignId }, select: { title: true, universe: true } })
-    const own = [campaign?.title, campaign?.universe, ...places.filter((p) => !p.world).map((p) => p.landmass)]
+    const campaign = await tx.campaign.findUnique({ where: { id: campaignId }, select: { title: true, universe: true, worldName: true } })
+    const own = [campaign?.worldName, campaign?.title, campaign?.universe, ...places.filter((p) => !p.world).map((p) => p.landmass)]
     return own.some((n) => n?.toLowerCase() === name.toLowerCase()) ? null : name.slice(0, 60)
   }
   if (!places.some((p) => p.world)) return null

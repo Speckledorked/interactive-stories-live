@@ -70,6 +70,8 @@ export interface MapArmy {
 export interface MapWar { id: string; name: string; attackerId: string; defenderId: string; placeId: string | null; standing: string }
 export interface WorldMapView {
   turn: number
+  /** What the story's own world is called, if that is known. */
+  worldName: string | null
   /** Laid out from the world's own geography, so up really is north. */
   charted: boolean
   /** Whether this viewer may have it laid out afresh. */
@@ -157,7 +159,7 @@ export async function worldMapFor(campaignId: string, { userId, role, everything
   const beliefs = lifted ? null : await whatTheyKnow(campaignId, userId)
   const [turn, campaign, truth, found, factions, drawnEdges, routes, armies, wars, characters, leaderAt, heard, leads] = await Promise.all([
     currentSimulationTurn(campaignId),
-    prisma.campaign.findUnique({ where: { id: campaignId }, select: { mapSeas: true, mapPicture: true } }),
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { mapSeas: true, mapPicture: true, worldName: true } }),
     prisma.location.findMany({
       where: { campaignId },
       select: {
@@ -284,6 +286,7 @@ export async function worldMapFor(campaignId: string, { userId, role, everything
 
   return {
     turn,
+    worldName: campaign?.worldName || null,
     charted: Array.isArray(campaign?.mapSeas),
     mayRedraw: role === 'ADMIN',
     mayLift, lifted,

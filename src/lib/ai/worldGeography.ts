@@ -19,6 +19,8 @@ export interface GeographyRequest {
   pages: Array<{ title: string; content: string }>
   /** Other worlds already known of, by name. */
   worlds?: string[]
+  /** What this one is called, if that is known. */
+  ownName?: string | null
   /** How many more places to put on the map. */
   more: number
 }
@@ -48,7 +50,7 @@ const key = (name: string) => name.trim().toLowerCase()
 
 /** Pure. Drops whatever does not hold up: names nobody gave it, directions
  *  to nowhere, ground there is no such kind of. */
-export function readGeography(raw: unknown, request: Pick<GeographyRequest, 'places' | 'pages' | 'more' | 'factions'> & { worlds?: string[]; title?: string }): SketchedGeography | null {
+export function readGeography(raw: unknown, request: Pick<GeographyRequest, 'places' | 'pages' | 'more' | 'factions'> & { worlds?: string[]; title?: string; ownName?: string | null }): SketchedGeography | null {
   const r = raw as { places?: unknown; seas?: unknown } | null
   if (!Array.isArray(r?.places)) return null
   const known = new Map(request.places.map((p) => [key(p.name), p.name]))
@@ -88,7 +90,7 @@ export function readGeography(raw: unknown, request: Pick<GeographyRequest, 'pla
     }
   }
   const worldNamed = (said: string | null) =>
-    !said || key(said) === key(request.title ?? '') ? null : request.worlds?.find((w) => key(w) === key(said)) ?? said
+    !said || [request.title, request.ownName].some((own) => key(own ?? '') === key(said)) ? null : request.worlds?.find((w) => key(w) === key(said)) ?? said
   const found = [...rows.values()]
   // Everything on "another" world means that one is the story's own.
   const elsewhere = found.filter((e) => worldNamed(text(e.row.world))).length
@@ -116,7 +118,7 @@ export async function sketchGeography(request: GeographyRequest): Promise<Sketch
   const prompt = `Draw the map of this world as data.
 
 Universe: ${request.universe}
-World: "${request.title}"${request.description ? `\nAbout it: ${request.description}` : ''}
+${request.ownName ? `The world it is set on: ${request.ownName}\nThe story: ` : 'World: '}"${request.title}"${request.description ? `\nAbout it: ${request.description}` : ''}
 
 Places that must be on it:
 ${request.places.map((p) => `- ${p.name}${p.type ? ` (${p.type})` : ''}${p.x !== null && p.y !== null ? ` [fixed at x ${p.x}, y ${p.y}]` : ''}${p.description ? `: ${p.description}` : ''}`).join('\n') || '- none yet'}

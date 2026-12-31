@@ -66,6 +66,7 @@ export interface PreGeneratedWorld {
   playStyle?: PlayStyleKey
   /** The map's named waters, when the world comes with its map drawn. */
   seas?: unknown[]
+  worldName?: string
 }
 
 export interface CreateCampaignInput {
@@ -251,6 +252,7 @@ export async function createCampaign(input: CreateCampaignInput) {
         initialWorldSeed: resolvedWorldSeed,
         playStyle: playStyle.key,
         ...(preGenerated?.seas ? { mapSeas: preGenerated.seas as Prisma.InputJsonValue } : {}),
+        worldName: preGenerated?.worldName,
         statLabels: (generatedStatLabels as object | undefined) || undefined,
         // Null is meaningful: this universe has no power-at-a-cost
         // concept, so the corruption track stays disabled.

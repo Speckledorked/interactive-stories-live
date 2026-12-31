@@ -12,6 +12,7 @@ vi.mock('@/lib/blob/mapPictureStorage', () => ({
   deleteMapPicture: vi.fn(async (url: string) => { store.delete(url) }),
 }))
 vi.mock('@/lib/ai/mapPicture', () => ({ readMapPicture: vi.fn() }))
+vi.mock('@/lib/ai/worldName', () => ({ askWorldName: vi.fn(async () => null) }))
 vi.mock('@/lib/ai/worldGeography', () => ({ sketchGeography: vi.fn() }))
 vi.mock('@/lib/ai/loreRetrieval', () => ({ retrieveRelevantLore: vi.fn(async () => []) }))
 

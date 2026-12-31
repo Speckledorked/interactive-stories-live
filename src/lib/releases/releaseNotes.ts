@@ -44,6 +44,16 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'world-by-name',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Your world goes by its own name',
+    body: [
+      'When a character knows more than one world, the map now calls the story\'s own by its real name instead of "The world of this story".',
+      'For a world made before today, press "Update this world" once to fill the name in. If it comes out wrong, an admin can rename it on the map.',
+    ],
+  },
+  {
     id: 'ground-and-battle',
     version: '1.4',
     date: '2026-12-31',

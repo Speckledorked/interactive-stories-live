@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
 
+vi.mock('@/lib/prisma', () => ({ prisma: { location: { findFirst: vi.fn(async () => null) }, campaign: { update: vi.fn() } } }))
 vi.mock('@/lib/auth', () => ({ getUser: vi.fn() }))
 vi.mock('@/lib/db/campaignAccess', () => ({ getCampaignMembership: vi.fn() }))
 vi.mock('@/lib/game/worldMap/view', () => ({ worldMapFor: vi.fn(async () => ({ turn: 4, places: [] })) }))
@@ -8,6 +9,7 @@ vi.mock('@/lib/game/worldMap/chart', () => ({ chartWorld: vi.fn() }))
 vi.mock('@/lib/game/worldMap/pictureFile', () => ({ movePlace: vi.fn() }))
 vi.mock('@/lib/rateLimit', () => ({ AI_ACTION_LIMIT: {}, checkRateLimit: vi.fn(async () => ({ allowed: true })), rateLimitExceededResponse: vi.fn(() => new Response(null, { status: 429 })) }))
 
+import { prisma } from '@/lib/prisma'
 import { getUser } from '@/lib/auth'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
 import { worldMapFor } from '@/lib/game/worldMap/view'
@@ -85,5 +87,16 @@ describe('PATCH world-map', () => {
     vi.mocked(movePlace).mockResolvedValueOnce(false)
     expect((await patch(to)).status).toBe(404)
     expect((await patch({ placeId: 'l1', x: 'a' })).status).toBe(400)
+  })
+
+  it('lets an admin say what the world is called, unless another one is', async () => {
+    expect((await patch({ worldName: 'Weald' })).status).toBe(403)
+    vi.mocked(getCampaignMembership).mockResolvedValue({ role: 'ADMIN' } as any)
+    expect((await patch({ worldName: ' ' })).status).toBe(400)
+    vi.mocked(prisma.location.findFirst).mockResolvedValueOnce({ id: 'l1' } as any)
+    expect((await patch({ worldName: 'Earth' })).status).toBe(409)
+    expect(prisma.campaign.update).not.toHaveBeenCalled()
+    expect((await patch({ worldName: ' Weald ' })).status).toBe(200)
+    expect(prisma.campaign.update).toHaveBeenCalledWith({ where: { id: 'camp1' }, data: { worldName: 'Weald' } })
   })
 })

@@ -73,6 +73,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
         worldRules: true,
         playStyle: true,
         mapSeas: true,
+        worldName: true,
       },
     })
     if (!campaign) return NextResponse.json({ error: 'Campaign not found' }, { status: 404 })

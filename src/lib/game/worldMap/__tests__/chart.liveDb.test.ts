@@ -5,6 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest'
 
+vi.mock('@/lib/ai/worldName', () => ({ askWorldName: vi.fn(async () => null) }))
 vi.mock('@/lib/ai/worldGeography', () => ({ sketchGeography: vi.fn() }))
 vi.mock('@/lib/ai/loreRetrieval', () => ({ retrieveRelevantLore: vi.fn(async () => []) }))
 vi.mock('@/lib/lore/mediaWikiClient', () => ({ detectApiBase: vi.fn(async () => 'api'), fetchWikiMaps: vi.fn(async () => []) }))

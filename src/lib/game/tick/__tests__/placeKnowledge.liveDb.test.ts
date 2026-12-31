@@ -8,6 +8,7 @@ import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vites
 import { prisma } from '@/lib/prisma'
 import { buildWorldSummaryForAI } from '@/lib/ai/worldSummary'
 import { sketchHome } from '@/lib/ai/homeWorld'
+import { askWorldName } from '@/lib/ai/worldName'
 import { chartHomes } from '../../homeWorld'
 import { learnPlaces } from '../../placeKnowledge'
 import { simTurn } from '../../turnClock'
@@ -16,6 +17,7 @@ import { tickInformation } from '../informationTick'
 import { tickPlaceKnowledge } from '../placeKnowledgeTick'
 import { persistWorldEvents } from '../worldEventLog'
 
+vi.mock('@/lib/ai/worldName', () => ({ askWorldName: vi.fn(async () => 'Pallimustus') }))
 vi.mock('@/lib/ai/homeWorld', async (real) => ({ ...(await real<object>()), sketchHome: vi.fn() }))
 
 const describeIfDb = process.env.RUN_DB_TESTS === '1' ? describe : describe.skip
@@ -137,6 +139,9 @@ describeIfDb('what each character knows of places (real database)', () => {
     expect(await chartHomes(campaignId)).toBe(0)
     expect(await chartHomes(campaignId)).toBe(0)
     expect(sketchHome).toHaveBeenCalledTimes(1)
+    expect(sketchHome).toHaveBeenCalledWith(expect.objectContaining({ ownName: 'Pallimustus' }))
+    expect(askWorldName).toHaveBeenCalledTimes(1)
+    expect((await map('Jason')).worldName).toBe('Pallimustus')
 
     const his = await map('Jason')
     expect(his.places.map((p) => [p.name, p.world, p.known]).sort()).toEqual([['Melbourne', 'Earth', 'VISITED'], ['Millford', null, 'NOW'], ['Sydney', 'Earth', 'TOLD']])
@@ -163,6 +168,10 @@ describeIfDb('what each character knows of places (real database)', () => {
     const { resolveOrCreateLocationId } = await import('../../worldUpdaters/locations')
     const id = await resolveOrCreateLocationId(prisma, campaignId, 'Bondi', true)
     expect(await prisma.location.findUniqueOrThrow({ where: { id: id! } })).toMatchObject({ world: 'Earth' })
+    // This world by its own name is still this world.
+    const { applyLocationChanges } = await import('../../worldUpdaters/locations')
+    await applyLocationChanges(prisma, campaignId, [{ name: 'Rimaros', is_new: true, world: 'pallimustus' }], true)
+    expect(await prisma.location.findFirstOrThrow({ where: { campaignId, name: 'Rimaros' } })).toMatchObject({ world: null })
   })
 
   it('leaves an outsider for another try when their world cannot be worked out', async () => {

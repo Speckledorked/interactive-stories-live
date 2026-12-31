@@ -44,6 +44,17 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'people-lie-now',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'People lie, and can be caught',
+    body: [
+      'People in the world now lie on purpose: to hide something, to look stronger than they are, to turn others on a rival, or to blacken your name.',
+      'Others believe them and act on it, up to going to war. You are never told somebody is lying. Check the story and you can catch them.',
+      'Lies you catch are listed under Secrets on your character page. A liar who is shown up loses trust with everybody they fooled, and people they turned against you come back round.',
+    ],
+  },
+  {
     id: 'promises-link-back',
     version: '1.4',
     date: '2026-12-31',

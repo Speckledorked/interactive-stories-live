@@ -435,6 +435,19 @@ export const MECHANICS: readonly Mechanic[] = [
     seeAlso: ['promises'],
   },
   {
+    id: 'lies',
+    category: 'world',
+    term: 'Lies',
+    short: 'People will lie to you, and about you. They can be caught.',
+    body: [
+      'People lie when they have a reason to. Somebody hiding something will explain a clue away. A leader in trouble will swear all is well. Somebody who hates you may blacken your name.',
+      'Nothing tells you when it happens. If a story does not sit right, check it: ask somebody who would know, go and look, or press on the part that does not fit. The ones you catch are listed under Secrets on your character page.',
+      'Lies do real harm while they hold. Leaders go to war on them and people think less of you over them. When one comes out, the liar loses trust with whoever believed it, and a leader costs their faction influence.',
+    ],
+    aliases: ['lie', 'lying', 'liar', 'false', 'slander', 'deceive'],
+    seeAlso: ['secrets'],
+  },
+  {
     id: 'debts',
     category: 'world',
     term: 'Debts and favours',

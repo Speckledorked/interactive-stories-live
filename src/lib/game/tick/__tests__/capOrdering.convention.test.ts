@@ -71,6 +71,8 @@ const ROSTER_EXEMPT_HANDLERS = new Set([
   'allegianceTick.ts',
   // A secret is kept or not by whoever holds it.
   'secretTick.ts',
+  // Anybody can lie, or notice one.
+  'lieTick.ts',
   // A place is rebuilt by whoever owns it, rostered or not.
   'locationConditionTick.ts',
   // Loyalty is a property of a LOCATION and its owner/rival.

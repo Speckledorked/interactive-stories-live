@@ -327,6 +327,10 @@ You MUST respond with a JSON object matching this structure:
       {"action": "learn", "id": "ab12cd", "who": ["CHARACTER_NAME"], "how": "The captain confessed", "subject_aware": true},
       {"action": "expose", "id": "ab12cd", "how": "Read out before the whole court"}
     ],
+    "lie_changes": [
+      {"action": "tell", "liar": "EXISTING_NPC", "claim": "I was in the chapel all night", "truth": "They were at the gate, letting the raiders in", "motive": "To keep suspicion off themselves", "covers": "ab12cd", "who": ["CHARACTER_NAME"]},
+      {"action": "catch", "id": "ef34gh", "who": ["CHARACTER_NAME"], "how": "The chapel was locked that night", "public": false}
+    ],
     "organic_advancement": [
       {"character_id": "CHARACTER_NAME", "new_perks": [{"name": "Riposte", "description": "You counter, you don't just block. +1 when you strike back at an opponent who's just missed you.", "tags": ["combat"]}], "new_moves": [{"name": "Read the Room", "trigger": "When you enter a tense negotiation", "description": "You always get one honest tell from the room before anyone speaks."}]}
     ],
@@ -554,7 +558,16 @@ SECRETS lists what is hidden and exactly who knows it. The player reads everythi
 - A player character's own secret comes out only through what the player does or what somebody finds out. Never announce it for them. When they tell somebody, that is learn, with subject_aware true.
 - new: when the fiction creates something hidden, such as two people agreeing to keep quiet, a character taking a false name, or somebody lying about who they serve. known_by lists exactly who knows. true_identity is who they really are, when that is the secret. weight is minor, serious or ruinous.
 - Refer to a listed secret by its id. Never write an id in anything a player reads.
-</secrets>`
+</secrets>
+
+<lies>
+NPCs lie on purpose when they have a reason to. LIES lists the ones in play and who has heard them:
+- Write a lie the way the liar tells it. Nothing in the prose may say or wink that it is one. "He says he was in the chapel" is right; "he lies" is wrong until a character has seen through it.
+- Whoever has heard it and does not know better acts as if it were true. Whoever has seen through it does not.
+- Every lie can be caught. When a character checks the story, asks somebody who would know, or presses on what does not fit, let them find a real hole. Report catch, with what gave it away in how, and in who everybody who now sees it. public is true only when it is shown up in front of others.
+- tell: when an NPC deliberately says something false that somebody could act on. claim is what they said, truth is what is so. covers is the id of a secret it protects. Being wrong, joking or refusing to answer is not a lie. Nobody lies without a reason, so most scenes have none.
+- Never decide for a player character that they believe something, or that they see through it without cause.
+</lies>`
 
 function buildOutcomeBandSection(band: ActionMechanics['outcome'] | null): string {
   if (!band) return ''
@@ -1098,7 +1111,7 @@ ${buildFactionsSection(world_summary.factions, world_summary.characters)}
 ${buildWarsSection(world_summary.wars)}KNOWN LOCATIONS:
 ${buildLocationsSection(world_summary.locations, world_summary.factions)}
 
-${request.secrets?.length ? `SECRETS (never shown to players):\n${request.secrets.map((s) => `- ${s}`).join('\n')}\n\n` : ''}CLOCKS:
+${request.secrets?.length ? `SECRETS (never shown to players):\n${request.secrets.map((s) => `- ${s}`).join('\n')}\n\n` : ''}${request.lies?.length ? `LIES (never shown to players):\n${request.lies.map((l) => `- ${l}`).join('\n')}\n\n` : ''}CLOCKS:
 ${buildClocksSection(world_summary.clocks)}
 
 RECENT TIMELINE:

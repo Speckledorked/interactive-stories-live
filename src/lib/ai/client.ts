@@ -1,4 +1,5 @@
 import type { SecretChange } from '@/lib/game/secrets'
+import type { LieChange } from '@/lib/game/lies'
 import { openaiFetch } from '@/lib/ai/openaiCompat'
 // src/lib/ai/client.ts
 // OpenAI client wrapper
@@ -277,6 +278,8 @@ export interface AIGMResponse {
     // at roll time). Only meaningful in campaigns with a corruption theme.
     // Who knows what (lib/game/secrets.ts).
     secret_changes?: SecretChange[]
+    // Who lied, and who noticed (lib/game/lies.ts).
+    lie_changes?: LieChange[]
     bargain_offers?: Array<{
       character_name_or_id: string
       offer: string
@@ -631,6 +634,7 @@ export interface AIGMRequest {
   scene_stakes?: string | null
   /** GM-side: what is hidden, and who present knows it. */
   secrets?: string[]
+  lies?: string[]
   // Set when this exchange is the scene's definitive end (see
   // resolveScene's isSceneEnding param and end-scene/route.ts) — not merely
   // "pacing suggests wrapping up," but "this scene ends now regardless."

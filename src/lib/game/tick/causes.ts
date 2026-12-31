@@ -185,6 +185,8 @@ export const ROOT_EVENTS: Record<string, string> = {
   'location_weather.weather': 'Weather answers to nobody.',
   'npc.currentPlan': 'A step in somebody\'s own routine.',
   'npc.goalCompleted': 'Their own work, finished.',
+  'faction.rumor': 'Somebody chose to say it. Who, and why, is theirs to hide.',
+  'character.slander': 'Somebody chose to say it. Who, and why, is theirs to hide.',
 }
 
 /** Decided in a scene, but the end of something an earlier one began. */

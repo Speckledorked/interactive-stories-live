@@ -9,6 +9,7 @@ import { getUser } from '@/lib/auth'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
 import { isCampaignAdmin } from '@/lib/api/visibility'
 import { secretsForPlayer } from '@/lib/game/secrets'
+import { liesCaughtBy } from '@/lib/game/lies'
 
 type Params = { params: { id: string; characterId: string } }
 
@@ -18,6 +19,11 @@ const MAX_IDENTITY = 120
 const MOST_OF_YOUR_OWN = 5
 
 const refuse = (error: string, status: number) => NextResponse.json({ error }, { status })
+
+async function sheet(characterId: string) {
+  const [secrets, lies] = await Promise.all([secretsForPlayer(characterId), liesCaughtBy(characterId)])
+  return { ...secrets, lies }
+}
 
 async function open(request: NextRequest, { params }: Params, writing: boolean) {
   const user = await getUser(request)
@@ -39,7 +45,7 @@ export async function GET(request: NextRequest, context: Params) {
   try {
     const { refusal, character } = await open(request, context, false)
     if (refusal) return refusal
-    return NextResponse.json(await secretsForPlayer(character.id))
+    return NextResponse.json(await sheet(character.id))
   } catch (error) {
     console.error('Get secrets error:', error)
     return refuse('Could not load secrets', 500)
@@ -69,7 +75,7 @@ export async function POST(request: NextRequest, context: Params) {
         knowers: { create: { characterId: character.id, subjectAware: true, turnLearned: turn } },
       },
     })
-    return NextResponse.json(await secretsForPlayer(character.id), { status: 201 })
+    return NextResponse.json(await sheet(character.id), { status: 201 })
   } catch (error) {
     console.error('Add secret error:', error)
     return refuse('Could not save that', 500)
@@ -91,7 +97,7 @@ export async function DELETE(request: NextRequest, context: Params) {
       },
     })
     if (count === 0) return refuse('That one is part of the story now', 409)
-    return NextResponse.json(await secretsForPlayer(character.id))
+    return NextResponse.json(await sheet(character.id))
   } catch (error) {
     console.error('Remove secret error:', error)
     return refuse('Could not remove that', 500)

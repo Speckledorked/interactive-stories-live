@@ -1102,9 +1102,18 @@ async function declareNewWars(ctx: TickContext, factionIdsAtWar: Set<string>): P
         },
       })
     : []
+  // Nobody marches on a lie they have seen through (lieTick.ts).
+  const rumorIds = heardRows.filter((r) => r.worldEvent.type === 'faction.rumor').map((r) => r.worldEvent.id)
+  const seenThrough = rumorIds.length > 0
+    ? await ctx.db.lieHearer.findMany({
+        where: { npcId: { in: leaderIds }, seenThrough: true, lie: { eventId: { in: rumorIds } } },
+        select: { npcId: true, lie: { select: { eventId: true } } },
+      })
+    : []
   const newsByLeader = new Map<string, HeardNews[]>()
   for (const row of heardRows) {
     if (!row.npcId) continue
+    if (seenThrough.some((s) => s.npcId === row.npcId && s.lie.eventId === row.worldEvent.id)) continue
     const item: HeardNews = {
       turnNumber: row.turnNumber,
       distorted: row.distorted,

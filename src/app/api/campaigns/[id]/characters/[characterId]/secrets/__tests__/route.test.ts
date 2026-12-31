@@ -4,6 +4,7 @@ import { NextRequest } from 'next/server'
 vi.mock('@/lib/auth', () => ({ getUser: vi.fn() }))
 vi.mock('@/lib/db/campaignAccess', () => ({ getCampaignMembership: vi.fn() }))
 vi.mock('@/lib/game/secrets', () => ({ secretsForPlayer: vi.fn(async () => ({ mine: [], known: [], suspected: [] })) }))
+vi.mock('@/lib/game/lies', () => ({ liesCaughtBy: vi.fn(async () => [{ id: 'l1', liar: 'Rusk', claim: 'I was in the chapel.', how: null }]) }))
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     character: { findUnique: vi.fn() },
@@ -49,7 +50,7 @@ describe('who may look', () => {
   it('lets an admin look but not write', async () => {
     ;(getUser as any).mockResolvedValue({ userId: 'admin' })
     ;(getCampaignMembership as any).mockResolvedValue({ role: 'ADMIN' })
-    expect((await GET(request(), context)).status).toBe(200)
+    expect(await (await GET(request(), context)).json()).toMatchObject({ mine: [], lies: [{ liar: 'Rusk' }] })
     expect((await POST(request('POST', { text: 'x' }), context)).status).toBe(403)
     expect((await DELETE(request('DELETE', undefined, '?secretId=s1'), context)).status).toBe(403)
   })

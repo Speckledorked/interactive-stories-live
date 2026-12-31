@@ -72,6 +72,20 @@ describeIfDb('hearsay and leaders (real database)', () => {
     // ids; pin it, so this tests the path and not the roll.
     await prisma.eventWitness.updateMany({ where: { campaignId }, data: { distorted: false, distortionFlavor: null } })
 
+    // Somebody who has seen through it does not march on it.
+    const rumor = await prisma.worldEvent.findFirstOrThrow({ where: { campaignId, type: 'faction.rumor' } })
+    const leaders = await prisma.nPC.findMany({ where: { campaignId } })
+    const lie = await prisma.lie.create({
+      data: {
+        campaignId, kind: 'FACTION_WEAK', factionId: b.id, claim: 'Ash is falling apart.', truth: 'It is not.', eventId: rumor.id,
+        liarId: leaders.find((l) => l.factionId === b.id)!.id,
+        hearers: { create: { npcId: leaders.find((l) => l.factionId === a.id)!.id, seenThrough: true } },
+      },
+    })
+    await tickWars(ctx(13))
+    expect(await prisma.war.count({ where: { campaignId } })).toBe(0)
+    await prisma.lieHearer.updateMany({ where: { lieId: lie.id }, data: { seenThrough: false } })
+
     const { changes } = await tickWars(ctx(13))
     expect(await prisma.war.findMany({ where: { campaignId }, select: { attackerFactionId: true } })).toEqual([
       { attackerFactionId: a.id },

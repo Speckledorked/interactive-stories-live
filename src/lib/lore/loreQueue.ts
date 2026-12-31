@@ -17,6 +17,7 @@ import { runLoreImport } from './loreImportService'
 import { WIKI_PAGES_BEFORE_RESEED } from './limits'
 import { clearPendingWorldSeed } from './reseedWorld'
 import { kickReseedJob } from './reseedQueue'
+import { wakeWorldUpdate } from '@/lib/game/worldUpdate/kick'
 import { alertStuckJobs } from '@/lib/jobs/stuckJobAlert'
 import { kickInternalWorker } from '@/lib/jobs/kickInternalWorker'
 import { classifyStaleJob as classifyStaleJobCore, runStaleJobRecovery } from '@/lib/jobs/staleJobRecovery'
@@ -87,6 +88,7 @@ export async function processLoreImportJob(jobId: string): Promise<ProcessResult
         data: { status: 'PENDING', attempts: 0, lastError: null },
       })
       await kickNextStage(jobId)
+      await wakeWorldUpdate(job.campaignId)
       return { status: 'continued' }
     }
 
@@ -97,6 +99,7 @@ export async function processLoreImportJob(jobId: string): Promise<ProcessResult
     console.log(`✅ Lore import job ${jobId} completed`)
 
     if (needsReseed(job)) await startAutoReseed(job)
+    await wakeWorldUpdate(job.campaignId)
 
     return { status: 'completed' }
   } catch (error) {
@@ -112,6 +115,7 @@ export async function processLoreImportJob(jobId: string): Promise<ProcessResult
     }).catch(e => console.error('Failed to record lore import job failure:', e))
     console.error(`❌ Lore import job ${jobId} attempt ${job.attempts} failed:`, message)
     if (!retryable) {
+      await wakeWorldUpdate(job.campaignId)
       await reportError('lore-import-job-failed', error, {
         jobId, campaignId: job.campaignId, sourceType: job.sourceType, attempts: job.attempts,
       })

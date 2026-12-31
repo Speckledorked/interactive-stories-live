@@ -56,7 +56,8 @@ vi.mock('@/lib/ai/worldExtras', () => ({
     locations: [],
   }),
 }))
-vi.mock('@/lib/ai/moveFlavor', () => ({
+vi.mock('@/lib/ai/moveFlavor', async (original) => ({
+  ...(await original<object>()),
   generateMoveFlavor: vi.fn().mockResolvedValue(null),
 }))
 vi.mock('@/lib/ai/worldRulesGenerator', () => ({

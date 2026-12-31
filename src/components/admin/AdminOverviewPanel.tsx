@@ -1,3 +1,4 @@
+import { WorldUpdateCard } from '@/components/campaign/WorldUpdateCard'
 import { SectionHeader } from '@/components/ui/section-header'
 import { SetupChecklist, type SetupChecklistItem } from '@/components/admin/SetupChecklist'
 import WorldStateDashboard from '@/components/admin/WorldStateDashboard'
@@ -47,6 +48,8 @@ export function AdminOverviewPanel({
           <SetupChecklist items={checklistItems} />
         </div>
       </section>
+
+      <WorldUpdateCard campaignId={campaignId} />
 
       <section>
         <SectionHeader title="Campaign Identity" as="h2" description="The basics every player sees — title, premise, and the fictional universe this campaign is set in." />

@@ -21,7 +21,7 @@ export function buildVoicesPrompt(universe: string | null, sceneText: string, pe
   return `Setting: ${universe || 'original'}
 
 THE LATEST SCENE:
-${sceneText}
+${sceneText || '(none: go by who they are)'}
 
 GIVE A VOICE TO:
 ${people.map((p) => `- ${p.name}${p.description ? `: ${p.description}` : ''}${p.goals ? ` Wants: ${p.goals}` : ''}`).join('\n')}
@@ -45,9 +45,10 @@ export function parseVoices(raw: unknown, people: Voiceless[]): Array<{ id: stri
   })
 }
 
-export async function giveVoices(campaignId: string, sceneText: string): Promise<void> {
+/** With no scene, whoever matters most goes first. */
+export async function giveVoices(campaignId: string, sceneText: string): Promise<{ asked: number; answered: number }> {
   const apiKey = chatApiKey()
-  if (!apiKey) return
+  if (!apiKey) return { asked: 0, answered: 0 }
   const cast = await prisma.nPC.findMany({
     where: { campaignId, isAlive: true },
     select: { id: true, name: true, description: true, goals: true, importance: true, voice: true },
@@ -57,7 +58,7 @@ export async function giveVoices(campaignId: string, sceneText: string): Promise
   const without = cast.filter((n) => !n.voice)
   const named = without.filter((n) => isNamedIn(n.name, sceneText))
   const people = [...named, ...without.filter((n) => n.importance >= NOTABLE && !named.includes(n))].slice(0, AT_ONCE)
-  if (people.length === 0) return
+  if (people.length === 0) return { asked: 0, answered: 0 }
 
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { universe: true } })
   const taken = cast.filter((n) => n.voice).slice(0, 12).map((n) => `${n.name}: ${n.voice}`)
@@ -66,7 +67,7 @@ export async function giveVoices(campaignId: string, sceneText: string): Promise
   const result = await callChatCompletion({
     apiKey, model: AI_MODELS.EFFICIENT, systemPrompt: SYSTEM, userPrompt, temperature: 0.9, maxTokens: 1200, jsonMode: true,
   })
-  if (!result.ok) return
+  if (!result.ok) return { asked: people.length, answered: 0 }
   await recordAICost({
     campaignId,
     model: AI_MODELS.EFFICIENT,
@@ -76,8 +77,10 @@ export async function giveVoices(campaignId: string, sceneText: string): Promise
     responseTimeMs: Date.now() - startTime,
     success: true,
   }).catch(console.error)
-  for (const { id, voice } of parseVoices(JSON.parse(result.content), people)) {
+  const voices = parseVoices(JSON.parse(result.content), people)
+  for (const { id, voice } of voices) {
     // Never over one that was written while this was out.
     await prisma.nPC.updateMany({ where: { id, voice: null }, data: { voice } })
   }
+  return { asked: people.length, answered: voices.length }
 }

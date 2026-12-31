@@ -138,3 +138,18 @@ Rules:
     return null
   }
 }
+
+/** The flavored moves as rows to store. */
+export function moveRows(campaignId: string, flavors: GeneratedMoveFlavor[], moves: PbtAMove[]) {
+  const rollTypeByKey = new Map(moves.map(m => [m.key, m.rollType]))
+  return flavors.map(m => ({
+    campaignId,
+    baseMoveKey: m.baseMoveKey,
+    name: m.name,
+    trigger: m.trigger,
+    description: m.description,
+    rollType: rollTypeByKey.get(m.baseMoveKey) || null,
+    outcomes: m.outcomes,
+    category: 'basic',
+  }))
+}

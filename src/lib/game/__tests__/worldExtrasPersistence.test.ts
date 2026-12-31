@@ -111,7 +111,7 @@ describe('generated world extras reach the Campaign row (#459 follow-up)', () =>
 })
 
 describe('the world-extras backfill can reach every field it backfills', () => {
-  const src = read('src', 'app', 'api', 'campaigns', '[id]', 'world-extras', 'route.ts')
+  const src = read('src', 'lib', 'game', 'worldExtrasBackfill.ts')
 
   it('decides "nothing left to do" from the same list it fills', () => {
     // The original guard hardcoded `existingArchetypes > 0 &&

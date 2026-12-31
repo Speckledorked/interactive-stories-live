@@ -132,7 +132,8 @@ export const GENERATED_COLUMN_FLOWS: DataFlow[] = [
     roles: {
       'src/lib/ai/worldExtras.ts': 'generate',
       'src/lib/game/campaignCreation.ts': { role: 'persist', evidence: { kind: 'prisma-write' } },
-      'src/app/api/campaigns/[id]/world-extras/route.ts': 'backfill',
+      'src/lib/game/worldExtrasBackfill.ts': 'backfill',
+      'src/lib/game/worldUpdate/missing.ts': 'consume',
       'src/lib/lore/reseedWorld.ts': 'backfill',
       'src/app/api/campaigns/[id]/characters/[characterId]/route.ts': {
         role: 'deliver',
@@ -176,7 +177,8 @@ export const GENERATED_COLUMN_FLOWS: DataFlow[] = [
     roles: {
       'src/lib/ai/worldExtras.ts': 'generate',
       'src/lib/game/campaignCreation.ts': { role: 'persist', evidence: { kind: 'prisma-write' } },
-      'src/app/api/campaigns/[id]/world-extras/route.ts': 'backfill',
+      'src/lib/game/worldExtrasBackfill.ts': 'backfill',
+      'src/lib/game/worldUpdate/missing.ts': 'consume',
       'src/app/api/campaigns/[id]/characters/[characterId]/route.ts': 'deliver',
       'src/components/character/CharacterSheetDisplay.tsx': 'consume',
       'src/components/character/CharacterSnapshotModal.tsx': 'consume',
@@ -193,7 +195,8 @@ export const GENERATED_COLUMN_FLOWS: DataFlow[] = [
     roles: {
       'src/lib/ai/worldExtras.ts': 'generate',
       'src/lib/game/campaignCreation.ts': { role: 'persist', evidence: { kind: 'prisma-write' } },
-      'src/app/api/campaigns/[id]/world-extras/route.ts': 'backfill',
+      'src/lib/game/worldExtrasBackfill.ts': 'backfill',
+      'src/lib/game/worldUpdate/missing.ts': 'consume',
       'src/lib/lore/reseedWorld.ts': 'backfill',
       'src/app/campaigns/[id]/admin/page.tsx': 'consume',
       'src/lib/ai/sceneResolutionRequest.ts': { role: 'deliver', evidence: { kind: 'payload-key', key: 'corruption_theme' } },
@@ -226,7 +229,8 @@ export const GENERATED_COLUMN_FLOWS: DataFlow[] = [
       'src/lib/ai/worldGenerator.ts': 'generate',
       'src/lib/game/campaignCreation.ts': 'persist',
       'src/lib/lore/reseedWorld.ts': 'backfill',
-      'src/app/api/campaigns/[id]/world-extras/route.ts': 'deliver',
+      'src/lib/game/worldExtrasBackfill.ts': 'deliver',
+      'src/lib/game/worldUpdate/run.ts': 'deliver',
       'src/app/campaigns/[id]/page.tsx': 'deliver',
       'src/app/campaigns/[id]/characters/page.tsx': 'deliver',
       'src/app/help/[mechanicId]/page.tsx': 'consume',
@@ -259,6 +263,8 @@ export const GENERATED_COLUMN_FLOWS: DataFlow[] = [
       'src/lib/ai/worldRulesGenerator.ts': 'generate',
       'src/lib/game/campaignCreation.ts': 'persist',
       'src/lib/lore/reseedWorld.ts': 'backfill',
+      'src/lib/game/worldUpdate/run.ts': 'backfill',
+      'src/lib/game/worldUpdate/missing.ts': 'consume',
       'src/lib/game/integrity/worldRules.ts': 'consume',
       'src/lib/game/integrity/checks/factionLeadership.ts': 'consume',
       'src/lib/game/integrity/snapshot.ts': 'consume',

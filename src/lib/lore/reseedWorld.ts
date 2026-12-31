@@ -40,7 +40,7 @@ import { hasCorruptionTheme } from '@/lib/game/corruption'
 import { isConfidentFuzzyMatch } from '@/lib/game/entityResolution'
 import { generateWorldFromTemplate } from '@/lib/ai/worldGenerator'
 import { generateWorldExtras } from '@/lib/ai/worldExtras'
-import { generateMoveFlavor } from '@/lib/ai/moveFlavor'
+import { generateMoveFlavor, moveRows } from '@/lib/ai/moveFlavor'
 import { generateWorldRules, generatedRulesToWorldRules } from '@/lib/ai/worldRulesGenerator'
 import { chartWorld } from '@/lib/game/worldMap/chart'
 import { buildLoreDigest } from './loreDigest'
@@ -170,6 +170,9 @@ export interface ReseedOptions {
   // comment on ReseedJob.forceStatLabels for why this one field is safe
   // to treat differently.
   forceStatLabels?: boolean
+  // Only ever add, even before there are characters: an admin may have been
+  // building this world by hand. The caller charts the map.
+  additive?: boolean
 }
 
 export async function reseedWorldFromLore(campaignId: string, options: ReseedOptions = {}): Promise<ReseedResult> {
@@ -199,7 +202,7 @@ export async function reseedWorldFromLore(campaignId: string, options: ReseedOpt
     : ''
 
   const characterCount = await prisma.character.count({ where: { campaignId } })
-  const fresh = characterCount === 0
+  const fresh = characterCount === 0 && !options.additive
 
   const generated = await generateWorldFromTemplate(
     null,
@@ -398,24 +401,12 @@ export async function reseedWorldFromLore(campaignId: string, options: ReseedOpt
       moves
     )
     if (moveFlavor && moveFlavor.length > 0) {
-      const rollTypeByKey = new Map(moves.map(m => [m.key, m.rollType]))
       const toCreate = fresh ? moveFlavor : moveFlavor.filter(m => !existingMoveFlavorKeys.has(m.baseMoveKey))
       if (toCreate.length > 0) {
         if (fresh && existingMoveFlavorKeys.size > 0) {
           await prisma.move.deleteMany({ where: { campaignId, baseMoveKey: { not: null } } })
         }
-        await prisma.move.createMany({
-          data: toCreate.map(m => ({
-            campaignId,
-            baseMoveKey: m.baseMoveKey,
-            name: m.name,
-            trigger: m.trigger,
-            description: m.description,
-            rollType: rollTypeByKey.get(m.baseMoveKey) || null,
-            outcomes: m.outcomes,
-            category: 'basic',
-          })),
-        })
+        await prisma.move.createMany({ data: moveRows(campaignId, toCreate, moves) })
         movesFlavored = toCreate.length
       }
     }
@@ -584,7 +575,7 @@ export async function reseedWorldFromLore(campaignId: string, options: ReseedOpt
   // map its players know and only gains what is missing from it.
   let placesCharted = 0
   try {
-    const charted = await chartWorld(campaignId, fresh ? 'new' : 'extend')
+    const charted = options.additive ? null : await chartWorld(campaignId, fresh ? 'new' : 'extend')
     placesCharted = charted?.placed ?? 0
     locationsAdded = [...locationsAdded, ...(charted?.added ?? [])]
   } catch (error) {

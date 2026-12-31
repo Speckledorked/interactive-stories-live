@@ -29,11 +29,8 @@ function saveFailure(kind: PortraitKind, id: string) {
     : prisma.nPC.updateMany({ where: { id }, data: { portraitStatus: 'FAILED' } })
 }
 
-/**
- * Ask for a portrait. Returns false, and spends nothing, when one is already
- * being painted or was finished within the last day.
- */
-export async function requestPortrait(kind: PortraitKind, id: string): Promise<boolean> {
+/** Take on painting one. False when it is already being painted or was finished within the last day. */
+export async function claimPortrait(kind: PortraitKind, id: string): Promise<boolean> {
   const now = Date.now()
   const where = {
     id,
@@ -48,14 +45,22 @@ export async function requestPortrait(kind: PortraitKind, id: string): Promise<b
     kind === 'character'
       ? await prisma.character.updateMany({ where, data: { portraitStatus: 'PENDING', portraitRequestedAt: requestedAt } })
       : await prisma.nPC.updateMany({ where, data: { portraitStatus: 'PENDING', portraitRequestedAt: requestedAt } })
-  if (claimed.count === 0) return false
+  return claimed.count > 0
+}
 
+/**
+ * Ask for a portrait. Returns false, and spends nothing, when one is already
+ * being painted or was finished within the last day.
+ */
+export async function requestPortrait(kind: PortraitKind, id: string): Promise<boolean> {
+  if (!(await claimPortrait(kind, id))) return false
   await kickInternalWorker('/api/internal/generate-portrait', { kind, id }, () => generatePortrait(kind, id))
   return true
 }
 
 /** Paints and stores one portrait. Never throws; a failure leaves any older portrait in place. */
-export async function generatePortrait(kind: PortraitKind, id: string): Promise<void> {
+export async function generatePortrait(kind: PortraitKind, id: string): Promise<'painted' | 'refused' | 'failed'> {
+  let refused = false
   const campaign = { select: { universe: true } }
   try {
     const subject =
@@ -74,10 +79,11 @@ export async function generatePortrait(kind: PortraitKind, id: string): Promise<
               portraitUrl: true, portraitStatus: true, campaign,
             },
           })
-    if (!subject || subject.portraitStatus !== 'PENDING') return
+    if (!subject || subject.portraitStatus !== 'PENDING') return 'failed'
 
     const looks = ('appearance' in subject && (subject.appearance as string | null)) || subject.description
     const verdict = await moderatePlayerText(`${subject.name}. ${looks ?? ''}`)
+    refused = verdict.flagged
     if (verdict.flagged || verdict.unavailable) {
       throw new Error(verdict.flagged ? `Description refused: ${verdict.categories.join(', ')}` : 'Moderation unavailable')
     }
@@ -92,9 +98,11 @@ export async function generatePortrait(kind: PortraitKind, id: string): Promise<
     const url = await uploadPortrait(kind, id, imageBuffer, contentType)
     await saveUrl(kind, id, url)
     if (subject.portraitUrl) await deletePortrait(subject.portraitUrl)
+    return 'painted'
   } catch (error) {
     console.error(`Portrait failed for ${kind} ${id}:`, error)
     await saveFailure(kind, id).catch(console.error)
+    return refused ? 'refused' : 'failed'
   }
 }
 

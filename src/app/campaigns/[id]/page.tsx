@@ -9,6 +9,7 @@ import { useRouter, useParams, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { authenticatedFetch, isAuthenticated, getUser, setLastCampaignId } from '@/lib/clientAuth'
 import EnhancedCreateCharacterForm from "@/components/forms/EnhancedCreateCharacterForm"
+import { WorldUpdateCard } from '@/components/campaign/WorldUpdateCard'
 import QuickStartCharacterForm from "@/components/forms/QuickStartCharacterForm"
 import ChatPanel from '@/components/chat/ChatPanel'
 import NotesPanel from '@/components/notes/NotesPanel'
@@ -454,6 +455,7 @@ export default function CampaignLobbyPage() {
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_19rem] xl:grid-rows-[auto_1fr]">
         <div className="min-w-0 space-y-6">
           {hero}
+          {userRole === 'ADMIN' && !worldSeeding && <WorldUpdateCard campaignId={campaignId} quiet />}
           <CurrentObjective campaignId={campaignId} />
         </div>
 

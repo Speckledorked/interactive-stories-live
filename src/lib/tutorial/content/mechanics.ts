@@ -391,6 +391,19 @@ export const MECHANICS: readonly Mechanic[] = [
     seeAlso: ['ruling', 'standing', 'threads', 'wars', 'world-turn'],
   },
   {
+    id: 'world-update',
+    category: 'world',
+    term: 'Updating a world',
+    short: 'Bring a world made earlier up to what the game can do now.',
+    body: [
+      'When a world is missing something newer worlds have, its admin sees an update on the campaign page and in the campaign settings. It lists what it will do before you press it.',
+      'It only fills in and adds. What the story has established stays, though places may move on the map.',
+      'It carries on if you close the page. If a part does not work you are told which, and offered another try if that could help.',
+    ],
+    aliases: ['update', 'upgrade', 'old campaign'],
+    seeAlso: ['world-map'],
+  },
+  {
     id: 'world-map',
     category: 'world',
     term: 'The world map',

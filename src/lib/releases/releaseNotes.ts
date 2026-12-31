@@ -44,6 +44,17 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'the-clock-runs',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'The world clock runs',
+    body: [
+      'Time in your world used to jump forward once a day and stand still in between, so the clock on the Overview page showed the same hour every time you looked. It now runs minute by minute, at the speed set for your campaign, and the date and time of day follow it.',
+      'A new scene opens at the hour the clock shows.',
+      'The daily pass over every world also has more room to finish, so quieter worlds no longer fall behind.',
+    ],
+  },
+  {
     id: 'people-remember',
     version: '1.4',
     date: '2026-12-31',

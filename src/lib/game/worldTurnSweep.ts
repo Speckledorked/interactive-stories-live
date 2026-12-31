@@ -1,7 +1,7 @@
 // src/lib/game/worldTurnSweep.ts
 // Orchestration for the daily cron sweep (api/internal/cron/world-tick-sweep).
 // For every active campaign: bank real elapsed time into
-// hoursSinceWorldTurn (cronHeartbeat.ts) — cheap, always done — then check
+// hoursSinceWorldTurn (realTime.ts) — cheap, always done — then check
 // whether that crosses the world-turn threshold. This is the step that
 // makes the simulation advance even when nobody's playing; without it,
 // runWorldTurnIfDue alone would never find anything due for an idle
@@ -9,7 +9,7 @@
 
 import { prisma } from '@/lib/prisma'
 import { runWorldTurnIfDue } from './worldTurn'
-import { computeHeartbeatBankedHours } from './cronHeartbeat'
+import { bankRealTime } from './realTime'
 
 // Safety cap on actual world-turn runs (each makes real AI calls) per
 // sweep. Banking still happens for every campaign regardless; anything
@@ -18,7 +18,7 @@ const MAX_TURNS_PER_SWEEP = 25
 
 // #503: the cap above is a COUNT, and the limit it exists to respect is
 // TIME. Those are not the same thing and never were: the cron route is
-// maxDuration 60, a world turn is a 20s-budgeted transaction plus two or
+// maxDuration 60 at the time, a world turn is a 20s-budgeted transaction plus two or
 // three completions, so 25 of them is several hundred seconds of work
 // authorised by a number that cannot be reached. The consequence was not
 // merely a partial sweep — partial sweeps are fine here, since the order
@@ -32,7 +32,11 @@ const MAX_TURNS_PER_SWEEP = 25
 // slower model, a slower database or a heavier campaign all reduce the
 // number of turns attempted automatically, where a fixed count silently
 // means more overrun.
-const SWEEP_DURATION_BUDGET_MS = 60_000
+//
+// Must match the cron route's maxDuration. It was 60 seconds, which fits
+// about three turns: with nine worlds due a day, some fell a day behind and
+// stayed there.
+const SWEEP_DURATION_BUDGET_MS = 300_000
 
 // Reserve: the post-loop retention pass, the response, and the fact that a
 // turn frequently overruns the estimate below. Stopping with time to spare
@@ -120,42 +124,14 @@ export async function sweepWorldTurnsForAllCampaigns(): Promise<WorldTurnSweepRe
     await Promise.all(
       batch.map(async (campaign) => {
         try {
-          const bankedHours = computeHeartbeatBankedHours(
-            campaign.worldMeta?.lastRealTimeTickAt ?? null,
-            now,
-            campaign.worldMeta?.hoursBankedSinceLastHeartbeat ?? 0,
-            campaign.timeScaleHoursPerRealHour
+          const bankedHours = await bankRealTime(
+            campaign.id,
+            campaign.worldMeta!,
+            campaign.timeScaleHoursPerRealHour,
+            now
           )
-          await prisma.worldMeta.update({
-            where: { campaignId: campaign.id },
-            data: {
-              hoursSinceWorldTurn: bankedHours > 0 ? { increment: bankedHours } : undefined,
-              // The calendar has to advance here too, not only in
-              // sceneResolver.
-              //
-              // hoursSinceWorldTurn is pacing — it decides WHEN the next
-              // world turn runs and is zeroed each time one does.
-              // totalElapsedGameHours is the clock itself: every date,
-              // season and time-of-day in the game is derived from it. Only
-              // scene resolution used to increment it, so a world whose
-              // players were away ran its factions, NPCs and clocks against
-              // a frozen date. One live campaign shows the split exactly —
-              // 162 world turns against 80 elapsed hours, every one of those
-              // hours banked by a player scene and none by the 91 turns that
-              // ran without one.
-              //
-              // bankedHours is already net of what play banked
-              // (computeHeartbeatBankedHours subtracts
-              // hoursBankedSinceLastHeartbeat), so adding it here tops the
-              // clock up to real elapsed time rather than double-counting an
-              // active session.
-              totalElapsedGameHours: bankedHours > 0 ? { increment: bankedHours } : undefined,
-              lastRealTimeTickAt: now,
-              hoursBankedSinceLastHeartbeat: 0,
-            },
-          })
           bankedOk.add(campaign.id)
-          bankedTotals.set(campaign.id, (campaign.worldMeta?.hoursSinceWorldTurn ?? 0) + Math.max(0, bankedHours))
+          bankedTotals.set(campaign.id, (campaign.worldMeta?.hoursSinceWorldTurn ?? 0) + bankedHours)
         } catch (error) {
           failed++
           console.error(`World-turn sweep banking failed for campaign ${campaign.id}:`, error)

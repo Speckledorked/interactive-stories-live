@@ -14,13 +14,13 @@ import { TurnTracker } from '@/lib/notifications/turn-tracker'
 import { reportError } from '@/lib/monitoring'
 import { sweepWinBackEmails } from '@/lib/notifications/winBackSweep'
 
-// Hobby-plan-safe, and the number the sweep's own duration budget is
+// The most the plan allows, and the number the sweep's own duration budget is
 // derived from — SWEEP_DURATION_BUDGET_MS in worldTurnSweep.ts. Raising
 // one without the other puts them back out of step, which is #503: the
 // sweep's cap was a count of 25 turns at ~20s each, authorised inside a
 // 60-second invocation, so the sweep did not stop when it ran long, it got
 // killed mid-turn.
-export const maxDuration = 60
+export const maxDuration = 300
 
 /**
  * Every non-fatal step below logs and continues, which is right — one

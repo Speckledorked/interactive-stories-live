@@ -60,6 +60,7 @@ import {
   buildItemWikiSummary,
 } from '@/lib/wiki/entitySummaries'
 import { campaignChannel } from '@/lib/realtime/channels'
+import { bankRealTime } from './realTime'
 
 /**
  * Resolve a scene using the AI GM
@@ -880,6 +881,20 @@ export async function createNewScene(campaignId: string, characterIds?: string[]
   // to this scene's own participants when it has an explicit list (a
   // split-party or Character-Focused scene), so it doesn't introduce
   // characters who aren't actually part of it.
+  // The clock keeps running between scenes. Write that down first, so the
+  // opening is set at the hour the players were just looking at.
+  const clock = await prisma.campaign.findUnique({
+    where: { id: campaignId },
+    select: {
+      timeScaleHoursPerRealHour: true,
+      worldMeta: { select: { lastRealTimeTickAt: true, hoursBankedSinceLastHeartbeat: true } },
+    },
+  })
+  if (clock?.worldMeta) {
+    await bankRealTime(campaignId, clock.worldMeta, clock.timeScaleHoursPerRealHour, new Date())
+      .catch((error) => console.error('⚠️  Could not bring the clock up to date (non-critical):', error))
+  }
+
   const { generateNewSceneIntro } = await import('@/lib/ai/worldState')
   // Chosen before the row exists so the opening's AI cost is recorded
   // against this scene and billed with its first turn.

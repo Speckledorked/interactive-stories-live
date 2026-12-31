@@ -45,7 +45,8 @@ export function WorldGlance({
   elapsedGameHours: number
 }) {
   const worldHref = (type: string) => `/campaigns/${campaignId}/world?type=${type}`
-  const hour = Math.floor(Math.max(0, elapsedGameHours) % 24)
+  const minutes = Math.round(Math.max(0, elapsedGameHours) * 60) % (24 * 60)
+  const time = `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`
 
   return (
     <div className="space-y-3">
@@ -57,7 +58,7 @@ export function WorldGlance({
         <GlanceTile icon={Scroll} value={String(counts.threads)} label="Active threads" href={worldHref('CLOCK')} />
         <GlanceTile
           icon={Clock}
-          value={`${hour}:00`}
+          value={time}
           label="World clock"
           href={`/campaigns/${campaignId}/chronicle`}
         />

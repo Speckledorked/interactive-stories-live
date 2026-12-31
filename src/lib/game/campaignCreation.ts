@@ -313,6 +313,7 @@ export async function createCampaign(input: CreateCampaignInput) {
         campaignId: newCampaign.id,
         currentTurnNumber: 1,
         currentInGameDate: formatInGameDate(0, resolvedCalendar).display,
+        lastRealTimeTickAt: new Date(), // the clock starts now
         otherMeta: {}
       }
     })

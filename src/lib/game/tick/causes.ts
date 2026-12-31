@@ -81,6 +81,16 @@ export const EVENT_CAUSES: Record<string, CauseRule> = {
     { type: 'faction.warDeclared', involves: [c.entityId, other] },
     { type: 'faction.warJoined', involves: [c.entityId, other], within: RECENT },
   ],
+  // related: who it was put to, or who had asked.
+  'faction.peaceOffered': (c, [other]) => [
+    { type: 'faction.battle', involves: [c.entityId, other], within: RECENT },
+    { type: 'faction.warDeclared', involves: [c.entityId, other] },
+  ],
+  'faction.peaceRefused': (c, [other]) => [{ type: 'faction.warDeclared', involves: [c.entityId, other] }],
+  // related: the other side, then the place it was over.
+  'faction.peaceMade': (c, [other]) => [{ type: 'faction.warDeclared', involves: [c.entityId, other] }],
+  // related: whoever they were helping, then the enemy.
+  'faction.warLeft': (c) => [{ type: 'faction.warJoined', target: [c.entityId] }],
   // related: who they are up against, then where.
   'faction.armyArrived': (c, [other]) => [
     { type: 'faction.warJoined', target: [c.entityId], within: RECENT },

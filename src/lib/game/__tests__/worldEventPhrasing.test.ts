@@ -17,7 +17,7 @@ import {
 const TICK_GLOB = join(__dirname, '..', 'tick', '*.ts')
 
 /** Written by scenes rather than the tick, through sceneWorldChange(). */
-const SCENE_FIELDS = ['isAlive', 'promiseKept', 'promiseBroken', 'promiseFailed', 'secretExposed', 'caughtLying', 'lawEnacted', 'lawRepealed', 'petitionRefused', 'challengeSettled', 'leadership']
+const SCENE_FIELDS = ['isAlive', 'promiseKept', 'promiseBroken', 'promiseFailed', 'secretExposed', 'caughtLying', 'lawEnacted', 'lawRepealed', 'petitionRefused', 'challengeSettled', 'leadership', 'warLeft', 'peaceMade', 'peaceOffered', 'peaceRefused']
 
 /** Every `field: '...'` literal the tick handlers write, and the
  *  `{ key: '...', label` rows factionTick builds its numeric ones from. */

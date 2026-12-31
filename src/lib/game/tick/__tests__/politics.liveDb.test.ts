@@ -109,7 +109,7 @@ describeIfDb('ruling a faction (real database)', () => {
     const before = await loyalty(farmer.id)
     expect((await w.tick(asked + 30)).map((c) => c.field)).toContain('petitionRefused')
     expect(await loyalty(farmer.id)).toBeLessThan(before - 10)
-    expect((await ruleSheet(prisma as any, f.id, true)).past).toMatchObject([{ text: 'Farmer asked for an end to heavy dues', outcome: 'Never answered' }])
+    expect((await ruleSheet(prisma as any, f.id)).past).toMatchObject([{ text: 'Farmer asked for an end to heavy dues', outcome: 'Never answered' }])
     expect(((await prisma.character.findUniqueOrThrow({ where: { id: pc.id } })).relationships as any)[farmer.id].trust).toBe(-8)
   })
 
@@ -120,7 +120,7 @@ describeIfDb('ruling a faction (real database)', () => {
     const captain = await w.npc('Captain', f.id, 'war', 10, { importance: 4 })
     await w.npc('Sergeant', f.id, 'war', 20)
     const raised = await w.until('challenge', 1)
-    expect((await ruleSheet(prisma as any, f.id, true)).matter).toMatchObject({ who: 'Captain', sides: { withYou: [], withThem: ['Sergeant'] } })
+    expect((await ruleSheet(prisma as any, f.id)).matter).toMatchObject({ who: 'Captain', sides: { withYou: [], withThem: ['Sergeant'] } })
 
     // The storyteller cannot answer for a player who is not in the scene.
     await w.report({ matter_answer: 'STEP_DOWN' }, [])

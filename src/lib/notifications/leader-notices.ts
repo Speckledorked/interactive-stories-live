@@ -8,7 +8,58 @@ import { describePetition } from '@/lib/game/laws'
 import type { WorldChange } from '@/lib/game/tick/types'
 import { NotificationService } from './notification-service'
 
+const OF_WAR: Record<string, string> = {
+  warDeclared: 'You are at war', warJoined: 'A new enemy', warLeft: 'An ally has gone home',
+  peaceOffered: 'They offer peace', peaceRefused: 'No peace yet', peaceMade: 'The war is over',
+}
+
+/** Tell players who lead a faction in it what somebody else has decided about
+ *  their war. `by` is whoever decided, who does not need telling. */
+export async function tellOfWar(campaignId: string, changes: WorldChange[], by?: string): Promise<void> {
+  const news = changes.filter((c) => c.entityType === 'FACTION' && c.field in OF_WAR)
+  if (news.length === 0) return
+  try {
+    const led = await prisma.faction.findMany({
+      where: { campaignId, id: { in: news.flatMap((c) => c.relatedIds ?? []) }, leaderCharacterId: { not: null } },
+      select: { id: true, name: true, leaderCharacter: { select: { id: true, userId: true } } },
+    })
+    for (const change of news) {
+      for (const f of led) {
+        if (!change.relatedIds?.includes(f.id) || change.entityId === f.id || f.leaderCharacter!.id === by) continue
+        const helping = change.field === 'warJoined' && change.relatedIds[0] === f.id
+        await NotificationService.createNotification({
+          type: 'WORLD_EVENT', userId: f.leaderCharacter!.userId, campaignId, priority: change.field === 'peaceRefused' ? 'NORMAL' : 'HIGH',
+          title: helping ? 'A new ally' : OF_WAR[change.field],
+          message: `${change.reason}.${change.field === 'peaceOffered' ? ` ${f.name} is waiting for your answer. Give it in a scene.` : ''}`,
+          actionUrl: `/campaigns/${campaignId}/characters/${f.leaderCharacter!.id}#faction`,
+        })
+      }
+    }
+  } catch (error) {
+    console.error('⚠️ Could not tell faction leaders about their war (non-critical):', error)
+  }
+}
+
+/** An order a player gave in a scene that could not be carried out. */
+export async function tellOfRefusals(campaignId: string, refused: Array<{ characterId: string; faction: string; why: string }>): Promise<void> {
+  if (refused.length === 0) return
+  try {
+    const leaders = await prisma.character.findMany({ where: { campaignId, id: { in: refused.map((r) => r.characterId) } }, select: { id: true, userId: true } })
+    for (const { characterId, faction, why } of refused) {
+      const leader = leaders.find((l) => l.id === characterId)
+      if (!leader) continue
+      await NotificationService.createNotification({
+        type: 'WORLD_EVENT', userId: leader.userId, campaignId, priority: 'NORMAL',
+        title: `${faction} could not do as you said`, message: `${why}.`, actionUrl: `/campaigns/${campaignId}/characters/${leader.id}#faction`,
+      })
+    }
+  } catch (error) {
+    console.error('⚠️ Could not tell a leader their order was refused (non-critical):', error)
+  }
+}
+
 export async function tellLeaders(campaignId: string, changes: WorldChange[]): Promise<void> {
+  await tellOfWar(campaignId, changes)
   try {
     const waiting = await prisma.factionMatter.findMany({
       where: { outcome: null, leaderToldAt: null, faction: { campaignId, leaderCharacterId: { not: null } } },
@@ -23,8 +74,8 @@ export async function tellLeaders(campaignId: string, changes: WorldChange[]): P
         type: 'WORLD_EVENT', userId: leader.userId, campaignId, priority: challenge ? 'HIGH' : 'NORMAL',
         title: challenge ? `${matter.npc.name} wants ${matter.faction.name}` : `${matter.npc.name} has a request`,
         message: challenge
-          ? `They mean to lead ${matter.faction.name} instead of you. Decide what to do about it.`
-          : `They ask for ${describePetition(matter.law!, matter.repeal)}. ${matter.faction.name} is waiting for your answer.`,
+          ? `They mean to lead ${matter.faction.name} instead of you. Deal with it in a scene.`
+          : `They ask for ${describePetition(matter.law!, matter.repeal)}. ${matter.faction.name} is waiting for your answer. Give it in a scene.`,
         actionUrl: `/campaigns/${campaignId}/characters/${leader.id}#faction`,
       })
     }

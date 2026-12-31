@@ -65,23 +65,8 @@ export const LAWS: Record<FactionLawKind, Law> = {
 export const LAW_KINDS = Object.keys(LAWS) as FactionLawKind[]
 export const MOST_LAWS = 3
 
-export const PETITION_ANSWERS = { GRANT: 'Grant it', REFUSE: 'Refuse' } as const
-export const CHALLENGE_ANSWERS = {
-  FACE: 'Settle it openly',
-  BUY_OFF: 'Buy them off',
-  CAST_OUT: 'Cast them out',
-  STEP_DOWN: 'Step down',
-} as const
-export type Answer = keyof typeof PETITION_ANSWERS | keyof typeof CHALLENGE_ANSWERS
-
-export const ANSWER_MEANS: Record<Answer, string> = {
-  GRANT: 'The law changes as they ask.',
-  REFUSE: 'They will not forget it, and neither will those who think like them.',
-  FACE: 'Everybody picks a side, now. The loser is finished here.',
-  BUY_OFF: 'It costs a good part of the stores, and they stay.',
-  CAST_OUT: 'They go today. Their friends stay, and remember.',
-  STEP_DOWN: 'They lead from now on.',
-}
+/** To a request, the first two; to somebody trying to take over, the rest. */
+export type Answer = 'GRANT' | 'REFUSE' | 'FACE' | 'BUY_OFF' | 'CAST_OUT' | 'STEP_DOWN'
 
 export const OUTCOMES: Record<FactionMatterOutcome, string> = {
   GRANTED: 'Granted', REFUSED: 'Refused', LAPSED: 'Never answered', HELD: 'The leader held on', OUSTED: 'The leader was thrown out',

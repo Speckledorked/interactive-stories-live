@@ -233,6 +233,10 @@ const PHRASINGS: Record<string, Phrasing> = {
   'faction.armyPassed': { kind: 'war', flat: (n) => `The army of ${n} has come through and lived off the land.` },
   'faction.battle': { kind: 'war', flat: (n) => `${n} has won a battle.` },
   'faction.armyHome': { kind: 'war', flat: (n) => `The army of ${n} is home again.` },
+  'faction.warLeft': { kind: 'war', flat: (n) => `${n} has left somebody else's war.` },
+  'faction.peaceOffered': { kind: 'war', flat: (n) => `${n} has offered its enemy peace.` },
+  'faction.peaceRefused': { kind: 'war', flat: (n) => `${n} has turned down an offer of peace.` },
+  'faction.peaceMade': { kind: 'war', flat: (n) => `${n} has made peace.` },
   'faction.warEnded': { kind: 'war', flat: (n) => `${n}'s war has ended.` },
   'faction.warResolved': { kind: 'war', flat: (n) => `${n}'s war has been decided.` },
 
@@ -379,6 +383,8 @@ const FIELD_LINES: Record<string, { kind: WorldEventKind; texts: Array<(name: st
   // duplicated per caller; nothing here may assume the reader was gone.
   warDeclared: { kind: 'war', texts: [(n) => `${n} went to war.`] },
   battle: { kind: 'war', texts: [(n) => `${n} won a battle.`] },
+  peaceMade: { kind: 'war', texts: [(n) => `${n} made peace.`] },
+  warLeft: { kind: 'war', texts: [(n) => `${n} left the war.`] },
   warResolved: { kind: 'war', texts: [(n) => `${n}'s war came to an end.`] },
   warEnded: { kind: 'war', texts: [(n) => `${n}'s war came to an end.`] },
   collapsed: { kind: 'power', texts: [(n) => `${n} fell apart entirely.`] },

@@ -198,6 +198,13 @@ async function worldOfNewPlace(tx: Db, campaignId: string, places: Array<{ id: s
  * update, so every failure mode here degrades to "no id linked" rather
  * than blocking the caller.
  */
+/** A place on this world by the name somebody gave it, never made up. */
+export async function findPlaceNamed(tx: Db, campaignId: string, name: string): Promise<{ id: string; name: string } | null> {
+  const places = await tx.location.findMany({ where: { campaignId, world: null }, select: { id: true, name: true } })
+  const found = resolveEntityByNameOrId(places, name)
+  return found.kind === 'found' ? found.entity : null
+}
+
 export async function resolveOrCreateLocationId(
   tx: Db,
   campaignId: string,

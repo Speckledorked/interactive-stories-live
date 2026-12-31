@@ -686,6 +686,7 @@ function sayArmy(view: WorldMapView, army: MapArmy): string {
   const bound = placeIn(view, army.bound)
   const against = army.against.length > 0 ? ` against ${list(army.against)}` : ''
   if (army.doing === 'HOME') return `At home in ${at}`
+  if (army.doing === 'HOLDING') return `Holding at ${at}${against}`
   if (army.doing === 'FIGHTING') return `Fighting at ${at}${against}`
   const road = next ? `On the road from ${at} to ${next}` : `At ${at}`
 

@@ -48,12 +48,19 @@ export async function tickArmies(ctx: TickContext): Promise<TickHandlerResult> {
       where: { campaignId, status: 'ESCALATING' },
       select: {
         id: true, momentum: true, attackerFactionId: true, defenderFactionId: true, contestedLocationId: true,
-        participants: { select: { factionId: true, side: true, faction: { select: { id: true, name: true, isActive: true, military: true } } } },
+        participants: { select: { factionId: true, side: true, faction: { select: { id: true, name: true, isActive: true, military: true, leaderCharacterId: true, armyOrderId: true } } } },
       },
       orderBy: { id: 'asc' },
     }),
     db.army.findMany({ where: { campaignId }, include: { faction: { select: { id: true, name: true, isActive: true } } } }),
   ])
+  // Orders last as long as the war, and as long as whoever gave them leads.
+  if (!ctx.dryRun) {
+    const fighting = wars.flatMap((w) => w.participants.map((p) => p.factionId))
+    await db.faction.updateMany({
+      where: { campaignId, armyOrderId: { not: null }, OR: [{ leaderCharacterId: null }, { id: { notIn: fighting } }] }, data: { armyOrderId: null },
+    })
+  }
   if (wars.length === 0 && armies.length === 0) return { changes: [] }
 
   const [places, edges, leaderAt] = await Promise.all([
@@ -85,26 +92,28 @@ export async function tickArmies(ctx: TickContext): Promise<TickHandlerResult> {
     // A war over no particular place is fought at the defender's door.
     const front = war.contestedLocationId ?? seat(war.defenderFactionId)
     if (!front) continue
-    const marching: Array<Move & { army: (typeof armies)[number]; side: string; faction: (typeof war.participants)[number]['faction']; foughtAt?: string }> = []
+    const marching: Array<Move & { army: (typeof armies)[number]; side: string; faction: (typeof war.participants)[number]['faction']; foughtAt?: string; ordered: boolean }> = []
     for (const { side, faction } of war.participants) {
       if (!faction.isActive || atWar.has(faction.id)) continue
       atWar.add(faction.id)
       const against = side === 'ATTACKER' ? war.defenderFactionId : war.attackerFactionId
       const army = armyOf.get(faction.id)
+      // A player who leads may have sent it somewhere else than the fighting.
+      const to = (faction.leaderCharacterId && faction.armyOrderId && placeOf.has(faction.armyOrderId) ? faction.armyOrderId : null) ?? front
 
       if (!army) {
         const from = seat(faction.id) ?? front
-        const turnArrived = from === front ? turn : null
+        const turnArrived = from === front && to === front ? turn : null
         if (!ctx.dryRun) {
           await db.army.create({ data: { campaignId, factionId: faction.id, warId: war.id, locationId: from, turnRaised: turn, turnArrived } })
         }
-        tell(faction, { field: 'armyRaised' }, from, from === front
-          ? `The army of ${faction.name} makes its stand at ${nameOf.get(front)}`
-          : `The army of ${faction.name} sets out from ${nameOf.get(from)} for ${nameOf.get(front)}`, [against, from])
+        tell(faction, { field: 'armyRaised' }, from, from === to
+          ? `The army of ${faction.name} makes its stand at ${nameOf.get(to)}`
+          : `The army of ${faction.name} sets out from ${nameOf.get(from)} for ${nameOf.get(to)}`, [against, from])
         continue
       }
       const before: Position = { locationId: army.locationId, nextLocationId: army.nextLocationId, roadLeft: army.roadLeft, roadLength: army.roadLength }
-      marching.push({ army, side, faction, before, after: march(before, front, edges, closed) })
+      marching.push({ army, side, faction, before, after: march(before, to, edges, closed), ordered: to !== front })
     }
 
     // Who runs into whom, each army fighting once at most.
@@ -139,8 +148,8 @@ export async function tickArmies(ctx: TickContext): Promise<TickHandlerResult> {
     }
     if (momentum !== war.momentum && !ctx.dryRun) await db.war.update({ where: { id: war.id }, data: { momentum } })
 
-    for (const { army, side, faction, before, after } of marching) {
-      const arrived = after.locationId === front && !after.nextLocationId
+    for (const { army, side, faction, before, after, ordered } of marching) {
+      const arrived = !ordered && after.locationId === front && !after.nextLocationId
       const there = arrived && army.warId === war.id && army.turnArrived !== null
       if (there && before.locationId === after.locationId && !before.nextLocationId) continue
       if (!ctx.dryRun) await move(ctx, army.id, war.id, after, arrived ? turn : null)

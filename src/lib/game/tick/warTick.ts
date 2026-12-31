@@ -35,6 +35,7 @@
 // tick, and wars declared this tick, don't get evaluated again until next
 // tick either, for the same reason.
 
+import { mayOffer, momentumFor, putOffer, wouldTakePeace } from '../command'
 import type { Prisma } from '@prisma/client'
 import type { FactionGoal } from '@prisma/client'
 import { HIGH_BAND_MIN, MEDIUM_BAND_MIN, band } from './factionTick'
@@ -782,6 +783,7 @@ async function resolveWarProgress(
       if (!ctx.dryRun) {
         await ctx.db.war.update({ where: { id: war.id }, data: { momentum: newMomentum } })
       }
+      changes.push(...(await sueForPeace(ctx, war, newMomentum)))
       continue
     }
 
@@ -914,6 +916,21 @@ async function resolveWarProgress(
   return { changes, resolvedWarIds }
 }
 
+/** Somebody no player leads, fighting a player's faction and wanting out,
+ *  says so. The offer stands until it is answered or they think better of it. */
+async function sueForPeace(ctx: TickContext, war: ActiveWar, momentum: number): Promise<WorldChange[]> {
+  const out: WorldChange[] = []
+  for (const [them, player] of [[war.attacker, war.defender], [war.defender, war.attacker]]) {
+    if (them.leaderCharacterId || !player.leaderCharacterId) continue
+    const now = { ...war, momentum }
+    const wants = wouldTakePeace(them, momentumFor(now, them.id), ctx.turnNumber - war.startedTurn)
+    const standing = war.peaceOfferedById === them.id && !war.peaceRefused
+    if (wants && mayOffer(war, them.id, ctx.turnNumber)) out.push(await putOffer({ db: ctx.db, turn: ctx.turnNumber, dryRun: ctx.dryRun }, war, them, player))
+    else if (!wants && standing && !ctx.dryRun) await ctx.db.war.update({ where: { id: war.id }, data: { peaceOfferedById: null, peaceOfferedTurn: null } })
+  }
+  return out
+}
+
 /**
  * Let each side of an ongoing (not just-resolved) war pull in one
  * already-idle ally, if one is strong enough. A faction is eligible only if
@@ -950,7 +967,7 @@ async function growWarCoalitions(
       if (candidateIds.size === 0) continue
 
       const candidateFactions = await ctx.db.faction.findMany({
-        where: { id: { in: Array.from(candidateIds) }, campaignId: ctx.campaignId, isActive: true },
+        where: { id: { in: Array.from(candidateIds) }, campaignId: ctx.campaignId, isActive: true, leaderCharacterId: null },
         select: { id: true, name: true, military: true, influence: true },
       })
       if (candidateFactions.length === 0) continue
@@ -1163,7 +1180,8 @@ async function declareNewWars(ctx: TickContext, factionIdsAtWar: Set<string>): P
     if (!rivalId || factionIdsAtWar.has(rivalId)) continue
 
     const attacker = factions.find((f) => f.id === rivalId)
-    if (!attacker) continue
+    // A player who leads a faction takes it to war themselves (command.ts).
+    if (!attacker || attacker.leaderCharacterId) continue
 
     const attackerLeaderId = leaderIdByFaction.get(attacker.id)
     const believed = attackerLeaderId

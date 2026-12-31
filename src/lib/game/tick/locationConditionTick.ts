@@ -271,7 +271,7 @@ export async function tickLocationCondition(ctx: TickContext): Promise<TickHandl
         ? [{ type: ['faction.armyPassed', 'faction.armyArrived', 'faction.battle'], involves: [location.id], within: 15 }]
         : location.isContested
           ? [contestOver(location.id)]
-          : [{ type: ['faction.warResolved', 'faction.warEnded'], involves: [location.id], within: 60 }],
+          : [{ type: ['faction.warResolved', 'faction.warEnded', 'faction.peaceMade'], involves: [location.id], within: 60 }],
       reason: warPresent
         ? `Ongoing war ravages ${location.name}`
         : guests.length > 0

@@ -26,7 +26,8 @@ import { applyQuestChanges } from './worldUpdaters/quests'
 import { applyBargainOffers } from './worldUpdaters/bargainOffers'
 import { applySecretChanges } from './secrets'
 import { applyLieChanges } from './lies'
-import { applyFactionRule } from './worldUpdaters/factionRule'
+import { tellOfRefusals, tellOfWar } from '@/lib/notifications/leader-notices'
+import { applyFactionRule, type Refusal } from './worldUpdaters/factionRule'
 import { storeGmNotesForTurn } from './worldUpdaters/worldMetaNotes'
 import { currentSimulationTurn } from './tick/simulationClock'
 import { simTurn, type SimTurn, type SceneTurn } from './turnClock'
@@ -121,6 +122,7 @@ export async function applyWorldUpdates(
   // doc comment — best-effort, outside the transaction, same as every
   // other call site of this function).
   const worldChanges: WorldChange[] = []
+  const refusedOrders: Refusal[] = []
 
   // #437: read at most once per call, and only when something shared-history
   // actually needs it — a scene with no timeline events and no significant
@@ -258,8 +260,9 @@ export async function applyWorldUpdates(
       // 6b. How factions are run: laws, answers and who leads. Scenes only,
       // for the same reason.
       if (sceneOrigin && world_updates.faction_changes) {
+        refusedOrders.length = 0
         worldChanges.push(...(await applyFactionRule(
-          tx, campaignId, world_updates.faction_changes, factionsForResolution, await simulationTurn(), witnessCharacterIds
+          tx, campaignId, world_updates.faction_changes, factionsForResolution, await simulationTurn(), witnessCharacterIds, refusedOrders
         )))
       }
 
@@ -303,6 +306,7 @@ export async function applyWorldUpdates(
     })
 
     console.log('✅ All world updates applied successfully')
+    await tellOfRefusals(campaignId, refusedOrders)
 
     // #175: best-effort, outside the transaction — same placement
     // worldTick.ts/consequences.ts already use for this exact call. A
@@ -318,6 +322,7 @@ export async function applyWorldUpdates(
       // two world turns legitimately share one simulation turn.
       const eventTurn = await simulationTurn()
       const { events } = await persistWorldEvents(campaignId, eventTurn, worldChanges)
+      if (sceneOrigin) await tellOfWar(campaignId, worldChanges)
 
       // #101: everyone present in this scene WITNESSED whatever significant
       // things just happened in it — this is the scene's whole party, not

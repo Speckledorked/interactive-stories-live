@@ -303,7 +303,7 @@ You MUST respond with a JSON object matching this structure:
     "clock_changes": [{"clock_name_or_id": "EXISTING_CLOCK", "delta": 1}],
     "npc_changes": [
       {"npc_name_or_id": "EXISTING_NPC", "changes": {"notes_append": "New development..."}},
-      {"npc_name_or_id": "New Character Name", "is_new": true, "changes": {"description": "Brief 1-sentence description of who they are", "notes_append": "Introduced as..."}},
+      {"npc_name_or_id": "New Character Name", "is_new": true, "changes": {"description": "Brief 1-sentence description of who they are", "notes_append": "Introduced as...", "serves_faction": "EXISTING_FACTION"}},
       {"npc_name_or_id": "Bandit Leader", "changes": {"harm_damage": 3, "harm_damage_dealt_by": "CHARACTER_NAME", "harm_healing": 0, "notes_append": "Wounded in the ambush"}}
     ],
     "faction_changes": [
@@ -603,6 +603,8 @@ REGISTER NEW NPCs: Whenever you introduce a named character who doesn't already 
 
 NPC HARM: When a PC's action deals real physical harm to an NPC (a fight, a wound, a killing blow), set harm_damage on that NPC's npc_changes entry — same 0-6 scale as pc_changes.harm_damage (0-3 fine, 4-5 impaired, 6 taken out — the engine flips them non-alive automatically at 6, don't set that yourself). Set harm_damage_dealt_by to the attacking PC's name when there is one, so their weapon's damage bonus applies; leave it unset for damage from a trap, another NPC, or anything with no clear PC attacker. Don't set harm_damage for damage that's purely narrative flavor (a glancing blow that changes nothing) — only for harm that should actually move them toward being taken out of the fight. Use harm_healing on the same scale when an NPC is genuinely patched up, rests, or is healed — an injured NPC who gets real treatment should recover, not carry the wound forever. Healing never revives an NPC already taken out.
 
+WHO AN NPC SERVES: Set changes.serves_faction on an NPC when the scene establishes who they work for or are sworn to, or when that changes: they are hired, bought, recruited, or defect. Use the faction's exact name from the FACTIONS list, or from a faction you register in this same response. Use "NONE" when they walk out without joining anyone. Set it for minor people too: the guard at a house's gate serves that house.
+
 REGISTER NEW FACTIONS: Whenever you name an organization, gang, guild, house, or group that isn't already in the FACTIONS list below, add them to faction_changes with is_new: true — same rule as NPCs: check the list, not whether it "feels" pre-established. A major house that's obviously part of the setting's lore but has never actually appeared in the FACTIONS list still needs registering the first time you name it, or it will never exist as a real faction the party can interact with, build standing with, or see tracked.
 - Include a description (who they are), goals (what they want), and current_plan (what they're doing right now)
 - Only skip is_new for factions already listed in the FACTIONS list
@@ -647,6 +649,12 @@ INTERPRETATION:
 • Tension 50+: Confrontational, aggressive | Tension <10: Calm, cooperative
 • Respect 50+: Defers, praises | Respect -50: Dismisses, ignores
 • Fear 50+: Avoids, complies fearfully | Fear <10: Treats as equal
+
+RECORDING IT: Report relationship_changes for ANYONE a character wrongs, insults, helps or frightens, however minor they are. A servant or an aide remembers as well as a lord does, and may turn up later somewhere that matters. Use every meter that moved, sized to the moment:
+• A slight or a small courtesy: 3-8 | A public insult, a real favor: 10-20 on two or three meters | A betrayal, a life saved: 20-25
+- reason: one plain sentence saying what was done, using names and not pronouns. It is what they will still be holding on to a year from now.
+
+ACTING ON IT: When someone listed under "How people feel about them" is present, or answers to someone who is, let the stated reason shape what they do. A grudge raises the price of a favor, delays it or refuses it. A kindness opens a door. When a leader has heard about a character from one of their own people, let that show, and let the character find out who spoke and what about if they ask, press or pay attention.
 
 Relationship changes must feel EARNED. Enemies escalate through behavior, not exposition.
 </relationships>`
@@ -739,8 +747,8 @@ function buildCharactersSection(characters: WorldSummary['characters']): string 
       parts.push(`Active conditions: ${activeConditions.map(cond => `${cond.name}${cond.description ? ` (${cond.description})` : ''}`).join('; ')}`)
     }
 
-    if (c.relationships && Object.keys(c.relationships).length > 0) {
-      parts.push(`🔒 Hidden Relationships (use for NPC behavior): ${JSON.stringify(c.relationships)}`)
+    if (c.feelings && c.feelings.length > 0) {
+      parts.push(`🔒 How people feel about them (hidden, use for NPC behavior):\n    - ${c.feelings.join('\n    - ')}`)
     }
     if (c.consequences && Object.keys(c.consequences).length > 0) {
       // Only what is still OPEN, and as prose rather than serialized records.
@@ -833,7 +841,7 @@ function buildCharactersSection(characters: WorldSummary['characters']): string 
 }
 
 function buildNpcsSection(npcs: WorldSummary['npcs'], factions: WorldSummary['factions']): string {
-  return npcs.filter(n => n.importance >= 3).map(n => {
+  return npcs.filter(n => n.importance >= 3 || n.has_history).map(n => {
     // Only name the faction if it's in the discovered factions list — an
     // affiliation with a hidden faction stays out of the prompt entirely.
     const npcFaction = n.factionId ? factions.find(f => f.id === n.factionId) : null

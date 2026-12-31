@@ -124,6 +124,15 @@ export const TAKING_SIDES_THRESHOLD = 2
  *  trusted, or hunted, has to be earned with them directly. */
 export const HEARSAY_STANDING_LIMIT = 1
 
+/** Pure: the step secondhand word can move a view already at `current`.
+ *  Hearsay stops at the limit, but it can still cost a step of a friendship
+ *  somebody earned, or ease an enmity. */
+export function hearsayStep(direction: number, current: number): number {
+  return direction > 0
+    ? (current >= HEARSAY_STANDING_LIMIT ? 0 : 1)
+    : (current <= -HEARSAY_STANDING_LIMIT ? 0 : -1)
+}
+
 /**
  * Pure: how a third faction's view moves when a character's standing with
  * another faction shifts from `before` to `after`. Allies of that faction
@@ -141,10 +150,8 @@ export function decideStandingRipple(
 ): number {
   if (Math.abs(after) < TAKING_SIDES_THRESHOLD || Math.abs(after) <= Math.abs(before)) return 0
   const direction = Math.sign(after) * (tie === 'ALLY' ? 1 : -1)
-  // Hearsay stops at the limit, but a friend can still lose a step of a
-  // friendship they earned: that is what playing both sides costs.
-  if (direction > 0 ? thirdPartyValue >= HEARSAY_STANDING_LIMIT : thirdPartyValue <= -HEARSAY_STANDING_LIMIT) return 0
-  return direction
+  // A friend losing a step is what playing both sides costs.
+  return hearsayStep(direction, thirdPartyValue)
 }
 
 /** The delegates rippleStanding needs, so questFailure's narrower client fits. */

@@ -188,7 +188,7 @@ export async function applyQuestFailureCost(
       const current = relationships[quest.givenByNpcId] || { trust: 0, tension: 0, respect: 0, fear: 0 }
 
       relationships[quest.givenByNpcId] = {
-        ...current,
+        ...current, // keeps the reasons and who has been told, see regard.ts
         trust: clampRapport((Number(current.trust) || 0) + cost.trustDelta),
         respect: clampRapport((Number(current.respect) || 0) + cost.respectDelta),
       }

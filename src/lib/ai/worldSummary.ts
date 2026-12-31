@@ -23,6 +23,7 @@ import {
 import { groupEventWitnessesForPrompt, GroupedWitness } from '@/lib/game/eventWitness'
 import { simTurn, type SimTurn } from '@/lib/game/turnClock'
 import { activeTexts } from '@/lib/game/consequenceRecords'
+import { whoFeelsStrongly } from '@/lib/game/regard'
 
 // Information Latency (#101) — a query-cost bound only, not a correctness
 // one (the per-character MAX_WITNESSED/TOLD caps in eventWitness.ts do the
@@ -126,6 +127,16 @@ async function fetchNpcWitnessMap(
  * null/empty (a genuinely open scene) returns the full roster unchanged.
  * Pure and exported so it's unit-testable without a DB.
  */
+/** Everyone living whom the party has met, by id. */
+function metNpcNames(npcs: Array<{ id: string; name: string; isAlive: boolean; isDiscovered: boolean }>): Map<string, string> {
+  return new Map(npcs.filter(n => n.isDiscovered && n.isAlive).map(n => [n.id, n.name]))
+}
+
+/** Somebody with a strong feeling about a character outranks a stranger. */
+function promptPriority(withFeelings: ReadonlySet<string>) {
+  return (n: { id: string; importance: number }) => n.importance + (withFeelings.has(n.id) ? 3 : 0)
+}
+
 /** "winter" -> "Winter" — season is otherwise a plain lowercase union value. */
 function capitalize(season: string): string {
   return season.charAt(0).toUpperCase() + season.slice(1)
@@ -237,7 +248,9 @@ export async function buildOptimizedWorldSummary(
 
   console.log('📍 Character locations:', Array.from(characterLocations))
 
-  // Filter NPCs: only include those at character locations OR with high importance (4+)
+  // Filter NPCs: only include those at character locations, with high
+  // importance (4+), or with a strong feeling about someone in this scene
+  const withFeelings = whoFeelsStrongly(promptCharacters)
   const relevantNpcs = allNpcs.filter(npc => {
     const isHighImportance = npc.importance >= 4
     const isNearby = characterLocations.size === 0 || // If no locations set, include all
@@ -246,7 +259,7 @@ export async function buildOptimizedWorldSummary(
         return npc.description?.toLowerCase().includes(loc.toLowerCase()) ||
           npc.gmNotes?.toLowerCase().includes(loc.toLowerCase())
       })
-    return isHighImportance || isNearby
+    return isHighImportance || isNearby || withFeelings.has(npc.id)
   })
 
   // Filter factions: only include active threats (4-5/5) or those mentioned in character consequences
@@ -278,7 +291,7 @@ export async function buildOptimizedWorldSummary(
   // keeps the most important entities by that same signal if the filtered
   // set is still too large for a maximally active campaign.
   const discoveredNpcNameById = new Map(relevantNpcs.filter(npc => npc.isDiscovered).map(n => [n.id, n.name]))
-  const discoveredNpcs = capForPrompt(relevantNpcs.filter(npc => npc.isDiscovered), MAX_NPCS_IN_PROMPT, n => n.importance)
+  const discoveredNpcs = capForPrompt(relevantNpcs.filter(npc => npc.isDiscovered), MAX_NPCS_IN_PROMPT, promptPriority(withFeelings))
   const discoveredFactionIds = new Set(allFactions.filter(f => f.isDiscovered).map(f => f.id))
   const discoveredFactions = capForPrompt(relevantFactions.filter(f => f.isDiscovered), MAX_FACTIONS_IN_PROMPT, f => f.threatLevel)
 
@@ -329,11 +342,11 @@ CAMPAIGN OVERVIEW (${summary.campaignPhase} phase, ${summary.totalScenes} scenes
     // Include campaign summary in a special field (we'll handle this in the prompt)
     _campaignSummary: campaignSummaryText,
 
-    characters: mapCharactersForPrompt(promptCharacters, witnessByCharacterId),
+    characters: mapCharactersForPrompt(promptCharacters, witnessByCharacterId, metNpcNames(allNpcs)),
 
     // Only relevant, discovered NPCs — fog of war: relevance alone isn't
     // enough, the party has to have actually encountered them.
-    npcs: mapNpcsForPrompt(discoveredNpcs, discoveredNpcNameById, npcWitnessByNpcId),
+    npcs: mapNpcsForPrompt(discoveredNpcs, discoveredNpcNameById, npcWitnessByNpcId, withFeelings),
 
     // Only relevant, discovered factions. Numeric stats are deliberately
     // qualitative here, not exact — the deterministic tick needs the real
@@ -466,6 +479,12 @@ export async function buildWorldSummaryForAI(
     throw new Error('Campaign or WorldMeta not found')
   }
 
+  // Scene-participant scoping — see scopeCharactersToParticipants' doc
+  // comment. entities (returned below) stays the full unfiltered
+  // characters list.
+  const promptCharacters = scopeCharactersToParticipants(characters, participantCharacterIds)
+  const withFeelings = whoFeelsStrongly(promptCharacters)
+
   // Fog of war: this is the only gate between "the simulation knows about
   // it" and "the AI is allowed to narrate it." `entities` below stays
   // unfiltered on purpose (memory-recall lookups need the full set); only
@@ -477,15 +496,10 @@ export async function buildWorldSummaryForAI(
   // long-running, highly discovered campaign.
   const allDiscoveredNpcs = npcs.filter(n => n.isDiscovered)
   const discoveredNpcNameById = new Map(allDiscoveredNpcs.map(n => [n.id, n.name]))
-  const discoveredNpcs = capForPrompt(allDiscoveredNpcs, MAX_NPCS_IN_PROMPT, n => n.importance)
+  const discoveredNpcs = capForPrompt(allDiscoveredNpcs, MAX_NPCS_IN_PROMPT, promptPriority(withFeelings))
   const allDiscoveredFactions = factions.filter(f => f.isDiscovered)
   const discoveredFactionIds = new Set(allDiscoveredFactions.map(f => f.id))
   const discoveredFactions = capForPrompt(allDiscoveredFactions, MAX_FACTIONS_IN_PROMPT, f => f.threatLevel)
-
-  // Scene-participant scoping — see scopeCharactersToParticipants' doc
-  // comment. entities (returned below) stays the full unfiltered
-  // characters list.
-  const promptCharacters = scopeCharactersToParticipants(characters, participantCharacterIds)
 
   // Information Latency (#101) — see the sibling builder above for the
   // full reasoning; same helper, same scoping.
@@ -514,9 +528,9 @@ export async function buildWorldSummaryForAI(
       campaign.calendarConfig ? (campaign.calendarConfig as unknown as GeneratedCalendar) : null
     )),
 
-    characters: mapCharactersForPrompt(promptCharacters, witnessByCharacterId),
+    characters: mapCharactersForPrompt(promptCharacters, witnessByCharacterId, metNpcNames(npcs)),
 
-    npcs: mapNpcsForPrompt(discoveredNpcs, discoveredNpcNameById, npcWitnessByNpcId),
+    npcs: mapNpcsForPrompt(discoveredNpcs, discoveredNpcNameById, npcWitnessByNpcId, withFeelings),
 
     // Numeric stats are deliberately qualitative here, not exact — see
     // qualitativeStats.ts. The deterministic tick reads real numbers

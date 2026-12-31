@@ -32,6 +32,7 @@ vi.mock('../worldUpdaters/timelineEvents', () => ({ applyTimelineEventChanges: v
 vi.mock('../worldUpdaters/clocks', () => ({ applyClockChanges: vi.fn(async () => ({ worldChanges: [] })) }))
 vi.mock('../worldUpdaters/npcs', () => ({
   applyNpcChanges: vi.fn(async () => ({ involvedNpcIds: ['npc-from-applier'], worldChanges: [] })),
+  applyNpcAllegiances: vi.fn(async () => []),
 }))
 // Returns the corruption-gate refusals (#83) and any character_name_or_id
 // that never matched a real character; empty arrays are the normal case.

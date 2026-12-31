@@ -1078,7 +1078,7 @@ model Character {
   // proficiency band describes the character's own competence, which they
   // would plausibly know, while rapport is someone else's private opinion
   // of them.
-  relationships Json? // { [entityId: string]: { trust: Int, tension: Int, respect: Int, fear: Int } }
+  relationships Json? // { [npcId: string]: { trust, tension, respect, fear: Int, why?, told? } } — see lib/game/regard.ts
   // Entries are RECORDS, not bare strings:
   //   { text, status: 'active'|'resolved', since?: turn, resolvedAt?: turn }
   // A string had no identity and no status, so the only expressible

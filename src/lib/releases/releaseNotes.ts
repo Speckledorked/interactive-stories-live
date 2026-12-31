@@ -44,6 +44,17 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'people-remember',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'People remember what you did to them',
+    body: [
+      'Everyone you meet can now hold a grudge or a debt of gratitude, and remember what it was for. That includes the aide at the door, not only the lord behind it.',
+      'People also change employers. Someone you insulted may end up working for the very house you need a favor from, and they will talk. The people in charge will treat you accordingly.',
+      'It works for kindness as well. Someone you helped once may be the one who vouches for you.',
+    ],
+  },
+  {
     id: 'news-from-offstage',
     version: '1.4',
     date: '2026-12-31',

@@ -1,4 +1,5 @@
 // src/app/api/campaigns/[id]/characters/[characterId]/route.ts
+import { withoutHiddenFeelings } from '@/lib/game/regard'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { UserRole } from '@prisma/client'
@@ -86,7 +87,7 @@ export async function GET(
     // Knowledge-relative sheet: ship qualitative bands + hints only — raw
     // proficiency numbers and raw rows never leave the server (fog of war
     // applied to your own character). Debts ship in diegetic summary form.
-    const { capabilities: capabilityRows, debts: debtRows, factionStandings: standingRows, ...characterFields } = character
+    const { capabilities: capabilityRows, debts: debtRows, factionStandings: standingRows, ...characterFields } = withoutHiddenFeelings(character)
     const capabilitySummary = summarizeCapabilities(capabilityRows)
     const debtSummary = summarizeDebts(debtRows)
     // Qualitative labels only; undiscovered/inactive factions filtered.
@@ -216,7 +217,7 @@ export async function PATCH(
       await ensureContactNpcStubs(campaignId, character.name, newContacts)
     }
 
-    return NextResponse.json({ character: updatedCharacter })
+    return NextResponse.json({ character: withoutHiddenFeelings(updatedCharacter) })
   } catch (error) {
     console.error('Update character error:', error)
     return NextResponse.json(

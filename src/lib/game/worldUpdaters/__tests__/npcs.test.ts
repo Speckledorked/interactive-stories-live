@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { applyNpcChanges, NpcChange } from '../npcs'
+import { applyNpcAllegiances, applyNpcChanges, NpcChange } from '../npcs'
 import type { NPC, Character } from '@prisma/client'
 import { uniqueConstraintError } from './testPrismaErrors'
 
@@ -9,6 +9,7 @@ const makeTx = () => ({
     create: vi.fn(async ({ data }: any) => ({ id: 'new-npc', ...data })),
   },
   npcTie: { findMany: vi.fn(async (): Promise<any[]> => []) },
+  faction: { findMany: vi.fn(async () => [{ id: 'f1', name: 'House Vale' }, { id: 'f2', name: 'Iron Court' }]) },
   character: { update: vi.fn(async (_args: any) => ({})) },
 })
 
@@ -42,8 +43,8 @@ describe('applyNpcChanges, the dead have friends', () => {
     await applyNpcChanges(tx as any, 'camp1', [kill('Jason')], [npc()], [jason], true)
 
     const expected = {
-      widow: { trust: -30, tension: 100, respect: 5, fear: 0 },
-      brother: { trust: -40, tension: 40, respect: 0, fear: 0 },
+      widow: { trust: -30, tension: 100, respect: 5, fear: 0, why: [{ text: 'Killed their friend Lord Kessler', weight: -80 }] },
+      brother: { trust: -40, tension: 40, respect: 0, fear: 0, why: [{ text: 'Killed their friend Lord Kessler', weight: -80 }] },
     }
     expect(tx.character.update).toHaveBeenCalledWith({ where: { id: 'char1' }, data: { relationships: expected } })
     // The character updater runs next from this same object and writes it back whole.
@@ -280,5 +281,31 @@ describe('applyNpcChanges — harm recovery (#71)', () => {
     )
     const data = (tx.nPC.update as any).mock.calls[0][0].data
     expect(data.harm).toBeUndefined()
+  })
+})
+
+describe('applyNpcAllegiances', () => {
+  const serves = (faction: string) => ({ npc_name_or_id: 'Lord Kessler', changes: { serves_faction: faction } }) as NpcChange
+  const run = (change: NpcChange, over: Partial<NPC> = {}) =>
+    applyNpcAllegiances(tx as any, 'camp1', [change], [npc({ factionId: null, ...over })])
+
+  it('puts someone in the service of a faction the scene named', async () => {
+    const changes = await run(serves('house vale'))
+    expect(tx.nPC.update).toHaveBeenCalledWith({ where: { id: 'npc1' }, data: { factionId: 'f1', factionRole: 'MEMBER' } })
+    expect(changes).toMatchObject([{ field: 'allegiance', previousValue: '(none)', newValue: 'House Vale' }])
+  })
+
+  it('moves a leader over as an ordinary member, and lets people walk out', async () => {
+    await run(serves('Iron Court'), { factionId: 'f1', factionRole: 'LEADER' })
+    expect(tx.nPC.update).toHaveBeenLastCalledWith({ where: { id: 'npc1' }, data: { factionId: 'f2', factionRole: 'MEMBER' } })
+    await run(serves('none'), { factionId: 'f1' })
+    expect(tx.nPC.update).toHaveBeenLastCalledWith({ where: { id: 'npc1' }, data: { factionId: null, factionRole: null } })
+  })
+
+  it('changes nothing for an unknown faction, the one they already serve, or the dead', async () => {
+    await run(serves('The Moonlit Circle'))
+    await run(serves('House Vale'), { factionId: 'f1', factionRole: 'LEADER' })
+    await run(serves('House Vale'), { isAlive: false })
+    expect(tx.nPC.update).not.toHaveBeenCalled()
   })
 })

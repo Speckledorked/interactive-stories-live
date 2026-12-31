@@ -883,6 +883,18 @@ describe('applyCharacterChanges — resources and relationships', () => {
       })
     })
 
+    it('makes somebody minor matter once a character has moved them far enough', async () => {
+      const update = vi.fn(async () => ({}))
+      const insult = (delta: number) => applyCharacterChanges({ ...tx, nPC: { update } } as any, 'camp1', 1, [
+        { character_name_or_id: 'char1', changes: { relationship_changes: [{ entity_id: 'aide', entity_name: 'Mira', trust_delta: delta, respect_delta: delta, reason: 'Laughed at Mira in court' }] } } as PcChange,
+      ], [character()], [{ id: 'aide', name: 'Mira', isAlive: true, importance: 1 }], noTheme, noTrack, true)
+
+      await insult(-5)
+      expect(update).not.toHaveBeenCalled()
+      await insult(-15)
+      expect(update).toHaveBeenCalledWith({ where: { id: 'aide' }, data: { importance: 2 } })
+    })
+
     it('records REPAIRED when entity_id is a placeholder and resolution needed the entity_name fallback', async () => {
       const roster = [character()]
       await applyCharacterChanges(tx as any, 'camp1', 1, [
@@ -893,7 +905,7 @@ describe('applyCharacterChanges — resources and relationships', () => {
         data: expect.objectContaining({
           field: 'character.char1.relationships.npc2',
           result: 'REPAIRED',
-          repairedValue: { trust: -5, tension: 0, respect: 0, fear: 0 },
+          repairedValue: { trust: -5, tension: 0, respect: 0, fear: 0, why: [{ text: 'x', weight: -5 }] },
         }),
       })
     })

@@ -67,6 +67,8 @@ const ROSTER_EXEMPT_HANDLERS = new Set([
   'migrationTick.ts',
   // Its counterpart: who comes back to a place that is safe again.
   'homecomingTick.ts',
+  // Whoever holds a grudge or lives somewhere, however minor.
+  'allegianceTick.ts',
   // A place is rebuilt by whoever owns it, rostered or not.
   'locationConditionTick.ts',
   // Loyalty is a property of a LOCATION and its owner/rival.

@@ -3,6 +3,7 @@
 // GET - Get current scene
 // POST - Submit player action
 
+import { withoutHiddenFeelings } from '@/lib/game/regard'
 import { recordEvent } from '@/lib/analytics/events'
 import { NextRequest, NextResponse } from 'next/server'
 import { validateActionText } from '@/lib/ai/playerText'
@@ -140,9 +141,16 @@ export async function GET(
     }
 
     // For backwards compatibility, also return the first scene as "scene"
-    const currentScene = scenesWithImages.length > 0 ? scenesWithImages[0] : null
+    const scenes = scenesWithImages.map((scene) => ({
+      ...scene,
+      playerActions: scene.playerActions.map((action) => ({
+        ...action,
+        character: withoutHiddenFeelings(action.character),
+      })),
+    }))
+    const currentScene = scenes.length > 0 ? scenes[0] : null
 
-    return NextResponse.json({ scene: currentScene, scenes: scenesWithImages })
+    return NextResponse.json({ scene: currentScene, scenes })
   } catch (error) {
     return handleRouteError(error, 'Get scene error', 'Internal server error')
   }

@@ -433,7 +433,10 @@ const NpcChangeFieldsSchema = z.object({
     // marked are turned away. Both omitted (the default) means ungated.
     // Bounded 0-5 to match the corruption track.
     min_corruption: z.number().int().min(0).max(5).optional(),
-    max_corruption: z.number().int().min(0).max(5).optional()
+    max_corruption: z.number().int().min(0).max(5).optional(),
+    // Who this NPC works for or is sworn to from now on: a faction's name,
+    // or "NONE" when they walk out. See applyNpcAllegiances.
+    serves_faction: z.string().max(SHORT_TEXT).optional()
 })
 
 export const NPCChangesSchema = z.object({
@@ -462,7 +465,7 @@ export const NPCChangesSchema = z.object({
 export const OffscreenNPCChangesSchema = z.object({
   npc_name_or_id: z.string(),
   is_new: z.boolean().optional(),
-  changes: NpcChangeFieldsSchema.omit({ harm_damage: true, harm_damage_dealt_by: true })
+  changes: NpcChangeFieldsSchema.omit({ harm_damage: true, harm_damage_dealt_by: true, serves_faction: true })
 })
 
 // Faction changes schema

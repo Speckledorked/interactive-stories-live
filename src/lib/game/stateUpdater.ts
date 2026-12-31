@@ -18,7 +18,7 @@ import { parseCorruptionTheme, CorruptionTheme } from './corruption'
 
 import { applyTimelineEventChanges } from './worldUpdaters/timelineEvents'
 import { applyClockChanges } from './worldUpdaters/clocks'
-import { applyNpcChanges } from './worldUpdaters/npcs'
+import { applyNpcAllegiances, applyNpcChanges } from './worldUpdaters/npcs'
 import { applyCharacterChanges } from './worldUpdaters/characters'
 import { applyFactionChanges } from './worldUpdaters/factions'
 import { applyLocationChanges } from './worldUpdaters/locations'
@@ -241,6 +241,13 @@ export async function applyWorldUpdates(
         )
         involvedFactionIds = result.involvedFactionIds
         worldChanges.push(...result.worldChanges)
+      }
+
+      // 6a. Who people serve. After factions, so a house registered this
+      // scene can already have people in it. Scenes only: offscreen, the
+      // tick decides who changes sides (see tick/allegianceTick.ts).
+      if (sceneOrigin && world_updates.npc_changes) {
+        worldChanges.push(...(await applyNpcAllegiances(tx, campaignId, world_updates.npc_changes, npcsForResolution)))
       }
 
       // 7. Upsert locations

@@ -31,7 +31,7 @@ vi.mock('@/lib/prisma', () => ({
 }))
 vi.mock('@/lib/ai/chatCompletion', () => ({ callChatCompletion: vi.fn() }))
 vi.mock('../worldSummary', () => ({
-  buildWorldSummaryForAI: vi.fn(async () => ({ worldSummary: {} })),
+  buildWorldSummaryForAI: vi.fn(async () => ({ worldSummary: { npcs: [] }, entities: { npcs: [] } })),
 }))
 vi.mock('../cost-tracker', () => ({
   recordAICost: vi.fn(async () => {}),

@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { getUser } from '@/lib/auth'
 import { resolveOrCreateLocationId } from '@/lib/game/worldUpdaters/locations'
 import { requireCampaignAdmin } from '@/lib/db/campaignAccess'
+import { tidyVoice } from '@/lib/game/voices'
 import { guardNpcLeaderAssignment } from '@/lib/game/leadershipGuard'
 
 export async function PATCH(
@@ -59,6 +60,7 @@ export async function PATCH(
         currentLocation: body.currentLocation,
         locationId,
         goals: body.goals,
+        voice: body.voice === undefined ? undefined : tidyVoice(body.voice),
         relationship: body.relationship,
         isAlive: body.isAlive,
         importance: body.importance,

@@ -304,7 +304,7 @@ You MUST respond with a JSON object matching this structure:
     "clock_changes": [{"clock_name_or_id": "EXISTING_CLOCK", "delta": 1}],
     "npc_changes": [
       {"npc_name_or_id": "EXISTING_NPC", "changes": {"notes_append": "New development..."}},
-      {"npc_name_or_id": "New Character Name", "is_new": true, "changes": {"description": "Brief 1-sentence description of who they are", "notes_append": "Introduced as...", "serves_faction": "EXISTING_FACTION"}},
+      {"npc_name_or_id": "New Character Name", "is_new": true, "changes": {"description": "Brief 1-sentence description of who they are", "voice": "How they talk, in one line", "notes_append": "Introduced as...", "serves_faction": "EXISTING_FACTION"}},
       {"npc_name_or_id": "Bandit Leader", "changes": {"harm_damage": 3, "harm_damage_dealt_by": "CHARACTER_NAME", "harm_healing": 0, "notes_append": "Wounded in the ambush"}}
     ],
     "faction_changes": [
@@ -548,6 +548,14 @@ You decide WHAT happened; the game engine decides how much growth it's worth. Do
 // distinct from <mechanical_outcomes> above, which governs each
 // individual action's outcome. This is about how the exchange as a whole
 // should be PACED, not what any one action's result was.
+const VOICES_SECTION = `<voices>
+VOICES lists how the people here speak. It is theirs for good:
+- Write every line they say in it, so a reader could tell who is talking with the names removed. Two people in one scene never share a rhythm.
+- Show it in the words they choose. Never describe the voice or name the habit in the prose, and do not use the habit in every line.
+- Fear, rage or grief bends a voice. It does not swap it for another.
+- Somebody not on the list who speaks gets a voice of their own, unlike those on it. For a new NPC, report it in voice.
+</voices>`
+
 const SECRETS_SECTION = `<secrets>
 SECRETS lists what is hidden and exactly who knows it. The player reads everything you write, so the list is for you alone:
 - Never state a secret, or a hidden identity, in scene_text, scene_summary or anything else a player reads, until the moment a character learns it in the fiction. Until then use the name and face the world knows.
@@ -745,6 +753,8 @@ ${buildMechanicalOutcomesSection(request.scene_progress_ledger?.recent_moves ?? 
 ${buildOutcomeBandSection(selectPrimaryOutcomeBand(request.action_mechanics ?? []))}
 
 ${CAPABILITIES_SECTION}
+
+${VOICES_SECTION}
 
 ${SECRETS_SECTION}
 ${buildCorruptionSection(request.corruption_theme)}
@@ -1111,7 +1121,7 @@ ${buildFactionsSection(world_summary.factions, world_summary.characters)}
 ${buildWarsSection(world_summary.wars)}KNOWN LOCATIONS:
 ${buildLocationsSection(world_summary.locations, world_summary.factions)}
 
-${request.secrets?.length ? `SECRETS (never shown to players):\n${request.secrets.map((s) => `- ${s}`).join('\n')}\n\n` : ''}${request.lies?.length ? `LIES (never shown to players):\n${request.lies.map((l) => `- ${l}`).join('\n')}\n\n` : ''}CLOCKS:
+${request.voices?.length ? `VOICES:\n${request.voices.map((v) => `- ${v}`).join('\n')}\n\n` : ''}${request.secrets?.length ? `SECRETS (never shown to players):\n${request.secrets.map((s) => `- ${s}`).join('\n')}\n\n` : ''}${request.lies?.length ? `LIES (never shown to players):\n${request.lies.map((l) => `- ${l}`).join('\n')}\n\n` : ''}CLOCKS:
 ${buildClocksSection(world_summary.clocks)}
 
 RECENT TIMELINE:

@@ -44,6 +44,17 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'npc-voices',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Everybody sounds like themselves',
+    body: [
+      'Each person you meet now has a way of speaking that is saved with them, so they sound the same every time and unlike anybody else.',
+      'New worlds come with voices. In worlds you already play, people find theirs over the next few scenes, starting with whoever you are talking to.',
+      'Campaign admins can read and rewrite a voice on the NPCs tab.',
+    ],
+  },
+  {
     id: 'people-lie-now',
     version: '1.4',
     date: '2026-12-31',

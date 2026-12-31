@@ -2,6 +2,7 @@
 // Main scene resolution orchestrator
 // This is the heart of the AI GM system
 
+import { giveVoices } from '@/lib/ai/npcVoices'
 import { randomUUID } from 'crypto'
 import { prisma } from '@/lib/prisma'
 import { truncateWithEllipsis, pluralize } from '@/lib/format'
@@ -395,6 +396,10 @@ async function performResolution(
     )
     enrichStubFactions(campaignId, aiResponse.scene_text).catch(err =>
       console.warn('Faction enrichment error (ignored):', err)
+    )
+
+    giveVoices(campaignId, aiResponse.scene_text).catch(err =>
+      console.warn('NPC voices error (ignored):', err)
     )
 
     // 6.2. Extract and apply player-action consequences to NPCs/Factions

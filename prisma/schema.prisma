@@ -1350,6 +1350,8 @@ model NPC {
   currentLocation String?
   locationId      String?
   location        Location? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  // How they speak, in one line (lib/game/voices.ts). GM-grade.
+  voice           String?
   goals           String?
   relationship    String?
   isAlive         Boolean   @default(true)

@@ -423,6 +423,8 @@ export const ClockChangeSchema = z.object({
 const NpcChangeFieldsSchema = z.object({
     description: z.string().max(MEDIUM_TEXT).optional(), // Short description for new NPCs
     notes_append: z.string().max(LONG_TEXT).optional(),
+    // How they speak (lib/game/voices.ts). Kept once set.
+    voice: z.string().max(MEDIUM_TEXT).optional(),
     // New or updated long-term goal. Set this for a new NPC's starting goal,
     // or to give an existing major NPC a fresh direction after their
     // previous goal completed (see the "goalCompleted" world event).

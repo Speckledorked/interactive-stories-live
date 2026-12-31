@@ -13,6 +13,7 @@ import { retrieveCrossEntityHistory, generateEntityPairs } from './crossEntityRe
 import { retrieveRelevantLore, recordLoreCitations } from './loreRetrieval' // Imported lore RAG (see lib/lore/)
 import { secretsForScene } from '@/lib/game/secrets'
 import { liesForScene } from '@/lib/game/lies'
+import { voicesHere } from '@/lib/game/voices'
 import { playStyleFor } from '@/lib/game/playStyles'
 import { resolveActionMechanics } from '@/lib/game/resolution'
 import { describeZone } from '@/lib/game/zones'
@@ -576,6 +577,11 @@ export async function buildSceneResolutionRequest(
     action_mechanics: actionMechanics,
     current_exchange_number: scene.currentExchange ?? 0,
     scene_stakes: scene.stakes,
+    voices: voicesHere(
+      entities.npcs,
+      (worldSummary.npcs ?? []).filter((n: any) => n.importance >= 3 || n.has_history),
+      [sceneContext, ...scene.playerActions.map((a) => a.actionText)].join('\n')
+    ),
     secrets,
     lies,
     is_scene_ending: effectiveIsSceneEnding,

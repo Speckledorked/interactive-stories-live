@@ -579,6 +579,7 @@ model Campaign {
 
   // #106: flat supply routes between two of this campaign's locations.
   supplyRoutes SupplyRoute[]
+  armies       Army[]
 
   // #108: flat adjacency edges between two of this campaign's locations.
   locationAdjacencies LocationAdjacency[]
@@ -1743,6 +1744,7 @@ model Faction {
 
   // World Sim Phase 4: locations this faction controls.
   territories Location[] @relation("FactionTerritories")
+  army        Army?
 
   // World Sim Phase 5: sustained conflicts this faction is party to.
   warsAsAttacker    War[]            @relation("WarsAsAttacker")
@@ -2031,7 +2033,16 @@ model Location {
   // for this location's owner on an unblockaded SupplyRoute touching it.
   resourceSlots String[] @default([])
 
+  // Where the place sits on the world map (game/worldMap/layout.ts), one unit
+  // of road being 100. Null until the map is first drawn, then never moved.
+  mapX Float?
+  mapY Float?
+
   campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  // Armies here, and armies on the road here.
+  armies         Army[] @relation("ArmyAt")
+  armiesOnTheWay Army[] @relation("ArmyOnTheWay")
 
   // Reverse side of Character.locationId / NPC.locationId.
   characters       Character[]
@@ -2120,6 +2131,7 @@ model War {
   // so all war-math can read participants uniformly instead of special-
   // casing "the primary pair plus any extras."
   participants      WarParticipant[]
+  armies            Army[]
 
   @@index([campaignId])
   @@index([attackerFactionId])
@@ -2158,6 +2170,38 @@ model WarParticipant {
 // tick/locationConditionTick.ts already established for #109) rather than
 // war code writing to it directly — keeps warTick.ts's own responsibility
 // (military resolution) separate from this table's.
+// A faction's army in the field (tick/armyTick.ts). Raised at home when its
+// faction is in a war, marched along the roads to the fighting, and gone again
+// once it is back home. How strong it is stays on Faction.military.
+model Army {
+  id         String  @id @default(cuid())
+  campaignId String
+  factionId  String  @unique
+  warId      String?
+
+  /// Where it is, or the place it last left when it is on the road.
+  locationId     String
+  nextLocationId String?
+  /// How much of the road to nextLocationId is still ahead, and its length.
+  roadLeft       Int     @default(0)
+  roadLength     Int     @default(0)
+
+  turnRaised  Int
+  /// When it reached the fighting. Null while it is still on its way.
+  turnArrived Int?
+
+  campaign     Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  faction      Faction   @relation(fields: [factionId], references: [id], onDelete: Cascade)
+  war          War?      @relation(fields: [warId], references: [id], onDelete: SetNull)
+  location     Location  @relation("ArmyAt", fields: [locationId], references: [id], onDelete: Cascade)
+  nextLocation Location? @relation("ArmyOnTheWay", fields: [nextLocationId], references: [id], onDelete: SetNull)
+
+  @@index([campaignId])
+  @@index([warId])
+  @@index([locationId])
+  @@index([nextLocationId])
+}
+
 model SupplyRoute {
   id                   String   @id @default(cuid())
   campaignId           String

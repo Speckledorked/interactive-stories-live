@@ -152,7 +152,7 @@ export function TavernSidebar({
         },
         {
           href: `${campaignHome}?tab=maps`,
-          label: 'Maps',
+          label: 'Map',
           icon: MapIcon,
           isActive: () => isCampaignHome && tab === 'maps',
         },

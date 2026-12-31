@@ -391,6 +391,21 @@ export const MECHANICS: readonly Mechanic[] = [
     seeAlso: ['ruling', 'standing', 'threads', 'wars', 'world-turn'],
   },
   {
+    id: 'world-map',
+    category: 'world',
+    term: 'The world map',
+    short: 'Who holds what, where armies are, and how goods move.',
+    body: [
+      'The Map tab shows the world as far as you have found it. Land takes the color of whoever holds it, and stripes mean it is being fought over.',
+      'An army stays home until its faction is at war. Then it takes the road to the fighting, which takes time, and a faction whose army has not arrived yet fights at a disadvantage. When the war ends it marches home.',
+      'Trade routes run along the roads. Fighting, or a bad storm at either end, can hold one up, and the places at either end feel it.',
+      'Choose a place to see more about it. The same information is there as a list below the map.',
+      'Places you have not found, and factions you do not know of, are left off. If somebody you have never heard of holds a place, the map says only that nobody you know of does.',
+    ],
+    aliases: ['map', 'territory', 'army', 'armies', 'trade', 'trade routes', 'borders', 'roads'],
+    seeAlso: ['factions', 'wars', 'ruling'],
+  },
+  {
     id: 'ruling',
     category: 'world',
     term: 'Leading a faction',

@@ -947,11 +947,11 @@ function buildFactionsSection(factions: WorldSummary['factions'], characters: Wo
 }
 
 function buildWarsSection(wars: WorldSummary['wars']): string {
-  return wars && wars.length > 0 ? `ACTIVE WARS (narrate from this real state — don't invent how a war is going, or why it started):
+  return wars && wars.length > 0 ? `ACTIVE WARS (narrate from this real state — don't invent how a war is going, where its armies are, or why it started):
 ${wars.map(w => {
   const attackerSide = w.attacker_allies > 0 ? `${w.attacker} and ${w.attacker_allies} all${w.attacker_allies === 1 ? 'y' : 'ies'}` : w.attacker
   const defenderSide = w.defender_allies > 0 ? `${w.defender} and ${w.defender_allies} all${w.defender_allies === 1 ? 'y' : 'ies'}` : w.defender
-  return `• ${w.name}: ${attackerSide} vs ${defenderSide} — currently ${w.momentum}, ${w.turns_elapsed} turn${w.turns_elapsed === 1 ? '' : 's'} in${w.how_it_began ? `. How it began: ${w.how_it_began}` : ''}`
+  return `• ${w.name}: ${attackerSide} vs ${defenderSide} — currently ${w.momentum}, ${w.turns_elapsed} turn${w.turns_elapsed === 1 ? '' : 's'} in${w.armies?.length ? `. Right now ${w.armies.join('; ')}` : ''}${w.how_it_began ? `. How it began: ${w.how_it_began}` : ''}`
 }).join('\n')}
 
 ` : ''

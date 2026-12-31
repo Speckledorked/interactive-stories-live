@@ -41,6 +41,7 @@ import { HIGH_BAND_MIN, MEDIUM_BAND_MIN, band } from './factionTick'
 import { TickContext, TickHandlerResult, WorldChange, clamp, findRivalId } from './types'
 import { EVENT_CAUSES, warOver, type CauseRef } from './causes'
 import { TIE_INCLUDE, factionTies } from '../tieGraph'
+import { fieldStrength } from '../armies'
 import { decideArcDelta, decideArcResolution } from '../arc'
 import { rosterFactionFilter } from './capOrdering'
 import { isSevereWeather } from './weatherTick'
@@ -551,8 +552,11 @@ export function decideWarJoiner(candidates: WarJoinCandidate[]): WarJoinCandidat
   return eligible.sort((a, b) => b.military - a.military || a.id.localeCompare(b.id))[0]
 }
 
+// An army still on the road only counts for part of its strength.
+const WAR_FACTION_INCLUDE = { ...TIE_INCLUDE, army: { select: { turnArrived: true } } } satisfies Prisma.FactionInclude
+
 type ActiveWar = Prisma.WarGetPayload<{
-  include: { attacker: true; defender: true; participants: { include: { faction: { include: typeof TIE_INCLUDE } } } }
+  include: { attacker: true; defender: true; participants: { include: { faction: { include: typeof WAR_FACTION_INCLUDE } } } }
 }>
 
 export async function tickWars(ctx: TickContext): Promise<TickHandlerResult> {
@@ -563,7 +567,7 @@ export async function tickWars(ctx: TickContext): Promise<TickHandlerResult> {
       defender: true,
       // #373: a coalition grows through a participant's ALLY ties, which
       // are edge rows now rather than a column on the faction.
-      participants: { include: { faction: { include: TIE_INCLUDE } } },
+      participants: { include: { faction: { include: WAR_FACTION_INCLUDE } } },
     },
   })
 
@@ -693,8 +697,8 @@ async function resolveWarProgress(
       continue
     }
 
-    const attackerMilitaryTotal = attackerSide.reduce((sum, p) => sum + p.faction.military, 0)
-    const defenderMilitaryTotal = defenderSide.reduce((sum, p) => sum + p.faction.military, 0)
+    const attackerMilitaryTotal = attackerSide.reduce((sum, p) => sum + fieldStrength(p.faction), 0)
+    const defenderMilitaryTotal = defenderSide.reduce((sum, p) => sum + fieldStrength(p.faction), 0)
 
     // The attacker needs a working supply route to the front — evaluated
     // from the attacker's perspective: a route touching the contested

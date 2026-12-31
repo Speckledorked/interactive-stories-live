@@ -1054,7 +1054,7 @@ export default function StoryPage() {
     { key: 'story', label: 'Story', icon: Scroll, href: null },
     { key: 'story-log', label: 'Story Log', icon: Scroll, href: `/campaigns/${campaignId}/story-log` },
     { key: 'notes', label: 'Notes', icon: StickyNote, href: `/campaigns/${campaignId}?tab=notes` },
-    { key: 'maps', label: 'Maps', icon: MapIcon, href: `/campaigns/${campaignId}?tab=maps` },
+    { key: 'maps', label: 'Map', icon: MapIcon, href: `/campaigns/${campaignId}?tab=maps` },
     { key: 'chat', label: 'Chat', icon: MessageSquare, href: `/campaigns/${campaignId}?tab=chat` },
     ...(isAdmin ? [{ key: 'admin', label: 'Admin', icon: SettingsIcon, href: `/campaigns/${campaignId}/admin` }] : []),
   ]

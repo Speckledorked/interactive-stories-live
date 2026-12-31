@@ -10,6 +10,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getUser } from '@/lib/auth'
 import { requireCampaignAdmin } from '@/lib/db/campaignAccess'
+import { fieldStrength } from '@/lib/game/armies'
 import { explainWarMomentum } from '@/lib/game/tick/warTick'
 import { applyWhatIf, type WhatIfSpec } from '@/lib/api/whatIf'
 import { simTurn } from '@/lib/game/turnClock'
@@ -76,7 +77,7 @@ export async function GET(
         attacker: { select: { name: true } },
         defender: { select: { name: true } },
         participants: {
-          select: { side: true, faction: { select: { military: true, isActive: true } } },
+          select: { side: true, faction: { select: { military: true, army: { select: { turnArrived: true } }, isActive: true } } },
         },
       },
       orderBy: { startedTurn: 'asc' },
@@ -88,8 +89,8 @@ export async function GET(
     const wars = escalatingWars.map((war) => {
       const attackerSide = war.participants.filter((p) => p.side === 'ATTACKER' && p.faction.isActive)
       const defenderSide = war.participants.filter((p) => p.side === 'DEFENDER' && p.faction.isActive)
-      const attackerMilitaryTotal = attackerSide.reduce((sum, p) => sum + p.faction.military, 0)
-      const defenderMilitaryTotal = defenderSide.reduce((sum, p) => sum + p.faction.military, 0)
+      const attackerMilitaryTotal = attackerSide.reduce((sum, p) => sum + fieldStrength(p.faction), 0)
+      const defenderMilitaryTotal = defenderSide.reduce((sum, p) => sum + fieldStrength(p.faction), 0)
 
       // Only the war the admin actually named. Every other war on the board
       // keeps its real numbers, so a hypothetical can never be mistaken for

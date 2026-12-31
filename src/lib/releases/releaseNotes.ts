@@ -44,6 +44,19 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'living-map',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'A living map of the world',
+    body: [
+      'The Map tab now opens on the whole world: who holds which land, where the borders run, what is being fought over, and where your characters are.',
+      'Armies are real. When factions go to war their armies set out by road, take time to arrive, and fight better once they are there. You can watch them on the way.',
+      'Trade routes are drawn too, and you can see when fighting or weather has cut one off.',
+      'Choose a place to see who holds it, which armies are there or on their way, who it trades with and where its roads lead. You can zoom, drag, and turn each layer off, or read the whole thing as a list.',
+      'You only see places and factions you have found. Scene maps are still there, underneath.',
+    ],
+  },
+  {
     id: 'rule-a-faction',
     version: '1.4',
     date: '2026-12-31',

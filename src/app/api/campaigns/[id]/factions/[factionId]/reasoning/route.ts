@@ -11,6 +11,7 @@ import { prisma } from '@/lib/prisma'
 import { getUser } from '@/lib/auth'
 import { requireCampaignAdmin } from '@/lib/db/campaignAccess'
 import { explainFactionGoalReassessment } from '@/lib/game/tick/factionTick'
+import { fieldStrength } from '@/lib/game/armies'
 import { explainWarMomentum } from '@/lib/game/tick/warTick'
 import { findRivalId } from '@/lib/game/tick/types'
 import { TIE_INCLUDE, factionTies, type FactionTieRow } from '@/lib/game/tieGraph'
@@ -139,7 +140,7 @@ export async function GET(
             attacker: { select: { name: true } },
             defender: { select: { name: true } },
             participants: {
-              select: { side: true, faction: { select: { military: true, isActive: true } } },
+              select: { side: true, faction: { select: { military: true, army: { select: { turnArrived: true } }, isActive: true } } },
             },
           },
         },
@@ -149,8 +150,8 @@ export async function GET(
     const wars = participations.map(({ war }) => {
       const attackerSide = war.participants.filter((p) => p.side === 'ATTACKER' && p.faction.isActive)
       const defenderSide = war.participants.filter((p) => p.side === 'DEFENDER' && p.faction.isActive)
-      const attackerMilitaryTotal = attackerSide.reduce((sum, p) => sum + p.faction.military, 0)
-      const defenderMilitaryTotal = defenderSide.reduce((sum, p) => sum + p.faction.military, 0)
+      const attackerMilitaryTotal = attackerSide.reduce((sum, p) => sum + fieldStrength(p.faction), 0)
+      const defenderMilitaryTotal = defenderSide.reduce((sum, p) => sum + fieldStrength(p.faction), 0)
       const explanation = explainWarMomentum(
         { id: war.id, momentum: war.momentum, startedTurn: war.startedTurn },
         war.attacker.name,

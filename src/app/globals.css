@@ -348,3 +348,34 @@ body {
 html:not([data-signed-in]) .cta-when-signed-in {
   display: none !important;
 }
+
+/* The world map (components/maps/WorldMap.tsx). Faction colors are the same
+   eight hues in both themes, each stepped for its own background. */
+.world-map {
+  --map-1: #257de0; --map-2: #f47230; --map-3: #00b894; --map-4: #f2a600;
+  --map-5: #ee7fac; --map-6: #008a17; --map-7: #6a4ce2; --map-8: #ec4647;
+  --map-other: #7d7a86;
+  --map-sea: #dfe6e8; --map-land: #f4eddc; --map-coast: #a8977a; --map-halo: #fbf8f2;
+}
+[data-theme='dark'] .world-map {
+  --map-1: #338ced; --map-2: #e76624; --map-3: #00a888; --map-4: #d28e05;
+  --map-5: #e24d8b; --map-6: #0aac23; --map-7: #9887ef; --map-8: #eb6263;
+  --map-other: #8c8898;
+  --map-sea: #0a0e18; --map-land: #211d2b; --map-coast: #5b5170; --map-halo: #120f19;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .world-map {
+    --map-1: #338ced; --map-2: #e76624; --map-3: #00a888; --map-4: #d28e05;
+    --map-5: #e24d8b; --map-6: #0aac23; --map-7: #9887ef; --map-8: #eb6263;
+    --map-other: #8c8898;
+    --map-sea: #0a0e18; --map-land: #211d2b; --map-coast: #5b5170; --map-halo: #120f19;
+  }
+}
+.world-map-trade { animation: world-map-trade 2.5s linear infinite; }
+.world-map-fight { transform-box: fill-box; transform-origin: center; animation: world-map-fight 2s ease-out infinite; }
+.world-map-place:focus-visible .world-map-ring, .world-map-place:hover .world-map-ring { opacity: 1; }
+@keyframes world-map-trade { to { stroke-dashoffset: var(--dash); } }
+@keyframes world-map-fight { from { transform: scale(0.6); opacity: 1; } to { transform: scale(1.3); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .world-map-trade, .world-map-fight { animation: none; }
+}

@@ -13,6 +13,7 @@ import QuickStartCharacterForm from "@/components/forms/QuickStartCharacterForm"
 import ChatPanel from '@/components/chat/ChatPanel'
 import NotesPanel from '@/components/notes/NotesPanel'
 import { PlayerMapViewer } from '@/components/maps/PlayerMapViewer'
+import { WorldMap } from '@/components/maps/WorldMap'
 import InviteModal from '@/components/campaigns/InviteModal'
 import { Home, Scroll, MessageSquare, StickyNote, Map as MapIcon } from 'lucide-react'
 import { TavernPage } from '@/components/tavern/TavernPage'
@@ -418,7 +419,7 @@ export default function CampaignLobbyPage() {
               { key: 'progression', label: 'Story Log', icon: Scroll },
               { key: 'chat', label: 'Chat', icon: MessageSquare },
               { key: 'notes', label: 'Notes', icon: StickyNote },
-              { key: 'maps', label: 'Maps', icon: MapIcon },
+              { key: 'maps', label: 'Map', icon: MapIcon },
             ]}
           />
         }
@@ -770,8 +771,10 @@ export default function CampaignLobbyPage() {
       {/* Maps Tab */}
       {activeTab === 'maps' && data && (
         <div className="mx-auto max-w-6xl">
+          <WorldMap campaignId={campaignId} />
           <SectionHeader
-            title="Campaign Maps"
+            className="mt-10"
+            title="Scene Maps"
             action={
               // Any player can create maps — shared table content, not a
               // GM power (there is no human GM in this product).
@@ -873,8 +876,8 @@ export default function CampaignLobbyPage() {
               </div>
             ) : maps.length === 0 ? (
               <EmptyState
-                title="No maps yet"
-                description="Create a map to visualize locations and track character positions."
+                title="No scene maps yet"
+                description="A scene map shows one place up close, and who is standing where."
                 action={{ label: 'Create Map', onClick: () => setShowCreateMap(true) }}
               />
             ) : (

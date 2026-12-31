@@ -621,6 +621,21 @@ export const SecretChangeSchema = z.object({
   subject_aware: z.boolean().optional(),
 })
 
+// Who lied, and who noticed (lib/game/lies.ts).
+export const LieChangeSchema = z.object({
+  action: z.enum(['tell', 'catch']),
+  id: z.string().max(SHORT_TEXT).optional(),
+  liar: z.string().max(SHORT_TEXT).optional(),
+  claim: z.string().max(MEDIUM_TEXT).optional(),
+  truth: z.string().max(MEDIUM_TEXT).optional(),
+  about: z.string().max(SHORT_TEXT).optional(),
+  motive: z.string().max(MEDIUM_TEXT).optional(),
+  covers: z.string().max(SHORT_TEXT).optional(),
+  who: z.array(z.string().max(SHORT_TEXT)).optional(),
+  how: z.string().max(MEDIUM_TEXT).optional(),
+  public: z.boolean().optional(),
+})
+
 // World updates schema
 export const WorldUpdatesSchema = z.object({
   new_timeline_events: z.array(TimelineEventSchema).optional(),
@@ -632,6 +647,7 @@ export const WorldUpdatesSchema = z.object({
   quest_changes: z.array(QuestChangeSchema).optional(),
   bargain_offers: z.array(BargainOfferSchema).optional(),
   secret_changes: z.array(SecretChangeSchema).optional(),
+  lie_changes: z.array(LieChangeSchema).optional(),
   organic_advancement: z.array(OrganicAdvancementSchema).optional(),
   notes_for_gm: z.string().optional()
 })

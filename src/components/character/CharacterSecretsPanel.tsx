@@ -6,12 +6,15 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { KeyRound, Search, VenetianMask, X } from 'lucide-react'
+import { KeyRound, MessageCircleWarning, Search, VenetianMask, X } from 'lucide-react'
 import { authenticatedFetch } from '@/lib/clientAuth'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import type { SecretsForPlayer } from '@/lib/game/secrets'
+import type { CaughtLie } from '@/lib/game/lies'
+
+type Sheet = SecretsForPlayer & { lies: CaughtLie[] }
 
 interface Props {
   campaignId: string
@@ -22,7 +25,7 @@ interface Props {
 
 export default function CharacterSecretsPanel({ campaignId, characterId, canAdd }: Props) {
   const url = `/api/campaigns/${campaignId}/characters/${characterId}/secrets`
-  const [secrets, setSecrets] = useState<SecretsForPlayer | null>(null)
+  const [secrets, setSecrets] = useState<Sheet | null>(null)
   const [adding, setAdding] = useState(false)
   const [text, setText] = useState('')
   const [identity, setIdentity] = useState('')
@@ -65,8 +68,8 @@ export default function CharacterSecretsPanel({ campaignId, characterId, canAdd 
   })
 
   if (!secrets) return null
-  const { mine, known, suspected } = secrets
-  if (!canAdd && mine.length + known.length + suspected.length === 0) return null
+  const { mine, known, suspected, lies } = secrets
+  if (!canAdd && mine.length + known.length + suspected.length + lies.length === 0) return null
 
   return (
     <section className="mt-6 rounded-lg border border-myth-border bg-myth-surface p-5">
@@ -155,6 +158,23 @@ export default function CharacterSecretsPanel({ campaignId, characterId, canAdd 
                   <li key={s.id} className="rounded-lg border border-dashed border-myth-border p-3">
                     {s.about && <p className="text-xs font-medium text-myth-ink-muted">{s.about}</p>}
                     <p className="break-words text-sm text-myth-ink-muted">{s.clue}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {lies.length > 0 && (
+            <div>
+              <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-myth-ink">
+                <MessageCircleWarning className="h-4 w-4 text-myth-accent" />
+                Lies you caught
+              </h3>
+              <ul className="space-y-2">
+                {lies.map((l) => (
+                  <li key={l.id} className="rounded-lg border border-myth-border bg-myth-surface-sunken p-3">
+                    <p className="text-xs font-medium text-myth-ink-muted">{l.liar}</p>
+                    <p className="break-words text-sm text-myth-ink">“{l.claim}”</p>
+                    {l.how && <p className="mt-1 break-words text-xs text-myth-ink-muted">{l.how}</p>}
                   </li>
                 ))}
               </ul>

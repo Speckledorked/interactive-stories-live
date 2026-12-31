@@ -179,6 +179,25 @@ export async function tickFactionRelationships(ctx: TickContext): Promise<TickHa
   })
   const defaultedPairKeys = new Set(freshDefaults.map((d) => pairKey(d.debtorFactionId, d.creditorFactionId)))
 
+  // A leader shown up in a lie about somebody's strength strains things with
+  // whoever they lied about, and with every leader they had fooled.
+  const caught = await ctx.db.lie.findMany({
+    where: {
+      campaignId: ctx.campaignId, kind: { in: ['FACTION_WEAK', 'FACTION_STRONG'] },
+      caughtTurn: { gte: ctx.turnNumber - 5 }, liar: { factionId: { not: null }, factionRole: 'LEADER' },
+    },
+    select: {
+      id: true, factionId: true, liar: { select: { id: true, factionId: true } },
+      hearers: { where: { npc: { factionRole: 'LEADER', factionId: { not: null } } }, select: { npc: { select: { factionId: true } } } },
+    },
+  })
+  const liedPairs = new Map<string, string>()
+  for (const { liar, factionId, hearers } of caught) {
+    for (const other of [factionId, ...hearers.map((h) => h.npc!.factionId)]) {
+      if (other && other !== liar.factionId) liedPairs.set(pairKey(liar.factionId!, other), liar.id)
+    }
+  }
+
   // How the leaders themselves stand with each other. npcSocietyTick runs
   // later in the pass, so this is last turn's answer, the same one-tick lag
   // as goals. It holds a pair at NEUTRAL only until the personal tie fades
@@ -214,6 +233,10 @@ export async function tickFactionRelationships(ctx: TickContext): Promise<TickHa
   const unpaidDebt = (a: string, b: string): CauseRef[] => defaultedPairKeys.has(pairKey(a, b))
     ? [{ type: 'faction.influence', target: [a, b], direction: 'down', within: 6 }]
     : []
+  const liedTo = (a: string, b: string): CauseRef[] => {
+    const liar = liedPairs.get(pairKey(a, b))
+    return liar ? [{ type: 'npc.caughtLying', target: [liar], within: 6 }] : []
+  }
   const bothTurnedTo = (a: string, b: string): CauseRef[] => [a, b].map((id) => ({ type: 'faction.goal', target: [id] }))
 
   const { changes, upserts, deletes } = tickPairwiseTies({
@@ -235,7 +258,7 @@ export async function tickFactionRelationships(ctx: TickContext): Promise<TickHa
       // A fresh default strains this pair one step toward hostility —
       // applied to the decided type so the engine's upsert/delete/change
       // machinery treats the strained result as the honest decision.
-      if (defaultedPairKeys.has(pairKey(a.id, b.id))) {
+      if (defaultedPairKeys.has(pairKey(a.id, b.id)) || liedPairs.has(pairKey(a.id, b.id))) {
         return { type: strainOneStep(type), meta: pin }
       }
       return { type, meta: pin }
@@ -247,8 +270,9 @@ export async function tickFactionRelationships(ctx: TickContext): Promise<TickHa
     }),
     buildNeutralChange: (a, b, previous) => {
       const strained = defaultedPairKeys.has(pairKey(a.id, b.id))
+      const lied = liedPairs.has(pairKey(a.id, b.id))
       const leaderTie = leaderTieByPair.get(pairKey(a.id, b.id))
-      if (!strained && leaderTie === previous.type) {
+      if (!strained && !lied && leaderTie === previous.type) {
         return {
           reason: leaderTie === 'RIVAL'
             ? `${a.name} and ${b.name} are no longer rivals, though their leaders have not forgiven each other`
@@ -260,24 +284,28 @@ export async function tickFactionRelationships(ctx: TickContext): Promise<TickHa
       return {
         reason: strained
           ? `${a.name} and ${b.name} are no longer ${previous.type === 'RIVAL' ? 'rivals' : 'allies'} — a defaulted debt strains the relationship`
+          : lied ? `${a.name} and ${b.name} are no longer allies after a lie between them came out`
           : `${a.name} and ${b.name} are no longer ${previous.type === 'RIVAL' ? 'rivals' : 'allies'}`,
         significant: true,
-        causes: strained ? unpaidDebt(a.id, b.id) : bothTurnedTo(a.id, b.id),
+        causes: strained || lied ? [...unpaidDebt(a.id, b.id), ...liedTo(a.id, b.id)] : bothTurnedTo(a.id, b.id),
       }
     },
     buildNewChange: (a, b, freshType, meta) => {
       const strained = defaultedPairKeys.has(pairKey(a.id, b.id))
+      const lied = liedPairs.has(pairKey(a.id, b.id))
       const reason =
         meta === 'war'
           ? `${a.name} and ${b.name} are locked as rivals — the war between them pins the enmity regardless of shifting goals`
           : meta === 'belief'
             ? `${a.name} and ${b.name} become rivals — their beliefs have drifted too far apart`
+            : lied ? `${a.name} and ${b.name} become rivals over a lie that came out`
             : `${a.name} and ${b.name} become ${freshType === 'RIVAL' ? 'rivals' : 'allies'}, both pursuing ${a.goal === b.goal ? a.goal : `${a.goal}/${b.goal}`}`
       return {
         reason: strained ? `${reason} — strained by a defaulted debt` : reason,
         significant: true,
         causes: [
           ...unpaidDebt(a.id, b.id),
+          ...liedTo(a.id, b.id),
           ...(meta === 'war'
             ? [warOver(a.id, b.id)]
             : meta === 'belief'

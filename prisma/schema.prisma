@@ -613,6 +613,7 @@ model Campaign {
   archetypes CampaignArchetype[]
   pledges    Pledge[]
   secrets    Secret[]
+  lies       Lie[]
 }
 
 //
@@ -925,16 +926,16 @@ model Pledge {
 
   // What else it concerns, as the storyteller named it: people, places,
   // factions, quests. Names in the wording are found when read.
-  aboutIds    String[] @default([])
-  sinceTurn   Int      @default(0) // SIMULATION turn it was made
-  checkedTurn Int      @default(0) // SIMULATION turn its news was last weighed
-  turnMade    Int      @default(0) // SCENE turn
-  turnSettled Int? // SCENE turn
+  aboutIds       String[] @default([])
+  sinceTurn      Int      @default(0) // SIMULATION turn it was made
+  checkedTurn    Int      @default(0) // SIMULATION turn its news was last weighed
+  turnMade       Int      @default(0) // SCENE turn
+  turnSettled    Int? // SCENE turn
   // The scenes it was made and settled in, so the sheet can link to them. No
   // scene when the world settled it, or it was in their backstory.
   sceneMadeId    String?
   sceneSettledId String?
-  createdAt   DateTime @default(now())
+  createdAt      DateTime @default(now())
 
   campaign  Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
@@ -972,6 +973,7 @@ model Secret {
   character Character?     @relation("SecretsAbout", fields: [characterId], references: [id], onDelete: Cascade)
   faction   Faction?       @relation(fields: [factionId], references: [id], onDelete: Cascade)
   knowers   SecretKnower[]
+  lies      Lie[]
 
   @@index([campaignId, exposedTurn])
 }
@@ -996,6 +998,70 @@ model SecretKnower {
 
   @@unique([secretId, npcId])
   @@unique([secretId, characterId])
+  @@index([npcId])
+  @@index([characterId])
+}
+
+// Something somebody said that they knew was not so (lib/game/lies.ts).
+enum LieKind {
+  FACTION_WEAK // put about that a rival is falling apart
+  FACTION_STRONG // put about that their own is sound
+  SLANDER // about a player character
+  COVER // an innocent explanation for a clue to something they hide
+  OTHER // told in a scene
+}
+
+model Lie {
+  id         String  @id @default(cuid())
+  campaignId String
+  liarId     String
+  kind       LieKind @default(OTHER)
+
+  // Whom it is about, where that is anybody. At most one.
+  npcId       String?
+  characterId String?
+  factionId   String?
+
+  claim    String // what they said
+  truth    String // GM-grade
+  motive   String? // GM-grade
+  secretId String? // what it is covering for
+  eventId  String? // the word that carries it, when it was put about
+
+  turnTold   Int      @default(0) // SIMULATION turn
+  caughtTurn Int? // SIMULATION turn it was shown up in public
+  caughtHow  String?
+  createdAt  DateTime @default(now())
+
+  campaign  Campaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  liar      NPC         @relation("LiesTold", fields: [liarId], references: [id], onDelete: Cascade)
+  npc       NPC?        @relation("LiesAbout", fields: [npcId], references: [id], onDelete: Cascade)
+  character Character?  @relation("LiesAbout", fields: [characterId], references: [id], onDelete: Cascade)
+  faction   Faction?    @relation(fields: [factionId], references: [id], onDelete: Cascade)
+  secret    Secret?     @relation(fields: [secretId], references: [id], onDelete: SetNull)
+  hearers   LieHearer[]
+
+  @@index([campaignId, caughtTurn])
+  @@index([liarId])
+}
+
+model LieHearer {
+  id          String  @id @default(cuid())
+  lieId       String
+  // Exactly one of these.
+  npcId       String?
+  characterId String?
+
+  seenThrough Boolean @default(false)
+  how         String?
+  turnHeard   Int     @default(0) // SIMULATION turn
+
+  lie       Lie        @relation(fields: [lieId], references: [id], onDelete: Cascade)
+  npc       NPC?       @relation(fields: [npcId], references: [id], onDelete: Cascade)
+  character Character? @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@unique([lieId, npcId])
+  @@unique([lieId, characterId])
   @@index([npcId])
   @@index([characterId])
 }
@@ -1261,6 +1327,8 @@ model Character {
   eventWitnesses EventWitness[]
   pledges        Pledge[]
   secrets        Secret[]       @relation("SecretsAbout")
+  liesAbout      Lie[]          @relation("LiesAbout")
+  liesHeard      LieHearer[]
   secretsKnown   SecretKnower[] @relation("SecretsKnown")
 
   @@index([campaignId])
@@ -1408,6 +1476,9 @@ model NPC {
   pledgesOwed    Pledge[]
   pledgesNeeding Pledge[]       @relation("PledgeNeeds")
   secrets        Secret[]       @relation("SecretsAbout")
+  liesAbout      Lie[]          @relation("LiesAbout")
+  liesTold       Lie[]          @relation("LiesTold")
+  liesHeard      LieHearer[]
   secretsKnown   SecretKnower[] @relation("SecretsKnown")
 
   @@index([campaignId])
@@ -1657,6 +1728,7 @@ model Faction {
   // identical comment for why this can't be a plain Prisma @@unique.
   pledgesOwed Pledge[]
   secrets     Secret[]
+  liesAbout   Lie[]
 
   @@index([campaignId])
   // #375: rotation sort key for 7 capped faction queries per tick — see

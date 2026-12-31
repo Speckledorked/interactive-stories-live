@@ -25,6 +25,7 @@ import { applyLocationChanges } from './worldUpdaters/locations'
 import { applyQuestChanges } from './worldUpdaters/quests'
 import { applyBargainOffers } from './worldUpdaters/bargainOffers'
 import { applySecretChanges } from './secrets'
+import { applyLieChanges } from './lies'
 import { storeGmNotesForTurn } from './worldUpdaters/worldMetaNotes'
 import { currentSimulationTurn } from './tick/simulationClock'
 import { simTurn, type SimTurn, type SceneTurn } from './turnClock'
@@ -279,6 +280,11 @@ export async function applyWorldUpdates(
         worldChanges.push(...(await applySecretChanges(
           tx, campaignId, world_updates.secret_changes, await simulationTurn(), sceneOrigin ? { present: witnessCharacterIds } : 'offscreen'
         )))
+      }
+
+      // 7c. Who lied, and who noticed. After secrets, which a lie may cover.
+      if (sceneOrigin && world_updates.lie_changes?.length) {
+        worldChanges.push(...(await applyLieChanges(tx, campaignId, world_updates.lie_changes, await simulationTurn(), witnessCharacterIds)))
       }
 
       // 8. Store GM notes in WorldMeta if provided

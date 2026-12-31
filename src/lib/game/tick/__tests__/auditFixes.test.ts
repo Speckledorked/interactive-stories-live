@@ -19,6 +19,7 @@ vi.mock('@/lib/prisma', () => ({
     // Defaults strain relationships: tickFactionRelationships reads last
     // turn's DEFAULTED debts.
     factionDebt: { findMany: vi.fn(async () => []) },
+    lie: { findMany: vi.fn(async () => []) },
   },
 }))
 

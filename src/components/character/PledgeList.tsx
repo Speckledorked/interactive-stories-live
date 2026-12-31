@@ -21,7 +21,7 @@ function Ending({ pledge: p }: { pledge: PledgeForSheet }) {
   return (
     <>
       <span className={ENDED[p.settled!].tone}>{ENDED[p.settled!].text}</span>
-      {p.to ? ` · ${p.to}` : ''}
+      {p.from ? ` · by ${p.from}` : p.to ? ` · ${p.to}` : ''}
       {p.outcome ? ` · ${p.outcome}` : ''}
     </>
   )
@@ -67,9 +67,9 @@ export default function PledgeList({ campaignId, pledges }: { campaignId: string
               className={`rounded-lg border p-3 ${p.overdue ? 'border-myth-danger/30 bg-myth-danger/10' : 'border-myth-border bg-myth-surface-sunken'}`}
             >
               <p className="break-words text-sm text-myth-ink">{p.text}</p>
-              {(p.to || p.sworn || p.due) && (
+              {(p.from || p.to || p.sworn || p.due) && (
                 <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-myth-ink-muted">
-                  {(p.to || p.sworn) && <span>{p.sworn ? 'Sworn' : 'Promised'}{p.to ? ` to ${p.to}` : ''}</span>}
+                  {(p.from || p.to || p.sworn) && <span>{p.sworn ? 'Sworn' : 'Promised'}{p.from ? ` to you by ${p.from}` : p.to ? ` to ${p.to}` : ''}</span>}
                   {p.due && <span className={p.overdue ? 'text-myth-danger' : ''}>{p.overdue ? 'Was due' : 'Due'} {p.due}</span>}
                 </p>
               )}
@@ -85,7 +85,7 @@ export default function PledgeList({ campaignId, pledges }: { campaignId: string
                   </ul>
                 </div>
               )}
-              {p.madeInScene && <SceneLink campaignId={campaignId} sceneId={p.madeInScene}>Read where you made it</SceneLink>}
+              {p.madeInScene && <SceneLink campaignId={campaignId} sceneId={p.madeInScene}>{p.from ? 'Read where they made it' : 'Read where you made it'}</SceneLink>}
             </li>
           ))}
         </ul>

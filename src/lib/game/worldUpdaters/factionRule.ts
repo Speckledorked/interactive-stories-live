@@ -7,6 +7,7 @@
 import { findPlaceNamed } from './locations'
 import type { Faction, Prisma } from '@prisma/client'
 import { declareWar, orderArmy, refusePeace, seekPeace, warOf } from '../command'
+import { orderPact } from '../pacts'
 import { resolveEntityByNameOrId } from '../entityResolution'
 import { RULED, RuleError, answerMatter, changeLaw, handOver, npcLeader, type Ruled, type Ruling } from '../rule'
 import type { WorldChange } from '../tick/types'
@@ -27,8 +28,8 @@ export async function applyFactionRule(
 ): Promise<WorldChange[]> {
   const out: WorldChange[] = []
   for (const { faction_name_or_id, changes } of factionChanges) {
-    const { law_changes, matter_answer, new_leader, war_order, letters_recalled } = changes
-    if (!law_changes?.length && !matter_answer && !new_leader && !war_order && !letters_recalled) continue
+    const { law_changes, matter_answer, new_leader, war_order, pact_order, letters_recalled } = changes
+    if (!law_changes?.length && !matter_answer && !new_leader && !war_order && !pact_order && !letters_recalled) continue
     const found = resolveEntityByNameOrId(factions, faction_name_or_id)
     if (found.kind !== 'found') continue
     const f = await tx.faction.findUnique({ where: { id: found.entity.id }, include: RULED })
@@ -59,6 +60,16 @@ export async function applyFactionRule(
       }
       if (matter_answer && f.matters[0]) await attempt(() => answerMatter(ruling, f, f.matters[0], matter_answer))
       if (war_order) await attempt(() => carryOut(ruling, f, war_order, factions, presentCharacterIds))
+      // They were asked to their face and have not said yes. Nothing is settled.
+      if (pact_order && !(pact_order.action === 'OFFER' && pact_order.agreed === false)) {
+        const other = resolveEntityByNameOrId(factions, pact_order.faction)
+        await attempt(async () => {
+          if (other.kind !== 'found') throw new RuleError(`There is no ${pact_order.faction} to swear anything to`)
+          const { leaderCharacterId } = other.entity
+          const couldAgree = !leaderCharacterId || presentCharacterIds.includes(leaderCharacterId)
+          return orderPact(ruling, f, other.entity.id, { ...pact_order, agreed: !!pact_order.agreed && couldAgree })
+        })
+      }
     }
 
     // A player's faction does not change hands behind their back.
@@ -93,6 +104,8 @@ async function carryOut(
   const { db } = ruling
   if (order.action === 'REFUSE_PEACE') return refusePeace(ruling, f)
   if (order.action === 'SEEK_PEACE') {
+    // Asked to their face, and they have not said yes.
+    if (order.agreed === false) return []
     // Only somebody who was there can have said yes for the other side.
     const war = await warOf(db, f.id)
     const them = war && (war.attackerFactionId === f.id ? war.defender : war.attacker)

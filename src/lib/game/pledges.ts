@@ -35,10 +35,12 @@ const MAX_TEXT = 300
 export const EVENT_TEXT = 120
 
 export type PledgeWeight = 'casual' | 'given' | 'sworn'
-const WEIGHTS: Record<PledgeWeight, number> = { casual: 1, given: 2, sworn: 3 }
+export const WEIGHTS: Record<PledgeWeight, number> = { casual: 1, given: 2, sworn: 3 }
 
 export interface PledgeChange {
   action: 'make' | 'keep' | 'break' | 'release' | 'extend' | 'fail'
+  /** Who made it, when it was made to this character (npcPledges.ts). */
+  by?: string
   /** Who it was made to. Nobody, for a vow to oneself or a god. */
   to?: string
   description: string
@@ -418,6 +420,8 @@ export function describePledges(
 
 export interface PledgeForSheet {
   id: string
+  /** Who made it, when it was made to this character and not by them. */
+  from?: string
   to: string | null
   text: string
   sworn: boolean

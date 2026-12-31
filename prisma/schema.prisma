@@ -626,6 +626,8 @@ model Campaign {
   // for this universe at creation (see lib/ai/worldExtras.ts).
   archetypes CampaignArchetype[]
   pledges    Pledge[]
+  pacts      Pact[]
+  npcPledges NpcPledge[]
   secrets    Secret[]
   leverage   Leverage[]
   lies       Lie[]
@@ -912,6 +914,78 @@ enum PledgeStatus {
   BROKEN
   RELEASED
   FAILED // it could no longer be kept
+}
+
+enum PactKind {
+  TRUCE // neither attacks the other
+  AID // each comes to the other's defense
+  GUARANTEE // the one who gives it comes to the other's defense
+}
+
+enum PactStatus {
+  OFFERED // waiting on a player who leads the other side
+  STANDING
+  KEPT // ran its course
+  BROKEN
+  REFUSED
+  ENDED // nobody left to hold to it, or an offer that lapsed
+}
+
+// What one faction has sworn to another. See lib/game/pacts.ts.
+model Pact {
+  id            String     @id @default(cuid())
+  campaignId    String
+  kind          PactKind
+  // Who offered it. A guarantee is given by them.
+  byFactionId   String
+  toFactionId   String
+  status        PactStatus @default(STANDING)
+  sinceTurn     Int        @default(0) // SIMULATION turn
+  untilTurn     Int        @default(0) // SIMULATION turn
+  turnSettled   Int? // SIMULATION turn
+  brokenById    String?
+  // Who has been called on to come and has not yet, and when, by SIMULATION
+  // turn and by SCENE turn: a player's silence is counted in scenes played.
+  calledId      String?
+  calledTurn    Int?
+  calledAtScene Int?
+  createdAt     DateTime   @default(now())
+
+  campaign  Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  byFaction Faction  @relation("PactsGiven", fields: [byFactionId], references: [id], onDelete: Cascade)
+  toFaction Faction  @relation("PactsReceived", fields: [toFactionId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId, status])
+  @@index([byFactionId])
+  @@index([toFactionId])
+}
+
+// A promise somebody made to a player character. See lib/game/npcPledges.ts.
+model NpcPledge {
+  id             String       @id @default(cuid())
+  campaignId     String
+  npcId          String
+  characterId    String
+  description    String
+  weight         Int          @default(2) // as Pledge.weight
+  status         PledgeStatus @default(OPEN)
+  outcome        String?
+  dueAtHours     Float? // on WorldMeta.totalElapsedGameHours
+  dueSince       Int? // SCENE turn the time came and they still meant to keep it
+  turnMade       Int          @default(0) // SCENE turn
+  turnSettled    Int? // SCENE turn
+  sceneMadeId    String?
+  sceneSettledId String?
+  toldAt         DateTime? // when the player heard it was broken
+  createdAt      DateTime     @default(now())
+
+  campaign  Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  npc       NPC       @relation(fields: [npcId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId, status])
+  @@index([characterId, status])
+  @@index([npcId])
 }
 
 // A promise a player character made. See lib/game/pledges.ts.
@@ -1507,6 +1581,7 @@ model Character {
   // they actually know about (WITNESSED vs. TOLD) — see EventWitness.
   eventWitnesses EventWitness[]
   pledges        Pledge[]
+  promisedTo     NpcPledge[]
   secrets        Secret[]       @relation("SecretsAbout")
   liesAbout      Lie[]          @relation("LiesAbout")
   liesHeard      LieHearer[]
@@ -1663,6 +1738,7 @@ model NPC {
   // @@unique([campaignId, name]) is case-sensitive while every writer
   // matches insensitively, which has already caused split rows there).
   pledgesOwed    Pledge[]
+  promisesMade   NpcPledge[]
   pledgesNeeding Pledge[]        @relation("PledgeNeeds")
   secrets        Secret[]        @relation("SecretsAbout")
   liesAbout      Lie[]           @relation("LiesAbout")
@@ -1929,9 +2005,11 @@ model Faction {
   // Real uniqueness enforced by a case-insensitive functional index
   // (migration 20260729030000_phase1b_schema_invariants) — see NPC's
   // identical comment for why this can't be a plain Prisma @@unique.
-  pledgesOwed Pledge[]
-  secrets     Secret[]
-  liesAbout   Lie[]
+  pledgesOwed   Pledge[]
+  pactsGiven    Pact[]   @relation("PactsGiven")
+  pactsReceived Pact[]   @relation("PactsReceived")
+  secrets       Secret[]
+  liesAbout     Lie[]
 
   missives FactionMissive[]
 

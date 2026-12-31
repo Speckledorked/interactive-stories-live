@@ -71,7 +71,7 @@ describe('GET', () => {
 
   it('lets any campaign member view any character', async () => {
     db.character.findUnique.mockResolvedValue({
-      id: 'char1', userId: 'someone-else', name: 'Rowan', capabilities: [], debts: [], pledges: [], factionStandings: [],
+      id: 'char1', userId: 'someone-else', name: 'Rowan', capabilities: [], debts: [], pledges: [], promisedTo: [], factionStandings: [],
       relationships: { npc1: { trust: -40 } },
     })
     const response = await GET(getRequest(), { params: { id: 'camp1', characterId: 'char1' } })
@@ -83,6 +83,7 @@ describe('GET', () => {
     db.campaign.findUnique.mockResolvedValue({ advancementTrack: null, calendarConfig: null, worldMeta: { totalElapsedGameHours: 48 } })
     db.character.findUnique.mockResolvedValue({
       id: 'char1', userId: 'player1', name: 'Rowan', capabilities: [], debts: [], factionStandings: [],
+      promisedTo: [],
       pledges: [{ id: 'p1', toName: 'Mira', description: 'Find her brother', weight: 3, status: 'OPEN', outcome: null, dueAtHours: 24, overdueSince: 4, turnSettled: null, sceneMadeId: 's1', sceneSettledId: null, endedByEventId: null },
         { id: 'p2', toName: null, description: 'Pay the ferryman', weight: 1, status: 'KEPT', outcome: null, dueAtHours: null, overdueSince: null, turnSettled: 3, sceneMadeId: null, sceneSettledId: 's2', endedByEventId: null }],
     })
@@ -108,7 +109,7 @@ describe('GET', () => {
     db.campaign.findUnique.mockResolvedValue({ advancementTrack: track })
     db.character.findUnique.mockResolvedValue({
       id: 'char1', userId: 'player1', name: 'Rowan', advancementTier: 'iron',
-      capabilities: [], debts: [], pledges: [], factionStandings: [],
+      capabilities: [], debts: [], pledges: [], promisedTo: [], factionStandings: [],
     })
     const body = await (await GET(getRequest(), { params: { id: 'camp1', characterId: 'char1' } })).json()
     expect(body.campaign.advancementTrack).toEqual(track)
@@ -122,7 +123,7 @@ describe('GET', () => {
   it('reports a campaign with no ladder as null, not as a missing field', async () => {
     db.campaign.findUnique.mockResolvedValue({ advancementTrack: null })
     db.character.findUnique.mockResolvedValue({
-      id: 'char1', userId: 'player1', name: 'Rowan', capabilities: [], debts: [], pledges: [], factionStandings: [],
+      id: 'char1', userId: 'player1', name: 'Rowan', capabilities: [], debts: [], pledges: [], promisedTo: [], factionStandings: [],
     })
     const body = await (await GET(getRequest(), { params: { id: 'camp1', characterId: 'char1' } })).json()
     expect(body.campaign).toEqual({ advancementTrack: null, harmTheme: null, statLabels: null })

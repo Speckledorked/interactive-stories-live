@@ -121,7 +121,7 @@ describeIfDb('holding a secret over somebody (real database)', () => {
         participants: { create: [{ factionId: vale.id, side: 'ATTACKER', joinedTurn: at }, { factionId: ash.id, side: 'DEFENDER', joinedTurn: at }] },
       },
     })
-    expect((await truce.tick(at + 1)).map((c) => c.field)).toEqual(['leverageUsed', 'peaceMade'])
+    expect((await truce.tick(at + 1)).map((c) => c.field)).toEqual(['leverageUsed', 'peaceMade', 'pactMade'])
     expect(await prisma.war.count({ where: { campaignId: truce.campaignId, status: 'ESCALATING' } })).toBe(0)
 
     const swap = await world()

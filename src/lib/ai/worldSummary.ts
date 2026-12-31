@@ -4,6 +4,8 @@
 // for small campaigns), moved out of worldState.ts's original single file.
 
 import { RULE_FOR_PROMPT } from './factionRuleForPrompt'
+import { pactsForPrompt } from '@/lib/game/pacts'
+import { NPC_PLEDGE_SELECT } from '@/lib/game/npcPledges'
 import { PLEDGE_SELECT } from '@/lib/game/pledges'
 import { loadPledgeNews } from '@/lib/game/pledgeNews'
 import { WAR_ARMIES_FOR_PROMPT } from './armiesForPrompt'
@@ -200,6 +202,7 @@ export async function buildOptimizedWorldSummary(
         // campaign was an unbounded prompt-growth risk with no cap at all.
         debts: { where: { status: 'OUTSTANDING' }, orderBy: { createdAt: 'desc' }, take: 20 },
         pledges: { where: { status: { in: ['OPEN', 'BROKEN', 'FAILED'] } }, orderBy: { createdAt: 'desc' }, take: 40, select: PLEDGE_SELECT },
+        promisedTo: { where: { status: { in: ['OPEN', 'BROKEN'] } }, orderBy: { createdAt: 'desc' }, take: 20, select: NPC_PLEDGE_SELECT },
         // Faction standing: social position, shown qualitatively.
         factionStandings: {
           include: { faction: { select: { name: true, isActive: true, isDiscovered: true } } }
@@ -352,7 +355,7 @@ CAMPAIGN OVERVIEW (${summary.campaignPhase} phase, ${summary.totalScenes} scenes
     // Include campaign summary in a special field (we'll handle this in the prompt)
     _campaignSummary: campaignSummaryText,
 
-    characters: mapCharactersForPrompt(promptCharacters, witnessByCharacterId, metNpcNames(allNpcs), worldMeta.totalElapsedGameHours, await loadPledgeNews(campaignId, promptCharacters.flatMap(c => c.pledges ?? [])), worldMeta.campaign?.statLabels),
+    characters: mapCharactersForPrompt(promptCharacters, witnessByCharacterId, metNpcNames(allNpcs), worldMeta.totalElapsedGameHours, await loadPledgeNews(campaignId, promptCharacters.flatMap(c => c.pledges ?? [])), worldMeta.campaign?.statLabels, worldMeta.currentTurnNumber),
 
     // Only relevant, discovered NPCs — fog of war: relevance alone isn't
     // enough, the party has to have actually encountered them.
@@ -393,6 +396,7 @@ CAMPAIGN OVERVIEW (${summary.campaignPhase} phase, ${summary.totalScenes} scenes
     // include discovered factions, same fog-of-war rule as everything else
     // here — a hidden faction joining a known war doesn't get outed by it.
     wars: mapWarsForPrompt(activeWars, allFactions, discoveredFactionIds, simTurn(worldMeta.simulationTurn), await loadWarOrigins(campaignId, activeWars)),
+    pacts: await pactsForPrompt(prisma, campaignId, worldMeta.simulationTurn),
 
     // Use compressed timeline from context manager
     recent_timeline_events: compressedTimeline
@@ -452,6 +456,7 @@ export async function buildWorldSummaryForAI(
         // Debt economy — see the optimized builder above. #221: same bound.
         debts: { where: { status: 'OUTSTANDING' }, orderBy: { createdAt: 'desc' }, take: 20 },
         pledges: { where: { status: { in: ['OPEN', 'BROKEN', 'FAILED'] } }, orderBy: { createdAt: 'desc' }, take: 40, select: PLEDGE_SELECT },
+        promisedTo: { where: { status: { in: ['OPEN', 'BROKEN'] } }, orderBy: { createdAt: 'desc' }, take: 20, select: NPC_PLEDGE_SELECT },
         // Faction standing — see the optimized builder above.
         factionStandings: {
           include: { faction: { select: { name: true, isActive: true, isDiscovered: true } } }
@@ -541,7 +546,7 @@ export async function buildWorldSummaryForAI(
       campaign.calendarConfig ? (campaign.calendarConfig as unknown as GeneratedCalendar) : null
     )),
 
-    characters: mapCharactersForPrompt(promptCharacters, witnessByCharacterId, metNpcNames(npcs), worldMeta.totalElapsedGameHours, await loadPledgeNews(campaignId, promptCharacters.flatMap(c => c.pledges ?? [])), campaign.statLabels),
+    characters: mapCharactersForPrompt(promptCharacters, witnessByCharacterId, metNpcNames(npcs), worldMeta.totalElapsedGameHours, await loadPledgeNews(campaignId, promptCharacters.flatMap(c => c.pledges ?? [])), campaign.statLabels, worldMeta.currentTurnNumber),
 
     npcs: mapNpcsForPrompt(discoveredNpcs, discoveredNpcNameById, npcWitnessByNpcId, withFeelings),
 
@@ -568,6 +573,7 @@ export async function buildWorldSummaryForAI(
     // Fog of war: only wars where both sides are discovered; ally counts
     // only include discovered factions.
     wars: mapWarsForPrompt(activeWars, factions, discoveredFactionIds, simTurn(worldMeta.simulationTurn), await loadWarOrigins(campaignId, activeWars)),
+    pacts: await pactsForPrompt(prisma, campaignId, worldMeta.simulationTurn),
   } as any
 
   // Return both world summary and entities for reuse in memory retrieval.

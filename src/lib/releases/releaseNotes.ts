@@ -44,6 +44,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'words-given',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Words given, kept and broken',
+    body: [
+      'Factions now swear things to each other: a truce, to come to each other’s defense, or to protect a weaker neighbor. When one is attacked, whoever swore to defend it is called on. Some come. Some do not.',
+      'A broken oath makes enemies. Leaders who hear of it stop trusting the one who broke it, and will not swear anything to them for a long time.',
+      'If you lead a faction, you can offer a pact, answer one or renounce one, in a scene or by letter. Your faction page says what is sworn. If you are called on and do nothing, your word is broken.',
+      'People keep track of what they promise you, too. Whether they come through depends on who they are and what they think of you. If they let you down, you will hear, and they owe you for it. Promises made to you are listed on your character page with your own.',
+    ],
+  },
+  {
     id: 'laws-you-can-feel',
     version: '1.4',
     date: '2026-12-31',

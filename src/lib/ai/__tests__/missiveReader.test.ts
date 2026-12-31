@@ -22,7 +22,7 @@ describe('parseLetter', () => {
 describe('letterPrompt', () => {
   it('lets what was said in person stand over the letter', () => {
     const said = letterPrompt({
-      faction: 'Vale', leader: 'Arden', text: 'Shut the borders.', laws: [], matter: null, war: null, cannot: ['bring back light dues yet'],
+      faction: 'Vale', leader: 'Arden', text: 'Shut the borders.', laws: [], matter: null, war: null, pacts: [], cannot: ['bring back light dues yet'],
       since: ['Vale opened its borders'], people, places: ['Ford'], factions: ['Ash'],
     })
     expect(said).toMatch(/Ordered in person since[^]*Vale opened its borders[^]*<letter>\nShut the borders\.\n<\/letter>/)

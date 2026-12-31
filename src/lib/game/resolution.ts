@@ -863,6 +863,7 @@ ${actionLines}
 
 Rules:
 - Only classify a move when the fiction has real stakes or opposition. Default to "no_roll" when in doubt.
+- Plainly saying yes or no to something already offered or asked is "no_roll", however much hangs on it: the choice is theirs, and the other side wants the answer. Haggling, or asking for more, can still be a move.
 - capability_key: if the action leans on one of the character's listed known abilities (or clearly on a specific learnable system, even one they lack), name it; else null.
 - faction_name: if the action is social/political leverage aimed at (or invoking the name/backing of) one of the listed FACTIONS — negotiating with its members, trading on its reputation, moving through its territory openly — name that faction exactly as listed; else null. Physical actions with no social dimension get null.
 - npc_name: if the action is aimed at persuading, appealing to, threatening, or otherwise leveraging ONE SPECIFIC NPC's personal opinion of the character (not their faction's) — name that NPC exactly as listed; else null. An action can name a faction OR an NPC OR neither, but naming both only makes sense if the character is explicitly working an individual within their own institution.

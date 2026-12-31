@@ -41,7 +41,8 @@ import type { FactionGoal } from '@prisma/client'
 import { HIGH_BAND_MIN, MEDIUM_BAND_MIN, band } from './factionTick'
 import { TickContext, TickHandlerResult, WorldChange, clamp, findRivalId } from './types'
 import { EVENT_CAUSES, warOver, type CauseRef } from './causes'
-import { TIE_INCLUDE, factionTies } from '../tieGraph'
+import { breakPacts, swear, wouldBetray, type Temper } from '../pacts'
+import { TIE_INCLUDE, factionTies, pairKey as tiePairKey } from '../tieGraph'
 import { sideStrength } from '../armies'
 import { biteOf } from '../terrain'
 import { decideArcDelta, decideArcResolution } from '../arc'
@@ -873,6 +874,14 @@ async function resolveWarProgress(
       originLocationId: war.contestedLocationId ?? null,
       relatedIds: [war.defenderFactionId, ...(war.contestedLocationId ? [war.contestedLocationId] : [])],
     })
+    // Neither could finish it, so they agree to stop. A player who leads one
+    // side has to agree to anything for themselves.
+    if (resolution.outcome === 'stalemate' && !war.attacker.leaderCharacterId && !war.defender.leaderCharacterId) {
+      changes.push(await swear(
+        { db: ctx.db, turn: ctx.turnNumber, dryRun: ctx.dryRun, causes: [{ type: 'faction.warResolved', involves: [war.attackerFactionId, war.defenderFactionId], within: 0 }] },
+        ctx.campaignId, 'TRUCE', war.attacker, war.defender, { origin: war.contestedLocationId }
+      ))
+    }
   }
 
   // #510: one write and one WorldChange per faction, against the single base
@@ -966,10 +975,17 @@ async function growWarCoalitions(
 
       if (candidateIds.size === 0) continue
 
-      const candidateFactions = await ctx.db.faction.findMany({
+      const allies = await ctx.db.faction.findMany({
         where: { id: { in: Array.from(candidateIds) }, campaignId: ctx.campaignId, isActive: true, leaderCharacterId: null },
         select: { id: true, name: true, military: true, influence: true },
       })
+      // Nobody joins a war against somebody they have sworn a truce or more to.
+      const enemies = war.participants.filter((p) => p.side !== side).map((p) => p.factionId)
+      const swornOff = new Set((await ctx.db.pact.findMany({
+        where: { campaignId: ctx.campaignId, status: 'STANDING', OR: [{ byFactionId: { in: enemies } }, { toFactionId: { in: enemies } }] },
+        select: { byFactionId: true, toFactionId: true },
+      })).flatMap((p) => [p.byFactionId, p.toFactionId]))
+      const candidateFactions = allies.filter((f) => !swornOff.has(f.id))
       if (candidateFactions.length === 0) continue
 
       // Joiners honor the same gates declarations do: a dovish leader, a
@@ -1092,11 +1108,13 @@ async function declareNewWars(ctx: TickContext, factionIdsAtWar: Set<string>): P
     select: { id: true, factionId: true, disposition: true },
   })
   const leaderAmbitionByFaction = new Map<string, number>()
+  const temperByFaction = new Map<string, Temper>()
   const leaderSelfPreservationByFaction = new Map<string, number>()
   for (const row of leaderRows) {
     if (!row.factionId || leaderAmbitionByFaction.has(row.factionId)) continue
     const disposition = parseDisposition(row.disposition)
     leaderAmbitionByFaction.set(row.factionId, disposition?.ambition ?? NEUTRAL_DISPOSITION.ambition)
+    temperByFaction.set(row.factionId, disposition ?? NEUTRAL_DISPOSITION)
     // The same disposition row already fetched for the ambition gate also
     // carries self-preservation — one read, two gates.
     leaderSelfPreservationByFaction.set(
@@ -1129,6 +1147,10 @@ async function declareNewWars(ctx: TickContext, factionIdsAtWar: Set<string>): P
       defaultedTurnsAgoByFaction.set(d.debtorFactionId, turnsAgo)
     }
   }
+
+  const swornPairs = new Set((await ctx.db.pact.findMany({
+    where: { campaignId: ctx.campaignId, status: 'STANDING' }, select: { byFactionId: true, toFactionId: true },
+  })).map((p) => tiePairKey(p.byFactionId, p.toFactionId)))
 
   for (const defender of factions) {
     if (factionIdsAtWar.has(defender.id)) continue
@@ -1197,6 +1219,13 @@ async function declareNewWars(ctx: TickContext, factionIdsAtWar: Set<string>): P
       continue
     }
 
+    // What was sworn holds, unless this leader is somebody who breaks it.
+    const isSworn = swornPairs.has(tiePairKey(attacker.id, defender.id))
+    if (isSworn && !wouldBetray(temperByFaction.get(attacker.id) ?? NEUTRAL_DISPOSITION, thinksItFailing)) {
+      console.log(`  🕊️ ${attacker.name} vs ${defender.name}: held back by what was sworn`)
+      continue
+    }
+
     const prizeLocation = locations.find((l) => l.id === decision.contestedLocationId)
 
     if (!ctx.dryRun) {
@@ -1239,6 +1268,10 @@ async function declareNewWars(ctx: TickContext, factionIdsAtWar: Set<string>): P
     }
     // Acting on what it was told, true or not: the news itself is a cause.
     if (thinksItFailing) change.causes = [...EVENT_CAUSES['faction.warDeclared'](change, change.relatedIds!), ...heard(believed)]
+    if (isSworn) {
+      changes.push(...(await breakPacts({ db: ctx.db, turn: ctx.turnNumber, dryRun: ctx.dryRun }, ctx.campaignId, attacker, defender, 'it has gone to war on it')))
+      change.causes = [...(change.causes ?? EVENT_CAUSES['faction.warDeclared'](change, change.relatedIds!)), { type: 'faction.pactBroken', involves: [attacker.id, defender.id], within: 0 }]
+    }
     changes.push(change)
   }
 

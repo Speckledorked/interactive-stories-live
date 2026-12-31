@@ -13,6 +13,7 @@
 import type { Prisma } from '@prisma/client'
 import { TickContext, TickHandlerResult, WorldChange } from './types'
 import { EVENT_TEXT, OVERDUE_GRACE_SCENES, pledgeHolder, reactToPledge, settlePledge } from '../pledges'
+import { whenDue } from '../npcPledges'
 import { regardMap, type RegardMap } from '../regard'
 import type { CauseRef } from './causes'
 
@@ -44,11 +45,13 @@ export async function tickPledges(ctx: TickContext): Promise<TickHandlerResult> 
     },
     orderBy: { id: 'asc' },
   })
-  if (pledges.length === 0) return { changes: [] }
+  const promisers = await ctx.db.npcPledge.findMany({ where: { campaignId: ctx.campaignId, status: 'OPEN', npc: { isAlive: false } }, select: { npcId: true } })
+  const heardOf = await whoHeardOfDeaths(ctx, [
+    ...pledges.flatMap((p) => [p.needsNpc, p.toNpc]).flatMap((n) => (n && !n.isAlive ? [n.id] : [])), ...promisers.map((p) => p.npcId),
+  ])
 
-  const heardOf = await whoHeardOfDeaths(ctx, pledges.flatMap((p) => [p.needsNpc, p.toNpc]).flatMap((n) => (n && !n.isAlive ? [n.id] : [])))
-
-  const changes: WorldChange[] = []
+  // What others have promised a character comes due too.
+  const changes: WorldChange[] = await whenDue(ctx, meta.currentTurnNumber, meta.totalElapsedGameHours, heardOf)
   const feelings = new Map<string, RegardMap>()
   for (const pledge of pledges) {
     const { character, needsNpc, toNpc } = pledge

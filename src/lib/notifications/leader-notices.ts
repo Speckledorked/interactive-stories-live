@@ -11,26 +11,37 @@ import { NotificationService } from './notification-service'
 const OF_WAR: Record<string, string> = {
   warDeclared: 'You are at war', warJoined: 'A new enemy', warLeft: 'An ally has gone home',
   peaceOffered: 'They offer peace', peaceRefused: 'No peace yet', peaceMade: 'The war is over',
+  pactOffered: 'You have an offer', pactRefused: 'They said no', pactMade: 'Sworn', pactKept: 'Their word was good',
+  pactCalled: 'You are called on', pactBroken: 'They broke their word',
+}
+const ASKS: Record<string, string> = {
+  peaceOffered: ' is waiting for your answer. Give it in a scene.', pactOffered: ' is waiting for your answer. Give it in a scene, or by letter.',
+  pactCalled: ' gave its word. Go to war beside them, or it is broken, and people will hear of it.',
 }
 
+const QUIET = ['peaceRefused', 'pactRefused', 'pactMade', 'pactKept']
+
 /** Tell players who lead a faction in it what somebody else has decided about
- *  their war. `by` is whoever decided, who does not need telling. */
-export async function tellOfWar(campaignId: string, changes: WorldChange[], by?: string): Promise<void> {
+ *  their war. `by` is whoever decided, who does not need telling. In a world
+ *  turn, a player breaks a pact only by saying nothing, and is told so. */
+export async function tellOfWar(campaignId: string, changes: WorldChange[], by?: string, worldTurn = false): Promise<void> {
+  const bySilence = (c: WorldChange) => worldTurn && c.field === 'pactBroken'
   const news = changes.filter((c) => c.entityType === 'FACTION' && c.field in OF_WAR)
   if (news.length === 0) return
   try {
     const led = await prisma.faction.findMany({
-      where: { campaignId, id: { in: news.flatMap((c) => c.relatedIds ?? []) }, leaderCharacterId: { not: null } },
+      where: { campaignId, id: { in: news.flatMap((c) => [...(c.relatedIds ?? []), ...(bySilence(c) ? [c.entityId] : [])]) }, leaderCharacterId: { not: null } },
       select: { id: true, name: true, leaderCharacter: { select: { id: true, userId: true } } },
     })
     for (const change of news) {
       for (const f of led) {
-        if (!change.relatedIds?.includes(f.id) || change.entityId === f.id || f.leaderCharacter!.id === by) continue
-        const helping = change.field === 'warJoined' && change.relatedIds[0] === f.id
+        const ours = change.entityId === f.id && bySilence(change)
+        if (!ours && (!change.relatedIds?.includes(f.id) || change.entityId === f.id || f.leaderCharacter!.id === by)) continue
+        const helping = change.field === 'warJoined' && change.relatedIds?.[0] === f.id
         await NotificationService.createNotification({
-          type: 'WORLD_EVENT', userId: f.leaderCharacter!.userId, campaignId, priority: change.field === 'peaceRefused' ? 'NORMAL' : 'HIGH',
-          title: helping ? 'A new ally' : OF_WAR[change.field],
-          message: `${change.reason}.${change.field === 'peaceOffered' ? ` ${f.name} is waiting for your answer. Give it in a scene.` : ''}`,
+          type: 'WORLD_EVENT', userId: f.leaderCharacter!.userId, campaignId, priority: QUIET.includes(change.field) ? 'NORMAL' : 'HIGH',
+          title: ours ? 'Your word is broken' : helping ? 'A new ally' : OF_WAR[change.field],
+          message: `${change.reason}.${change.field in ASKS ? ` ${f.name}${ASKS[change.field]}` : ''}`,
           actionUrl: `/campaigns/${campaignId}/characters/${f.leaderCharacter!.id}#faction`,
         })
       }
@@ -74,7 +85,7 @@ export async function tellOfAnswer(letter: { campaignId: string; characterId: st
 }
 
 export async function tellLeaders(campaignId: string, changes: WorldChange[]): Promise<void> {
-  await tellOfWar(campaignId, changes)
+  await tellOfWar(campaignId, changes, undefined, true)
   try {
     const waiting = await prisma.factionMatter.findMany({
       where: { outcome: null, leaderToldAt: null, faction: { campaignId, leaderCharacterId: { not: null } } },

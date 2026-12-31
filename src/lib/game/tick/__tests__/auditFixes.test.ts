@@ -15,6 +15,7 @@ vi.mock('@/lib/prisma', () => ({
     // Population flight events feed faction stability (last turn's exodus).
     populationFlightEvent: { findMany: vi.fn(async () => []) },
     // Wars pin rivalries: tickFactionRelationships reads active wars.
+    pact: { findMany: () => Promise.resolve([]), findFirst: () => Promise.resolve(null), create: () => Promise.resolve({}) },
     war: { findMany: vi.fn(async () => []) },
     // Defaults strain relationships: tickFactionRelationships reads last
     // turn's DEFAULTED debts.

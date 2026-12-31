@@ -6,6 +6,7 @@
 
 import type { FactionLawKind, Prisma } from '@prisma/client'
 import { LAWS, MOST_LAWS, campOf, type Camp } from './laws'
+import { breakPacts, swear } from './pacts'
 import { LAW_SETTLES, RuleError, followers, sway, type Ruled, type Ruling } from './rule'
 import { canonicalPair } from './tieGraph'
 import type { CauseRef } from './tick/causes'
@@ -81,13 +82,20 @@ export async function declareWar(r: Ruling, f: Ruled, on: { placeId: string; hol
   // Turning on an ally sits badly with those who think a word is a word.
   await landsWith(r, f, { SWORDS: 1, COMMONS: -1, ...(tie?.type === 'ALLY' ? { ORDER: -1 } : {}) })
 
+  const betrayal = await breakPacts(r, campaignId, f, enemy, 'it has gone to war on it')
+  const because = betrayal.length > 0 ? { causes: [{ type: 'faction.pactBroken', involves: [f.id, enemy.id], within: 0 }] as CauseRef[] } : {}
   const theirs = await warOf(db, enemy.id)
   if (theirs) {
     const side = theirs.participants.find((p) => p.factionId === enemy.id)!.side === 'ATTACKER' ? 'DEFENDER' : 'ATTACKER'
     await db.warParticipant.create({ data: { warId: theirs.id, factionId: f.id, side, joinedTurn: turn } })
     const [ally, foe] = side === 'ATTACKER' ? [theirs.attacker, theirs.defender] : [theirs.defender, theirs.attacker]
-    return [news(f, 'warJoined', 'at peace', `at war (${side.toLowerCase()})`, `${f.name} joins the war against ${foe.name}, on the side of ${ally.name}`, {
+    // Everybody already on that side is an enemy now, sworn to or not.
+    for (const p of theirs.participants) {
+      if (p.side !== side && p.factionId !== enemy.id) betrayal.push(...(await breakPacts(r, campaignId, f, p.faction, 'it has gone to war on it')))
+    }
+    return [...betrayal, news(f, 'warJoined', 'at peace', `at war (${side.toLowerCase()})`, `${f.name} joins the war against ${foe.name}, on the side of ${ally.name}`, {
       originLocationId: theirs.contestedLocationId, relatedIds: [ally.id, foe.id],
+      causes: [...(because.causes ?? []), { type: 'faction.pactCalled', involves: [f.id, ally.id], within: 20 }, { type: 'faction.warDeclared', involves: [ally.id, foe.id] }],
     })]
   }
   await db.war.create({
@@ -98,8 +106,8 @@ export async function declareWar(r: Ruling, f: Ruled, on: { placeId: string; hol
     },
   })
   if (prize) await db.location.update({ where: { id: prize.id }, data: { isContested: true } })
-  return [news(f, 'warDeclared', 'at peace', 'at war', `${f.name} declares war on ${enemy.name}${prize ? ` over ${prize.name}` : ''}`, {
-    originLocationId: prize?.id ?? null, relatedIds: [enemy.id, ...(prize ? [prize.id] : [])],
+  return [...betrayal, news(f, 'warDeclared', 'at peace', 'at war', `${f.name} declares war on ${enemy.name}${prize ? ` over ${prize.name}` : ''}`, {
+    originLocationId: prize?.id ?? null, relatedIds: [enemy.id, ...(prize ? [prize.id] : [])], ...because,
   })]
 }
 
@@ -169,7 +177,7 @@ export async function seekPeace(r: Ruling, f: Ruled, agreed = false): Promise<Wo
   return [news(f, 'peaceMade', 'at war', 'at peace', `${f.name} and ${them.name} have made peace, and each keeps what it holds`, {
     originLocationId: war.contestedLocationId, relatedIds: [them.id, ...(war.contestedLocationId ? [war.contestedLocationId] : [])],
     causes: [...(onOffer ? [offered(them.id)] : []), { type: ['faction.warDeclared'], involves: [f.id, them.id] }],
-  })]
+  }), await swear({ db, turn, causes: [{ type: 'faction.peaceMade', involves: [f.id, them.id], within: 0 }] }, f.campaignId, 'TRUCE', f, them)]
 }
 
 export async function refusePeace(r: Ruling, f: Ruled): Promise<WorldChange[]> {

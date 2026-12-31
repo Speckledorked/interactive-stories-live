@@ -13,6 +13,7 @@ vi.mock('@/lib/prisma', () => ({
     populationFlightEvent: { findMany: vi.fn(async () => []) },
     // tickFactions batches escalating wars for the war-losing collapse
     // pressure and the at-war goal override.
+    pact: { findMany: () => Promise.resolve([]), findFirst: () => Promise.resolve(null), create: () => Promise.resolve({}) },
     war: { findMany: vi.fn(async () => []) },
   },
 }))

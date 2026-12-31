@@ -7,6 +7,7 @@ import { getUser } from '@/lib/auth'
 import { validateStats } from '@/lib/game/advancement'
 import { summarizeCapabilities } from '@/lib/game/capabilities'
 import { summarizeDebts } from '@/lib/game/debts'
+import { NPC_PLEDGE_SELECT, promisedForSheet } from '@/lib/game/npcPledges'
 import { PLEDGE_SELECT, pledgesForSheet } from '@/lib/game/pledges'
 import { loadPledgeEndings, loadPledgeNews } from '@/lib/game/pledgeNews'
 import type { GeneratedCalendar } from '@/lib/game/calendar'
@@ -77,6 +78,7 @@ export async function GET(
           capabilities: { include: { capability: true } },
           debts: { where: { status: 'OUTSTANDING' }, orderBy: { createdAt: 'asc' } },
           pledges: { orderBy: { createdAt: 'desc' }, take: 60, select: PLEDGE_SELECT },
+          promisedTo: { orderBy: { createdAt: 'desc' }, take: 40, select: NPC_PLEDGE_SELECT },
           factionStandings: {
             include: { faction: { select: { name: true, isActive: true, isDiscovered: true } } }
           }
@@ -94,7 +96,7 @@ export async function GET(
     // Knowledge-relative sheet: ship qualitative bands + hints only — raw
     // proficiency numbers and raw rows never leave the server (fog of war
     // applied to your own character). Debts ship in diegetic summary form.
-    const { capabilities: capabilityRows, debts: debtRows, pledges: pledgeRows, factionStandings: standingRows, ...characterFields } = withoutHiddenFeelings(character)
+    const { capabilities: capabilityRows, debts: debtRows, pledges: pledgeRows, promisedTo, factionStandings: standingRows, ...characterFields } = withoutHiddenFeelings(character)
     const capabilitySummary = summarizeCapabilities(capabilityRows)
     const debtSummary = summarizeDebts(debtRows)
     // Qualitative labels only; undiscovered/inactive factions filtered.
@@ -106,7 +108,7 @@ export async function GET(
       ...characterFields,
       capabilitySummary,
       debtSummary,
-      promises: pledgesForSheet(
+      promises: [...pledgesForSheet(
         pledgeRows,
         campaignRow?.worldMeta?.totalElapsedGameHours ?? 0,
         (campaignRow?.calendarConfig as unknown as GeneratedCalendar) ?? null,
@@ -115,7 +117,10 @@ export async function GET(
           ? await loadPledgeNews(campaignId, pledgeRows)
           : undefined,
         await loadPledgeEndings(campaignId, character.id)
-      ),
+      ), ...promisedForSheet(
+        promisedTo, campaignRow?.worldMeta?.totalElapsedGameHours ?? 0,
+        (campaignRow?.calendarConfig as unknown as GeneratedCalendar) ?? null
+      )],
       standingSummary,
       // Nested rather than flattened: `advancementTrack` is the campaign's and
       // `advancementTier` is the character's, and merging them into one flat

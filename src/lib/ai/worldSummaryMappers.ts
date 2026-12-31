@@ -27,6 +27,7 @@ import { parseKnowledgeState } from '@/lib/game/knowledge'
 import { simTurn, turnsElapsed, type SimTurn } from '@/lib/game/turnClock'
 import { inventoryValue, describeWealth } from '@/lib/game/itemValue'
 import { summarizeDebts } from '@/lib/game/debts'
+import { promisedForPrompt } from '@/lib/game/npcPledges'
 import { describePledges } from '@/lib/game/pledges'
 import type { PledgeNews } from '@/lib/game/pledgeNews'
 import { summarizeStandings } from '@/lib/game/standing'
@@ -94,7 +95,9 @@ export function mapCharactersForPrompt(
   npcNameById: ReadonlyMap<string, string> = new Map(),
   nowHours = 0,
   pledgeNews?: PledgeNews,
-  statLabels?: unknown
+  statLabels?: unknown,
+  /** SCENE turn. */
+  scene = 0
 ) {
   return characters.map(c => ({
     id: c.id,
@@ -137,6 +140,7 @@ export function mapCharactersForPrompt(
     // a real roll modifier (see debtModifier in lib/game/debts.ts).
     debts: summarizeDebts(c.debts),
     promises: describePledges(c.pledges, nowHours, pledgeNews),
+    promised: promisedForPrompt(c.promisedTo, nowHours, scene),
     // Qualitative carried wealth (#44/#47). A band, never a number, the
     // same discipline capabilities and corruption already follow — it
     // tells the narrator whether these are people who can buy their way

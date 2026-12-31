@@ -4,6 +4,7 @@ vi.mock('@/lib/prisma', () => ({
   prisma: {
     faction: { findMany: vi.fn() },
     factionTie: { findMany: vi.fn() },
+    pact: { findMany: () => Promise.resolve([]), findFirst: () => Promise.resolve(null), create: () => Promise.resolve({}) },
     war: { findMany: vi.fn() },
     nPC: { findMany: vi.fn(async () => []) },
     npcTie: { findMany: vi.fn(async () => []) },

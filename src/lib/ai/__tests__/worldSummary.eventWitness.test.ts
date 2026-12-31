@@ -16,6 +16,7 @@ vi.mock('@/lib/prisma', () => ({
     faction: { findMany: vi.fn() },
     location: { findMany: vi.fn() },
     clock: { findMany: vi.fn() },
+    pact: { findMany: () => Promise.resolve([]), findFirst: () => Promise.resolve(null), create: () => Promise.resolve({}) },
     war: { findMany: vi.fn() },
     quest: { findMany: vi.fn() },
     scene: { findMany: vi.fn() },

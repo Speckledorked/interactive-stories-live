@@ -264,6 +264,8 @@ export const DebtChangeSchema = z.object({
 // A promise this character made, or the end of one (lib/game/pledges.ts).
 export const PromiseChangeSchema = z.object({
   action: z.enum(['make', 'keep', 'break', 'release', 'extend', 'fail']),
+  // Who made it, when it was made TO this character (lib/game/npcPledges.ts).
+  by: z.string().max(SHORT_TEXT).optional(),
   to: z.string().max(SHORT_TEXT).optional(),
   description: z.string(),
   weight: z.enum(['casual', 'given', 'sworn']).optional(),
@@ -518,6 +520,13 @@ export const FactionChangesSchema = z.object({
       action: z.enum(['DECLARE_WAR', 'SEEK_PEACE', 'REFUSE_PEACE', 'MARCH', 'FOLLOW_WAR']),
       place: z.string().max(SHORT_TEXT).optional(),
       faction: z.string().max(SHORT_TEXT).optional(),
+      agreed: z.boolean().optional()
+    }).optional(),
+    // What the player character who leads it swears to another faction, or stops swearing (lib/game/pacts.ts).
+    pact_order: z.object({
+      action: z.enum(['OFFER', 'ACCEPT', 'REFUSE', 'BREAK']),
+      kind: z.enum(['TRUCE', 'AID', 'PROTECT_THEM', 'PROTECT_US']).optional(),
+      faction: z.string().max(SHORT_TEXT),
       agreed: z.boolean().optional()
     }).optional()
   })

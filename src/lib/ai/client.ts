@@ -229,6 +229,7 @@ export interface AIGMResponse {
         }>
         // Promises made, kept or broken — see lib/game/pledges.ts.
         promise_changes?: Array<{
+          by?: string
           action: 'make' | 'keep' | 'break' | 'release' | 'extend' | 'fail'
           to?: string
           description: string
@@ -274,6 +275,7 @@ export interface AIGMResponse {
         matter_answer?: Answer
         new_leader?: string
         war_order?: { action: 'DECLARE_WAR' | 'SEEK_PEACE' | 'REFUSE_PEACE' | 'MARCH' | 'FOLLOW_WAR'; place?: string; faction?: string; agreed?: boolean }
+        pact_order?: { action: 'OFFER' | 'ACCEPT' | 'REFUSE' | 'BREAK'; kind?: 'TRUCE' | 'AID' | 'PROTECT_THEM' | 'PROTECT_US'; faction: string; agreed?: boolean }
       }
     }>
     location_changes?: Array<{
@@ -458,6 +460,8 @@ export interface AIGMRequest {
       }
       // Promises still open, and the latest ones broken (lib/game/pledges.ts).
       promises?: { open: string[]; broken: string[]; untold: string[] }
+      /** What others have promised them (lib/game/npcPledges.ts). */
+      promised?: string[]
       // Social position with discovered active factions (see standing.ts).
       standings?: Array<{ faction: string; label: string }>
       // Qualitative corruption state — only set when the campaign has a
@@ -576,6 +580,8 @@ export interface AIGMRequest {
       peace_offer?: string
       how_it_began?: string
     }>
+    /** What factions have sworn to each other (lib/game/pacts.ts). */
+    pacts?: string[]
     // Open quests, so the AI progresses/closes existing undertakings
     // instead of re-registering or forgetting them.
     quests?: Array<{

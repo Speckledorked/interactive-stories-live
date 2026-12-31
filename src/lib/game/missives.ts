@@ -8,6 +8,7 @@
 
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { pactsForLeader } from './pacts'
 import { RULE_FOR_PROMPT, courtForPrompt } from '@/lib/ai/factionRuleForPrompt'
 import { readLetter } from '@/lib/ai/missiveReader'
 import { tellOfAnswer, tellOfWar } from '@/lib/notifications/leader-notices'
@@ -109,10 +110,11 @@ async function open(id: string, turn: SimTurn): Promise<void> {
     return
   }
 
-  const [factions, places, war, since] = await Promise.all([
+  const [factions, places, war, pacts, since] = await Promise.all([
     prisma.faction.findMany({ where: { campaignId, isActive: true }, orderBy: [{ threatLevel: 'desc' }, { id: 'asc' }] }),
     prisma.location.findMany({ where: { campaignId, world: null, isDiscovered: true }, select: { name: true }, orderBy: { name: 'asc' }, take: MOST_NAMES }),
     warRoom(prisma, f.id),
+    pactsForLeader(prisma, f.id, turn),
     prisma.worldEvent.findMany({
       where: { campaignId, targetId: f.id, origin: 'sceneResolution', significant: true, createdAt: { gt: letter.createdAt } }, orderBy: { createdAt: 'asc' }, take: 8, select: { reason: true },
     }),
@@ -122,7 +124,7 @@ async function open(id: string, turn: SimTurn): Promise<void> {
     faction: f.name, leader: letter.character.name, text: letter.text, laws: f.laws.map((l) => LAWS[l.kind].label),
     matter,
     war: war ? `${war.name}, against ${war.against.join(' and ')}. ${war.standing}${war.offer === 'THEIRS' ? ' They are offering peace.' : ''}` : null,
-    cannot, since: since.flatMap((e) => e.reason ?? []),
+    pacts, cannot, since: since.flatMap((e) => e.reason ?? []),
     people: f.members.map((m) => ({ name: m.name, about: `${moodOf(loyaltyOf(m)).toLowerCase()}, wants ${CAMPS[campOf(m)].wants}${m.voice ? `. Speaks like this: ${m.voice}` : ''}` })),
     places: places.map((p) => p.name),
     factions: factions.filter((o) => o.isDiscovered && o.id !== f.id).slice(0, MOST_NAMES).map((o) => o.name),

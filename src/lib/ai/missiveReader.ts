@@ -17,6 +17,8 @@ export interface Letter {
   /** Somebody's request, or their bid to lead, still waiting on an answer. */
   matter: string | null
   war: string | null
+  /** What it has sworn, and offers waiting. */
+  pacts: string[]
   cannot: string[]
   /** What the leader has ordered in person since writing. */
   since: string[]
@@ -25,7 +27,7 @@ export interface Letter {
   factions: string[]
 }
 
-const Orders = FactionChangesSchema.shape.changes.pick({ goal: true, law_changes: true, matter_answer: true, war_order: true, current_plan: true })
+const Orders = FactionChangesSchema.shape.changes.pick({ goal: true, law_changes: true, matter_answer: true, war_order: true, pact_order: true, current_plan: true })
 export type LetterOrders = z.infer<typeof Orders>
 export interface LetterRead { orders: LetterOrders; reader: string | null; answer: string }
 
@@ -37,7 +39,7 @@ export function letterPrompt(l: Letter): string {
   const lines = (title: string, items: string[]) => (items.length > 0 ? `\n${title}:\n${items.map((i) => `- ${i}`).join('\n')}\n` : '')
   return `${l.faction} is led by ${l.leader}, who is not there.
 Its laws: ${l.laws.join(', ') || 'none'}
-${l.matter ? `Before the leader: ${l.matter}\n` : ''}${l.war ? `At war: ${l.war}\n` : 'At peace.\n'}${lines('Its people', l.people.map((p) => `${p.name}: ${p.about}`))}${lines('The leader cannot', l.cannot)}${lines('Ordered in person since the letter was written, and standing over anything it says to the contrary', l.since)}
+${l.matter ? `Before the leader: ${l.matter}\n` : ''}${l.war ? `At war: ${l.war}\n` : 'At peace.\n'}${lines('What it has sworn', l.pacts)}${lines('Its people', l.people.map((p) => `${p.name}: ${p.about}`))}${lines('The leader cannot', l.cannot)}${lines('Ordered in person since the letter was written, and standing over anything it says to the contrary', l.since)}
 Places: ${l.places.join(', ')}
 Other factions: ${l.factions.join(', ')}
 
@@ -49,6 +51,7 @@ ${l.text}
 - law_changes: [{ law, change: ENACT or REPEAL }]. law is one of ${LAW_KINDS.map((k) => `${k} (${LAWS[k].does})`).join(' ')}
 - matter_answer: only for what is before the leader. GRANT or REFUSE a request; FACE (settle it openly), BUY_OFF, CAST_OUT or STEP_DOWN for somebody trying to take over
 - war_order: { action: DECLARE_WAR, place or faction }, { action: SEEK_PEACE } to offer or accept peace, { action: REFUSE_PEACE }, { action: MARCH, place } to send the army somewhere, { action: FOLLOW_WAR } to send it back to the fighting. Exact names from the lists above
+- pact_order: { action: OFFER, kind, faction } to offer to swear something, { action: ACCEPT or REFUSE, faction } to answer an offer waiting on the leader, { action: BREAK, faction } to go back on what was sworn. kind is TRUCE, AID (each defends the other), PROTECT_THEM or PROTECT_US
 - goal: EXPAND, DEFEND, ENRICH, DESTABILIZE_RIVAL or CONSOLIDATE, only if the letter turns the whole faction to a new purpose
 - current_plan: one sentence on anything else it asks of them, as what they are now doing about it
 2. "reader": the exact name of whichever of its people would open it and answer. Never somebody the letter sends away. Null if there is nobody.
@@ -70,6 +73,7 @@ export function parseLetter(raw: unknown, letter: Pick<Letter, 'people'>): Lette
   const found = orders as LetterOrders
   // Nobody can say yes to peace for the other side by post.
   if (found.war_order) delete found.war_order.agreed
+  if (found.pact_order) delete found.pact_order.agreed
   const reader = letter.people.find((p) => p.name.toLowerCase() === String(r!.reader ?? '').trim().toLowerCase())?.name ?? null
   return { orders: found, reader, answer }
 }

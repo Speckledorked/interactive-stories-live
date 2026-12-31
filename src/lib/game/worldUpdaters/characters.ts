@@ -45,6 +45,7 @@ import { feel, importanceForRegard, regardMap, type RegardMap } from '../regard'
 import type { WorldChange } from '../tick/types'
 import { applyDebtChanges, debtChangeFromConsequence, DebtChange } from '../debts'
 import { applyStandingChanges } from '../standing'
+import { applyNpcPledges } from '../npcPledges'
 import { applyPledgeChanges, findPledge, type PledgeChange } from '../pledges'
 import { checkCorruptionGate, hasCorruptionGate, describeRefusal } from '../corruptionGates'
 import { checkConditionGate, describeConditionRefusal } from '../conditionGates'
@@ -1128,7 +1129,10 @@ export async function applyCharacterChanges(
 
     // Promises made, kept or broken — see lib/game/pledges.ts. After the
     // scene's own relationship changes, so both land on the same map.
-    const pledgeChanges = [...(pcChange.changes.promise_changes || []), ...consequencePledges]
+    const isTheirs = (c: PledgeChange) => !!c.by && c.by.trim().toLowerCase() !== character.name.toLowerCase()
+    const promises: PledgeChange[] = pcChange.changes.promise_changes || []
+    worldChanges.push(...await applyNpcPledges(tx, { campaignId, character, sceneId }, promises.filter(isTheirs), currentTurnNumber))
+    const pledgeChanges = [...promises.filter((c) => !isTheirs(c)), ...consequencePledges]
     if (pledgeChanges.length > 0) {
       const relationships: RegardMap = {
         ...regardMap((updateData.relationships as unknown) ?? character.relationships),

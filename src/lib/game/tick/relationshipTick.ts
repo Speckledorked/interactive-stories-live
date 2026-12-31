@@ -26,7 +26,8 @@ import { FactionRelationshipEntry, TickContext, TickHandlerResult, band } from '
 import { warOver, type CauseRef } from './causes'
 import { tickPairwiseTies } from './relationshipEngine'
 import { rosterFactionFilter } from './capOrdering'
-import { edgesFromFactionRows } from '../tieGraph'
+import { faithless } from '../pacts'
+import { edgesFromFactionRows, pairKey as tiePairKey } from '../tieGraph'
 import { BeliefVector, parseBeliefVector } from './beliefTick'
 
 export type RelationshipType = 'RIVAL' | 'ALLY' | 'NEUTRAL'
@@ -50,7 +51,12 @@ export type { FactionRelationshipEntry }
  * Why a RIVAL tie was pinned rather than decided from goals — threaded
  * through the engine's `meta` so the change reason can say so.
  */
-export type RivalryPin = 'war' | 'belief'
+export type RivalryPin = 'war' | 'belief' | 'betrayal'
+
+/** Turns a broken pact makes enemies of the two sides, and turns it weighs on
+ *  how whoever hears of it feels about the oathbreaker. */
+const BETRAYED_FOR = 10
+const SHOCKED_FOR = 5
 
 /**
  * Two factions count as ideological enemies when their belief vectors are
@@ -226,6 +232,16 @@ export async function tickFactionRelationships(ctx: TickContext): Promise<TickHa
   }
   const leaderIds = [...factionByLeader.keys()]
   const believes = await whatLeadersBelieve(ctx, leaders)
+  const { betrayed, heardOf } = await faithless(ctx.db, ctx.campaignId, ctx.turnNumber, leaders)
+  const betrayal = (a: string, b: string) => {
+    const done = betrayed.get(tiePairKey(a, b))
+    return done && done.turn >= ctx.turnNumber - BETRAYED_FOR ? done : undefined
+  }
+  /** Which of the two has heard that the other breaks their word. */
+  const appalled = (a: string, b: string) => [[a, b], [b, a]].flatMap(([one, other]) => {
+    const news = heardOf(one, other)
+    return news && news.turn >= ctx.turnNumber - SHOCKED_FOR ? [{ by: one, at: other, ...news }] : []
+  })[0]
   const leaderTieRows = leaderIds.length > 1
     ? await ctx.db.npcTie.findMany({
         where: { campaignId: ctx.campaignId, npcAId: { in: leaderIds }, npcBId: { in: leaderIds } },
@@ -274,10 +290,11 @@ export async function tickFactionRelationships(ctx: TickContext): Promise<TickHa
     isValidOtherId: (otherId) => activeFactionIds.has(otherId),
     decide: (a, b) => {
       const { type, pin } = weigh(a, b)
+      if (pin !== 'war' && betrayal(a.id, b.id)) return { type: 'RIVAL', meta: 'betrayal' }
       // A fresh default strains this pair one step toward hostility —
       // applied to the decided type so the engine's upsert/delete/change
       // machinery treats the strained result as the honest decision.
-      if (defaultedPairKeys.has(pairKey(a.id, b.id)) || liedPairs.has(pairKey(a.id, b.id))) {
+      if (defaultedPairKeys.has(pairKey(a.id, b.id)) || liedPairs.has(pairKey(a.id, b.id)) || appalled(a.id, b.id)) {
         return { type: strainOneStep(type), meta: pin }
       }
       return { type, meta: pin }
@@ -291,6 +308,11 @@ export async function tickFactionRelationships(ctx: TickContext): Promise<TickHa
       const strained = defaultedPairKeys.has(pairKey(a.id, b.id))
       const lied = liedPairs.has(pairKey(a.id, b.id))
       const leaderTie = leaderTieByPair.get(pairKey(a.id, b.id))
+      const shock = appalled(a.id, b.id)
+      if (shock && previous.type === 'ALLY') {
+        const [by, at] = shock.by === a.id ? [a, b] : [b, a]
+        return { reason: `${by.name} no longer counts ${at.name} an ally, having heard that it broke its word`, significant: true, causes: [{ eventId: shock.eventId }] }
+      }
       const news = swayedBy(a, b)
       if (!strained && !lied && news.length > 0 && previous.type === 'ALLY') {
         return {
@@ -320,6 +342,14 @@ export async function tickFactionRelationships(ctx: TickContext): Promise<TickHa
     buildNewChange: (a, b, freshType, meta) => {
       const strained = defaultedPairKeys.has(pairKey(a.id, b.id))
       const lied = liedPairs.has(pairKey(a.id, b.id))
+      const shock = freshType === 'RIVAL' && !meta ? appalled(a.id, b.id) : undefined
+      if (shock) {
+        const [by, at] = shock.by === a.id ? [a, b] : [b, a]
+        return { reason: `${by.name} has turned on ${at.name}, having heard that it broke its word`, significant: true, causes: [{ eventId: shock.eventId }] }
+      }
+      if (meta === 'betrayal') {
+        return { reason: `${a.name} and ${b.name} are enemies over a broken oath`, significant: true, causes: [{ type: 'faction.pactBroken', involves: [a.id, b.id] }] }
+      }
       const reason =
         meta === 'war'
           ? `${a.name} and ${b.name} are locked as rivals — the war between them pins the enmity regardless of shifting goals`

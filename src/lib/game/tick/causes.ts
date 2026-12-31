@@ -89,6 +89,13 @@ export const EVENT_CAUSES: Record<string, CauseRule> = {
   'faction.peaceRefused': (c, [other]) => [{ type: 'faction.warDeclared', involves: [c.entityId, other] }],
   // related: the other side, then the place it was over.
   'faction.peaceMade': (c, [other]) => [{ type: 'faction.warDeclared', involves: [c.entityId, other] }],
+  // related: who it was sworn to, offered to, called on or broken with.
+  'faction.pactMade': (c, [other]) => [{ type: 'faction.relationship', involves: [c.entityId, other] }],
+  'faction.pactOffered': (c, [other]) => [{ type: 'faction.relationship', involves: [c.entityId, other] }],
+  'faction.pactRefused': (c, [other]) => [{ type: 'faction.pactOffered', involves: [c.entityId, other], within: 60 }],
+  'faction.pactKept': (c, [other]) => [{ type: 'faction.pactMade', involves: [c.entityId, other] }],
+  'faction.pactCalled': (c, [other]) => [{ type: 'faction.pactMade', involves: [c.entityId, other] }],
+  'faction.pactBroken': (c, [other]) => [{ type: 'faction.pactMade', involves: [c.entityId, other] }],
   // related: whoever they were helping, then the enemy.
   'faction.warLeft': (c) => [{ type: 'faction.warJoined', target: [c.entityId] }],
   // related: who they are up against, then where.
@@ -205,6 +212,9 @@ export const EVENT_CAUSES: Record<string, CauseRule> = {
   'character.promiseKept': (c) => [{ type: 'character.promiseMade', target: [c.entityId], newValue: [String(c.previousValue)] }],
   'character.promiseBroken': (c) => [{ type: 'character.promiseMade', target: [c.entityId], newValue: [String(c.previousValue)] }],
   'character.promiseFailed': (c) => [{ type: 'character.promiseMade', target: [c.entityId], newValue: [String(c.previousValue)] }],
+  // related: who it was made to.
+  'npc.promiseKept': (c) => [{ type: 'npc.promiseMade', target: [c.entityId], newValue: [String(c.previousValue)] }],
+  'npc.promiseBroken': (c) => [{ type: 'npc.promiseMade', target: [c.entityId], newValue: [String(c.previousValue)] }],
   // related: whoever used to be offering it.
   'quest.giver': (_c, related) => [died(related), collapsed(related)],
 }

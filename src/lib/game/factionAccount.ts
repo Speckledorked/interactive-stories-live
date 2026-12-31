@@ -10,6 +10,7 @@ import { warRoom, type WarRoom } from './command'
 import { CAMPS, LAWS, LAW_KINDS } from './laws'
 import { writeLetters } from './missives'
 import { resolveWorldTurnHours } from './tick/pacing'
+import { pactsForLeader } from './pacts'
 import { ruleSheet, type RuleSheet } from './rule'
 
 export interface FactionAccount {
@@ -51,7 +52,7 @@ function warLines(war: WarRoom | null): string[] {
 }
 
 /** Pure. */
-export function writeAccount(sheet: RuleSheet, war: WarRoom | null, letters: string[] = []): FactionAccount {
+export function writeAccount(sheet: RuleSheet, war: WarRoom | null, letters: string[] = [], pacts: string[] = []): FactionAccount {
   const { faction, laws, people, past } = sheet
   const standing = laws.map(lawNoun)
   const camps = (Object.keys(CAMPS) as Array<keyof typeof CAMPS>).flatMap((camp) => {
@@ -73,6 +74,7 @@ export function writeAccount(sheet: RuleSheet, war: WarRoom | null, letters: str
     ] },
     { heading: 'Waiting on you', lines: matterLines(sheet) },
     { heading: 'War', lines: warLines(war) },
+    { heading: 'What is sworn', lines: pacts },
     { heading: 'Your people', lines: camps.length > 0 ? camps : ['Nobody of note has joined you yet.'] },
     { heading: 'What has been settled', lines: past.length > 0 ? [past.map((p) => `${p.text}. ${p.outcome}.`).join(' ')] : [] },
     { heading: 'Letters', lines: letters },
@@ -88,6 +90,7 @@ export async function factionsLedBy(characterId: string): Promise<FactionAccount
     select: { id: true, missives: { where: { characterId }, orderBy: { createdAt: 'desc' }, take: LETTERS_KEPT }, campaign: { select: { worldMeta: { select: { simulationTurn: true, worldTurnHours: true } } } } },
   })
   return Promise.all(led.map(async ({ id, missives, campaign: { worldMeta: meta } }) => writeAccount(
-    await ruleSheet(prisma, id), await warRoom(prisma, id), writeLetters(missives, meta?.simulationTurn ?? 0, resolveWorldTurnHours(meta))
+    await ruleSheet(prisma, id), await warRoom(prisma, id), writeLetters(missives, meta?.simulationTurn ?? 0, resolveWorldTurnHours(meta)),
+    await pactsForLeader(prisma, id, meta?.simulationTurn ?? 0)
   )))
 }

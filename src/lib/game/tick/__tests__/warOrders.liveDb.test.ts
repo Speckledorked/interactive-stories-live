@@ -123,7 +123,7 @@ describeIfDb('commanding a faction in war (real database)', () => {
     await order(w.vale.id, (r, f) => refusePeace(r, f))
     expect((await w.room()).offer).toBeNull()
     await prisma.war.updateMany({ where: { campaignId: w.campaignId }, data: { peaceRefused: false } })
-    expect(await reasons(order(w.vale.id, (r, f) => seekPeace(r, f)))).toEqual(['Vale and Ash have made peace, and each keeps what it holds'])
+    expect(await reasons(order(w.vale.id, (r, f) => seekPeace(r, f)))).toEqual(['Vale and Ash have made peace, and each keeps what it holds', 'Vale and Ash have sworn a truce'])
     expect(await w.war()).toMatchObject({ status: 'RESOLVED', outcome: 'stalemate' })
     expect(await prisma.location.findUnique({ where: { id: w.gate } })).toMatchObject({ isContested: false, ownerFactionId: w.ash.id })
     expect(await w.room()).toBeNull()

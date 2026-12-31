@@ -470,6 +470,9 @@ PROMISES (promise_changes): when a character gives somebody their word, it is tr
 - What keeping or breaking it does to their trust and standing is applied for you. Show it in how they act, and do not also report relationship_changes or standing_changes for the same thing.
 - fail: it can no longer be kept (the person is dead or has gone over to the enemy, the place has fallen, the thing is destroyed or in other hands, the chance has passed) and the character has just found that out. Say what happened in outcome. at_fault true when the character caused it or let it happen. they_know true when whoever it was made to is told or sees it in this scene; otherwise the news reaches them in its own time. When a promise is listed as CANNOT BE KEPT, the character does not know yet: do not say so in scene_text until they learn it, then report fail.
 - "Promises they could not keep" are ones whose recipient has not heard. If they are told in this scene, report fail for it again with they_know true. How they take it is applied for you.
+- PROMISES MADE TO A CHARACTER: when an NPC plainly gives a player character their word to do something, report it on that character with action make and the NPC's exact name in "by" (leave out "to"). Not for small talk, a price agreed and paid on the spot, or something done before the scene ends. The "Promises others have made to them" line lists what is open.
+  - Report keep, break, release, extend or fail the same way, always with "by". DUE NOW, and they mean to keep it: show them doing it, or let the character find it done, then report keep. If something in the scene truly stops them, report extend, break or fail instead
+  - BROKEN means they did not do it. They know it, and so does the character. They owe for it: if the character calls them on it, they are ashamed, defiant or full of excuses, in their own way, but it is never denied by the story itself
 - "Promises they have broken" is what people can hold against them. Those who know may bring it up, ask for more than their word next time, or refuse.
 
 Make changes MATTER. Reference them in scene_text. Lost eye? Show how it affects vision. Equipment stolen? Show their reaction.
@@ -694,9 +697,15 @@ LAWS AND FACTION POLITICS: Each faction lives under the laws listed beside its n
 - changes.new_leader: only when leadership of a faction really passes to somebody this scene and its people accept it. Give the exact name of a player character or an NPC. Wanting it, claiming it or being offered it is not enough
 - changes.war_order: only when the leading player character gives the order this scene. On the faction they lead, one of:
   - { action: DECLARE_WAR, place } to fight for a place somebody else holds, or { action: DECLARE_WAR, faction } with no place in mind
-  - { action: SEEK_PEACE } when they offer peace, or accept an offer listed under ACTIVE WARS. Add agreed: true only if the other side's leader, or somebody who may speak for them, plainly says yes in this scene
+  - { action: SEEK_PEACE } when they offer peace, or accept an offer listed under ACTIVE WARS. Add agreed: true only if the other side's leader, or somebody who may speak for them, plainly says yes in this scene, and agreed: false if they are there and have not said yes yet. If nobody who can answer is there, leave it out
   - { action: REFUSE_PEACE } when they turn that offer down
   - { action: MARCH, place } to send the army somewhere other than the fighting, { action: FOLLOW_WAR } to send it back
+- changes.pact_order: only when the leading player character swears something to another faction, answers an offer listed under SWORN BETWEEN FACTIONS, or goes back on what was sworn. On the faction they lead: { action, kind, faction }
+  - action is OFFER, ACCEPT, REFUSE or BREAK. kind, for OFFER, is TRUCE (neither attacks), AID (each defends the other), PROTECT_THEM or PROTECT_US (one defends the other)
+  - Whoever can speak for the other side is in the scene: agreed is true if they plainly say yes, and false if they refuse, haggle, ask for something first or put it off. Report it again with true once they do say yes. They are not in the scene: leave agreed out. The offer goes off with a messenger, and nobody here knows the answer
+  - An offer waiting on them is theirs to answer. Whatever the roll, a plain yes is ACCEPT and a plain no is REFUSE, and both sides understood it. A bad roll means trouble around it: who overheard, what it costs, who is angry
+  - Coming to a sworn friend's defense is war_order DECLARE_WAR on whoever attacked them
+- What factions have sworn matters to everybody in them. People count on a truce, speak of an oath that was broken, and trust an oathbreaker less. Somebody CALLED ON who has not come is on people's minds
 - An army takes days on the road and the simulation fights the war. Narrate the order being given and carried off, not the army arriving, winning, or the enemy's answer to an offer nobody in the scene can answer
 
 RUMORS ABOUT FACTIONS: When a player character deliberately spreads word about a faction's condition this scene and somebody believes them enough to repeat it, set changes.rumor_spread on the faction the talk is ABOUT: WEAK if the word is that it is failing, broke or falling apart, STRONG if the word is that it is secure and well defended. It does not have to be true. Leaders who hear it will act on it.
@@ -892,6 +901,7 @@ function buildCharactersSection(characters: WorldSummary['characters']): string 
     }
 
     if (c.promises?.open.length) parts.push(`Promises they have made: ${c.promises.open.join('; ')}`)
+    if (c.promised?.length) parts.push(`Promises others have made to them: ${c.promised.join('; ')}`)
     if (c.promises?.untold.length) parts.push(`Promises they could not keep, and nobody has told who they made them to: ${c.promises.untold.join('; ')}`)
     if (c.promises?.broken.length) parts.push(`Promises they have broken: ${c.promises.broken.join('; ')}`)
 
@@ -971,6 +981,10 @@ function buildFactionsSection(factions: WorldSummary['factions'], characters: Wo
     const leaderPart = leader ? ` | LED BY PLAYER CHARACTER: ${leader.name}` : ''
     return `• ${f.name} (threat: ${f.threat_level}, resources: ${f.resources}, influence: ${f.influence}) - ${f.goals || 'Unknown'} | Plan: ${f.currentPlan || 'Unknown'}${f.laws?.length ? ` | Laws: ${f.laws.join(', ')}` : ''}${leaderPart}${f.people?.length ? ` | Its people: ${f.people.join('; ')}` : ''}${f.matter ? ` | BEFORE THE LEADER: ${f.matter}` : ''}${leader && f.cannot?.length ? ` | THE LEADER CANNOT: ${f.cannot.join('; ')}` : ''}${leader && f.letters?.length ? ` | LETTERS FROM THE LEADER: ${f.letters.join('; ')}` : ''}`
   }).join('\n')
+}
+
+function buildPactsSection(pacts: WorldSummary['pacts']): string {
+  return pacts && pacts.length > 0 ? `SWORN BETWEEN FACTIONS (this is what stands; invent no others):\n${pacts.map((p) => `• ${p}`).join('\n')}\n\n` : ''
 }
 
 function buildWarsSection(wars: WorldSummary['wars']): string {
@@ -1166,7 +1180,7 @@ ${buildNpcsSection(world_summary.npcs, world_summary.factions)}
 FACTIONS:
 ${buildFactionsSection(world_summary.factions, world_summary.characters)}
 
-${buildWarsSection(world_summary.wars)}KNOWN LOCATIONS:
+${buildWarsSection(world_summary.wars)}${buildPactsSection(world_summary.pacts)}KNOWN LOCATIONS:
 ${buildLocationsSection(world_summary.locations, world_summary.factions)}
 ${buildJourneysSection(world_summary.journeys)}
 ${request.voices?.length ? `VOICES:\n${request.voices.map((v) => `- ${v}`).join('\n')}\n\n` : ''}${request.secrets?.length ? `SECRETS (never shown to players):\n${request.secrets.map((s) => `- ${s}`).join('\n')}\n\n` : ''}${request.lies?.length ? `LIES (never shown to players):\n${request.lies.map((l) => `- ${l}`).join('\n')}\n\n` : ''}CLOCKS:

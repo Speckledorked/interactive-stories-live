@@ -20,6 +20,7 @@ import { courtForPrompt } from './factionRuleForPrompt'
 import { describeFeelings } from '@/lib/game/regard'
 import { capForPrompt } from './contextManager'
 import { describeArmies } from './armiesForPrompt'
+import type { PlacesForPrompt } from './placesForPrompt'
 import { describeStat, describeThreatLevel, describeWarMomentum } from './qualitativeStats'
 import { summarizeCapabilities } from '@/lib/game/capabilities'
 import { parseKnowledgeState } from '@/lib/game/knowledge'
@@ -221,11 +222,16 @@ export function mapFactionsForPrompt(discoveredFactions: any[]) {
  * capForPrompt: contested locations are the ones actually worth narrating
  * in a crowded world — kept preferentially if there's an excess.
  */
-export function mapLocationsForPrompt(locations: any[], discoveredFactionIds: Set<string>) {
-  return capForPrompt(locations, MAX_LOCATIONS_IN_PROMPT, l => (l.isContested ? 1 : 0)).map(l => ({
+export function mapLocationsForPrompt(locations: any[], discoveredFactionIds: Set<string>, places: PlacesForPrompt) {
+  // Where the party stands always makes the list, then places in trouble.
+  const matters = (l: any) => (places.here.has(l.id) ? 4 : 0) + (l.isContested ? 2 : 0) + (l.conditionScore < 50 ? 1 : 0)
+  return capForPrompt(locations, MAX_LOCATIONS_IN_PROMPT, matters).map(l => ({
     name: l.name,
     description: l.description || '',
     type: l.locationType || 'unknown',
+    ground: places.ground.get(l.id) || undefined,
+    state: places.state.get(l.id) || undefined,
+    party_is_here: places.here.has(l.id) || undefined,
     // World Sim Phase 1: persistent weather, ticked independently of the
     // player. Reference this in narration instead of inventing weather.
     weather: l.weather,

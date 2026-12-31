@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { resolveScene, createNewScene, getCurrentScene, getRecentScenes, canUserResolveScene, fallbackSummaryFromSceneText, appendSummarySegment, isFirstSceneExchange } from '../sceneResolver';
+import { hoursTravelled } from '../travelTime';
 
 // Mock modules
 vi.mock('@/lib/prisma', () => ({
@@ -54,6 +55,11 @@ vi.mock('@/lib/ai/worldState', () => ({
 // so createNewScene's behavior around a stakes value is actually pinned.
 vi.mock('@/lib/ai/sceneStakes', () => ({
   generateSceneStakes: vi.fn().mockResolvedValue(null),
+}));
+
+vi.mock('../travelTime', () => ({
+  whereTheyStand: vi.fn(async () => new Map()),
+  hoursTravelled: vi.fn(async () => 0),
 }));
 
 vi.mock('../stateUpdater', () => ({
@@ -270,6 +276,20 @@ describe('Scene Resolver', () => {
       // mockScene.sceneResolutionText is null — this is the scene's first
       // exchange, so map generation should be enqueued.
       expect(enqueueMapGeneration).toHaveBeenCalledWith(mockCampaignId, mockSceneId, mockAIResponse.scene_text, undefined);
+    });
+
+    it.each([
+      [{ hours: 2 }, 36],
+      [{ days: 3 }, 72],
+      [{ hours: 2, quicker_because: 'They took the ferry.' }, 2],
+    ])('holds the clock to the road they covered: %j', async (time_passage, banked) => {
+      vi.mocked(hoursTravelled).mockResolvedValue(36);
+      vi.mocked(callAIGM).mockResolvedValue({ ...mockAIResponse, time_passage } as any);
+      await resolveScene(mockCampaignId, mockSceneId);
+      expect(prisma.worldMeta.update).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ totalElapsedGameHours: banked, hoursSinceWorldTurn: { increment: banked } }),
+      }));
+      vi.mocked(hoursTravelled).mockResolvedValue(0);
     });
 
     // #91: client.ts's callAIGM stamps _outcomeAdherence onto its response

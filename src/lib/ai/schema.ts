@@ -256,8 +256,9 @@ export const DebtChangeSchema = z.object({
   counterparty_name: z.string(),
   counterparty_type: z.enum(['npc', 'faction']),
   direction: z.enum(['owed_by_character', 'owed_to_character']),
-  action: z.enum(['incur', 'resolve']),
-  description: z.string(), // incur: what the favor was; resolve: how it ended
+  action: z.enum(['incur', 'call', 'resolve']),
+  description: z.string(), // incur: what the favor was; call: what they want for it; resolve: how it ended
+  outcome: z.enum(['honored', 'refused', 'forgiven']).optional(),
   reason: z.string()
 })
 

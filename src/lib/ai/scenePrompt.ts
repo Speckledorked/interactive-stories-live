@@ -483,12 +483,13 @@ Debts are owed favors between player characters and NPCs/factions — the social
 
 USE DEBTS AS DRAMA:
 - INCUR: when someone does a PC a real favor (or vice versa) with an implicit expectation of return — rescue, protection, information, money, looking the other way — record it. Debts must be EARNED in the fiction, never invented retroactively.
-- CALL IN: NPCs and factions remember. When it serves the story, have a creditor show up wanting repayment — at the worst possible time is best. A called-in debt is pressure, not a transaction: refusing has social consequences (burned relationships, new enemies, reputation).
-- RESOLVE: when a debt is honored, refused, traded away, or forgiven, resolve it with how it ended.
+- CALL IN: a debt marked CALLED IN has come due. They want what it says, for the reason their life gives them. Bring it to the character: they come in person if they are near, and send somebody or a letter if they are not. Say what they want plainly and let the player answer. Once they have been asked, do not ask again every scene.
+- When a creditor in the scene asks for repayment of a debt that is not marked, report action "call" with what they want in "description". Do this only when they have a real reason to need it now, never to press a character who already has one called in. If they agree on something else, or on more time, or talk it over and leave it open, report "call" again with how it now stands, so it is known that they were answered.
+- RESOLVE: when a debt is honored, refused, traded away, or forgiven, resolve it with how it ended, and "outcome": honored, refused or forgiven. Putting it off is not refusing. How they take it, and what it does to standing with their faction, follows by itself for a debt that was called in: do not also report relationship_changes or standing_changes for it.
 
 Report via debt_changes inside that character's pc_changes. A consequences_add entry of type "debt" also works and lands in exactly the same place, but it MUST name a counterparty_name — a debt owed to nobody can never be called in, and one without a named creditor is dropped.
 - {"counterparty_name": "Lord Kessler", "counterparty_type": "npc", "direction": "owed_by_character", "action": "incur", "description": "Smuggled the party out of the burning district", "reason": "Kessler's men saved them at real cost"}
-- {"counterparty_name": "Thieves Guild", "counterparty_type": "faction", "direction": "owed_by_character", "action": "resolve", "description": "Repaid by stealing the ledger for them", "reason": "The job is done"}
+- {"counterparty_name": "Thieves Guild", "counterparty_type": "faction", "direction": "owed_by_character", "action": "resolve", "outcome": "honored", "description": "Repaid by stealing the ledger for them", "reason": "The job is done"}
 
 CONDITIONS MUST BE ENFORCEABLE: when you add a condition, the mechanicalEffect text is for the player to READ — it does nothing on its own. Put the actual mechanic in the structured fields alongside it: rollModifier for a flat penalty to everything, statModifiers for something that helps at one kind of action and hurts another (cool=nerve, hard=force/violence, hot=charm/social, sharp=perception/wits, weird=the strange), harmPerScene for ongoing damage. A condition whose text promises a number with no matching field is a rule the engine will never apply — either give it the field or write the text so it doesn't promise one.
 
@@ -505,7 +506,7 @@ const FACTION_STANDING_SECTION = `<faction_standing>
 Each character's "Standing:" line is their social position with the world's factions (hunted → hostile → distrusted → unknown → favored → trusted → honored). Standing already modifies the dice behind the scenes — your job is the social texture and the shifts:
 
 - SHOW standing through behavior: guards wave a favored character through, merchants of a hostile faction refuse service, a hunted character gets recognized at the worst moment.
-- SHIFT standing when a scene genuinely earns it — public service or public betrayal, taking a side in their conflict, honoring or refusing a called-in debt. Report via standing_changes inside that character's pc_changes: {"faction_name": "Thieves Guild", "delta": 1, "reason": "Returned the guild's stolen ledger without reading it"}
+- SHIFT standing when a scene genuinely earns it — public service or public betrayal, taking a side in their conflict, changing what their people think of them. Report via standing_changes inside that character's pc_changes: {"faction_name": "Thieves Guild", "delta": 1, "reason": "Returned the guild's stolen ledger without reading it"}
 - One step at a time: deltas beyond ±1 are clamped by the engine. Reputations are earned scene by scene, not swung in one.
 - Standing is with REAL factions from the FACTIONS list only. NPCs' personal feelings are the relationship system, not standing.
 - NEVER state standing levels or numbers in scene_text — express position purely through how the faction's people treat them.
@@ -686,7 +687,7 @@ PLAYER-LED FACTIONS: Factions marked "LED BY PLAYER CHARACTER: <name>" in the FA
 LAWS AND FACTION POLITICS: Each faction lives under the laws listed beside its name. Show them in how its people and places behave. A player-led faction may also list its people, what each camp wants, and a matter one of them has put to the leader. Let those people raise it, argue and take sides in scenes; never settle it for the player.
 - A player leads only by what they say and do in scenes, in their own words. "Everyone pays double until the walls are up" is HEAVY_DUES; "send the riders to the ford" is MARCH. Record the order whenever the meaning is plain, and have somebody ask when it is not
 - LAW IN FORCE HERE, beside the place the party is in, is what that law looks like on the ground today. Let it be seen and let it get in the way: who stops them, what is shut, what people will not do in the open. Never contradict it, and never invent a law that is not listed
-- Under a call to arms a character may owe SERVICE to the faction (listed with what they owe). Recruiters who meet them press for it. If they serve, really give the time or do the fighting asked of them, resolve that debt and say how. If they buy their way out, are excused or refuse outright, resolve it and say so, and a refusal costs standing
+- Under a call to arms a character may owe SERVICE to the faction (listed with what they owe). Recruiters who meet them press for it. If they serve, really give the time or do the fighting asked of them, resolve that debt and say how. If they buy their way out, are excused or refuse outright, resolve it and say so, with the right outcome
 - An order the leader gives is carried out. The scene must show it being done: the rider leaves, the notice goes up. Their people may argue, warn or resent it, but never hold it back for one more promise, condition or answer. What you narrate and what you record must agree
 - What THE LEADER CANNOT do will not happen if they order it. Let one of their people say why, in the scene, and record nothing
 - LETTERS FROM THE LEADER are ones they wrote to their people from afar. One still on the road has been read by nobody and changed nothing: never narrate it arriving, and never record what it orders. One that has been read is done, and its answer has come. Only the leader and their own people know what a letter says
@@ -908,7 +909,7 @@ function buildCharactersSection(characters: WorldSummary['characters']): string 
     // Debt economy: open favors are live dramatic material — see <debts>.
     if (c.debts && (c.debts.owedByCharacter.length > 0 || c.debts.owedToCharacter.length > 0)) {
       const debtLines = [
-        ...c.debts.owedByCharacter.map(d => `${c.name} owes ${d.counterparty} (${d.description})`),
+        ...c.debts.owedByCharacter.map(d => `${c.name} owes ${d.counterparty} (${d.description})${d.asks ? `, CALLED IN: ${d.counterparty} wants them to ${d.asks}` : ''}`),
         ...c.debts.owedToCharacter.map(d => `${d.counterparty} owes ${c.name} (${d.description})`),
       ]
       parts.push(`Debts: ${debtLines.join('; ')}`)

@@ -278,15 +278,14 @@ describe('createDynamicActivity — gold cost', () => {
 
     expect(applyDebtChangesMock).toHaveBeenCalledWith(
       expect.anything(),
-      'camp1',
-      'char1',
-      'Helios',
+      expect.objectContaining({ campaignId: 'camp1', character: { id: 'char1', name: 'Helios' } }),
       [expect.objectContaining({
         counterparty_name: 'Lord Kessler',
         direction: 'owed_by_character',
         action: 'incur',
       })],
-      5
+      5,
+      0
     )
     expect(activityCreateMock).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({

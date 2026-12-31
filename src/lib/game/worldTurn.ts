@@ -20,6 +20,7 @@ import { reviewPledges } from './pledgeReview'
 import { openLetters } from './missives'
 import { tellLeaders } from '@/lib/notifications/leader-notices'
 import { tellOfLeverage } from '@/lib/notifications/leverage-notices'
+import { tellOfFavors } from '@/lib/notifications/favor-notices'
 import { tellOfBrokenWords } from '@/lib/notifications/pledge-notices'
 import { tellOfLaws } from '@/lib/notifications/law-notices'
 import { sendWorldDigest } from '@/lib/notifications/world-digest'
@@ -255,6 +256,7 @@ export async function runWorldTurn(campaignId: string) {
     await tellOfLeverage(campaignId)
     await tellOfLaws(campaignId, tickChanges)
     await tellOfBrokenWords(campaignId)
+    await tellOfFavors(campaignId, tickChanges)
     await openLetters(campaignId, currentTurn)
 
     // 1. Advance clocks based on faction tags

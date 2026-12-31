@@ -223,7 +223,8 @@ export interface AIGMResponse {
           counterparty_name: string
           counterparty_type: 'npc' | 'faction'
           direction: 'owed_by_character' | 'owed_to_character'
-          action: 'incur' | 'resolve'
+          action: 'incur' | 'call' | 'resolve'
+          outcome?: 'honored' | 'refused' | 'forgiven'
           description: string
           reason: string
         }>
@@ -455,7 +456,7 @@ export interface AIGMRequest {
       told_events?: string[]
       // Open favors, both directions (see lib/game/debts.ts).
       debts?: {
-        owedByCharacter: Array<{ counterparty: string; description: string }>
+        owedByCharacter: Array<{ counterparty: string; description: string; asks?: string }>
         owedToCharacter: Array<{ counterparty: string; description: string }>
       }
       // Promises still open, and the latest ones broken (lib/game/pledges.ts).

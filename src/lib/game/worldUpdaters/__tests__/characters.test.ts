@@ -7,7 +7,7 @@ import type { Character } from '@prisma/client'
 // leave the routing untested.
 vi.mock('../../debts', async () => {
   const actual = await vi.importActual<typeof import('../../debts')>('../../debts')
-  return { ...actual, applyDebtChanges: vi.fn(async () => ['debt log line']) }
+  return { ...actual, applyDebtChanges: vi.fn(async () => ({ log: ['debt log line'], changes: [] })) }
 })
 vi.mock('../../standing', () => ({ applyStandingChanges: vi.fn(async () => ['standing log line']) }))
 vi.mock('../../capabilities', () => ({ applyCapabilityChanges: vi.fn(async () => ['capability log line']) }))
@@ -963,7 +963,9 @@ describe('applyCharacterChanges — delegation to debt/standing/capability write
     await applyCharacterChanges(tx as any, 'camp1', 3, [
       { character_name_or_id: 'char1', changes: { debt_changes: [{ counterparty_name: 'Lord Kessler', counterparty_type: 'npc', direction: 'owed_by_character', action: 'incur', description: 'A favor', reason: 'x' }] } } as PcChange,
     ], roster, npcRoster, noTheme, noTrack, true)
-    expect(applyDebtChanges).toHaveBeenCalledWith(tx, 'camp1', 'char1', 'Jason', expect.any(Array), 3)
+    expect(applyDebtChanges).toHaveBeenCalledWith(
+      tx, expect.objectContaining({ campaignId: 'camp1', character: expect.objectContaining({ id: 'char1', name: 'Jason' }) }), expect.any(Array), 3, 0
+    )
   })
 
   it('routes a consequences_add debt into the real Debt model (#69)', async () => {
@@ -979,7 +981,7 @@ describe('applyCharacterChanges — delegation to debt/standing/capability write
       } as PcChange,
     ], roster, npcRoster, noTheme, noTrack, true)
 
-    const changes = vi.mocked(applyDebtChanges).mock.calls[0][4]
+    const changes = vi.mocked(applyDebtChanges).mock.calls[0][2]
     expect(changes).toEqual([
       expect.objectContaining({
         counterparty_name: 'Vashti',
@@ -1011,7 +1013,7 @@ describe('applyCharacterChanges — delegation to debt/standing/capability write
     ], roster, npcRoster, noTheme, noTrack, true)
 
     expect(applyDebtChanges).toHaveBeenCalledTimes(1)
-    const changes = vi.mocked(applyDebtChanges).mock.calls[0][4]
+    const changes = vi.mocked(applyDebtChanges).mock.calls[0][2]
     expect(changes.map((c: any) => c.counterparty_name)).toEqual(['Lord Kessler', 'Thieves Guild'])
   })
 

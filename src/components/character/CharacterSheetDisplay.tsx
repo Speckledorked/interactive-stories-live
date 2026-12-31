@@ -192,7 +192,7 @@ export default function CharacterSheetDisplay({
 
   // Debt economy — diegetic summary from the character GET route
   const debtSummary = character?.debtSummary as {
-    owedByCharacter: Array<{ counterparty: string; description: string }>
+    owedByCharacter: Array<{ counterparty: string; description: string; asks?: string }>
     owedToCharacter: Array<{ counterparty: string; description: string }>
   } | undefined
   const hasDebts = !!debtSummary && (debtSummary.owedByCharacter.length > 0 || debtSummary.owedToCharacter.length > 0)
@@ -623,6 +623,7 @@ export default function CharacterSheetDisplay({
                         {d.counterparty} considers you in their debt
                       </div>
                       <p className="text-xs text-myth-ink-muted">{d.description}</p>
+                      {d.asks && <p className="mt-2 text-sm text-myth-warn">They have called it in, and want you to {d.asks}.</p>}
                     </div>
                   ))}
                   {debtSummary!.owedToCharacter.map((d, idx) => (

@@ -130,7 +130,7 @@ export async function tickPledges(ctx: TickContext): Promise<TickHandlerResult> 
  * behind it. A death from before such things were recorded is old news to
  * everybody.
  */
-async function whoHeardOfDeaths(ctx: TickContext, deadIds: string[]) {
+export async function whoHeardOfDeaths(ctx: TickContext, deadIds: string[]) {
   const deaths = deadIds.length === 0 ? [] : await ctx.db.worldEvent.findMany({
     where: { campaignId: ctx.campaignId, type: 'npc.isAlive', newValue: 'deceased', targetId: { in: deadIds } },
     select: { id: true, targetId: true, relatedIds: true, witnesses: { select: { characterId: true, npcId: true } } },

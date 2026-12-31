@@ -8,14 +8,18 @@
 // the hood, diegetic language on every surface. The sheet says "Lord
 // Kessler considers you in his debt", never "Debts: 2".
 
-import { Prisma, DebtDirection } from '@prisma/client'
+import { Prisma, DebtDirection, type DebtOutcome } from '@prisma/client'
+import { callIn, settleFavor, type Debtor } from './favors'
+import type { WorldChange } from './tick/types'
 
 export interface DebtChange {
   counterparty_name: string
   counterparty_type: 'npc' | 'faction'
   direction: 'owed_by_character' | 'owed_to_character'
-  action: 'incur' | 'resolve'
-  description: string // incur: what the favor was; resolve: how it ended
+  action: 'incur' | 'call' | 'resolve'
+  description: string // incur: what the favor was; call: what they want for it; resolve: how it ended
+  /** resolve only. */
+  outcome?: 'honored' | 'refused' | 'forgiven'
   reason: string
 }
 
@@ -23,6 +27,8 @@ const DIRECTION_MAP: Record<DebtChange['direction'], DebtDirection> = {
   owed_by_character: 'OWED_BY_CHARACTER',
   owed_to_character: 'OWED_TO_CHARACTER',
 }
+
+const OUTCOME_MAP: Record<NonNullable<DebtChange['outcome']>, DebtOutcome> = { honored: 'HONORED', refused: 'REFUSED', forgiven: 'FORGIVEN' }
 
 /**
  * Translate a `consequences_add` entry of type 'debt' into a real
@@ -81,17 +87,23 @@ type Db = Prisma.TransactionClient
  *            No matching open debt = skip silently (the AI sometimes
  *            narrates settling a debt it never formally incurred).
  *
- * Returns human-readable log lines for the resolution summary.
+ *  call    — whoever is owed asks for it back (favors.ts).
+ *
+ * Returns human-readable log lines for the resolution summary, and the
+ * world events. The caller saves `who.relationships`.
  */
 export async function applyDebtChanges(
   db: Db,
-  campaignId: string,
-  characterId: string,
-  characterName: string,
+  who: Debtor,
   changes: DebtChange[],
-  currentTurn: number
-): Promise<string[]> {
+  /** SCENE turn. */
+  currentTurn: number,
+  /** World turn. */
+  turn: number
+): Promise<{ log: string[]; changes: WorldChange[] }> {
+  const { campaignId, character: { id: characterId, name: characterName } } = who
   const log: string[] = []
+  const news: WorldChange[] = []
 
   for (const change of changes) {
     const name = change.counterparty_name?.trim()
@@ -154,7 +166,7 @@ export async function applyDebtChanges(
       continue
     }
 
-    // resolve
+    // resolve, or call in. One already called in is the one people mean.
     const open = await db.debt.findFirst({
       where: {
         characterId,
@@ -162,25 +174,31 @@ export async function applyDebtChanges(
         direction,
         counterpartyName: { equals: name, mode: 'insensitive' },
       },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ calledTurn: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }],
     })
     if (!open) {
-      console.warn(`  ❓ debt_changes: no open debt ${change.direction} with "${name}" to resolve — skipped`)
+      console.warn(`  ❓ debt_changes: no open debt ${change.direction} with "${name}" to ${change.action} — skipped`)
       continue
     }
-    await db.debt.update({
-      where: { id: open.id },
-      data: {
-        status: 'RESOLVED',
-        resolution: change.description,
-        turnResolved: currentTurn,
-        resolvedAt: new Date(),
-      },
-    })
+    if (change.action === 'call') {
+      // They were asked to their face, so nobody needs telling.
+      if (direction === 'OWED_BY_CHARACTER') news.push(...(await callIn(db, who, open, change.description, turn, currentTurn, { told: true })))
+      log.push(`${name} calls in what ${characterName} owes: ${change.description}`)
+      continue
+    }
+    const outcome = change.outcome ? OUTCOME_MAP[change.outcome] ?? null : null
+    if (direction === 'OWED_BY_CHARACTER') {
+      news.push(...(await settleFavor(db, who, open, outcome, change.description, currentTurn)))
+    } else {
+      await db.debt.update({
+        where: { id: open.id },
+        data: { status: 'RESOLVED', outcome, resolution: change.description, turnResolved: currentTurn, resolvedAt: new Date() },
+      })
+    }
     log.push(`Debt settled with ${name}: ${change.description}`)
   }
 
-  return log
+  return { log, changes: news }
 }
 
 // ---------------------------------------------------------------------------
@@ -191,10 +209,12 @@ export interface DebtRowForDisplay {
   direction: DebtDirection
   counterpartyName: string
   description: string
+  asks?: string | null
 }
 
 export interface DebtSummary {
-  owedByCharacter: Array<{ counterparty: string; description: string }>
+  /** `asks`: what they have called it in for. */
+  owedByCharacter: Array<{ counterparty: string; description: string; asks?: string }>
   owedToCharacter: Array<{ counterparty: string; description: string }>
 }
 
@@ -202,7 +222,7 @@ export function summarizeDebts(rows: DebtRowForDisplay[]): DebtSummary {
   return {
     owedByCharacter: rows
       .filter(r => r.direction === 'OWED_BY_CHARACTER')
-      .map(r => ({ counterparty: r.counterpartyName, description: r.description })),
+      .map(r => ({ counterparty: r.counterpartyName, description: r.description, ...(r.asks ? { asks: r.asks } : {}) })),
     owedToCharacter: rows
       .filter(r => r.direction === 'OWED_TO_CHARACTER')
       .map(r => ({ counterparty: r.counterpartyName, description: r.description })),

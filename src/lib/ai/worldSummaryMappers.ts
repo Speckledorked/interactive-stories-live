@@ -14,6 +14,9 @@
 // sources (a compressed digest vs. a raw recent-events fetch) — neither of
 // those is duplicated logic, so neither lives here.
 
+import type { FactionLawKind } from '@prisma/client'
+import { LAWS } from '@/lib/game/laws'
+import { courtForPrompt } from './factionRuleForPrompt'
 import { describeFeelings } from '@/lib/game/regard'
 import { capForPrompt } from './contextManager'
 import { describeStat, describeThreatLevel, describeWarMomentum } from './qualitativeStats'
@@ -207,7 +210,9 @@ export function mapFactionsForPrompt(discoveredFactions: any[]) {
     influence: describeStat(f.influence),
     // World Sim Phase 6: set only when a player character leads this
     // faction — see the PLAYER-LED FACTIONS prompt instruction.
-    leader_character_id: f.leaderCharacterId
+    leader_character_id: f.leaderCharacterId,
+    laws: (f.laws ?? []).map((l: { kind: FactionLawKind }) => LAWS[l.kind].label),
+    ...(f.leaderCharacterId ? courtForPrompt(f) : {}),
   }))
 }
 

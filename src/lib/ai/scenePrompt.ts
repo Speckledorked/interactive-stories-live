@@ -9,6 +9,7 @@
 // below produces the exact same text it always did — this is a pure
 // extraction, not a rewrite of any prompt content.
 
+import { LAWS, LAW_KINDS } from '@/lib/game/laws'
 import { NO_PERSONIFICATION_RULE } from './proseRules'
 import type { AIGMRequest } from './client'
 import { delimitPlayerText, PLAYER_TEXT_PROMPT_RULE } from './playerText'
@@ -667,6 +668,12 @@ PLAYER-LED FACTIONS: Factions marked "LED BY PLAYER CHARACTER: <name>" in the FA
 - Only do this for factions the player actually leads — for every other faction, goal is decided automatically by the simulation and setting it here has no effect
 - A player's held or intended actions (not yet acted on) don't count — only a decision actually made this scene
 
+LAWS AND FACTION POLITICS: Each faction lives under the laws listed beside its name. Show them in how its people and places behave. A player-led faction may also list its people, what each camp wants, and a matter one of them has put to the leader. Let those people raise it, argue and take sides in scenes; never settle it for the player.
+- changes.law_changes: only when the leading player character orders a law brought in or ended this scene. law is one of ${LAW_KINDS.map((kind) => `${kind} (${LAWS[kind].label.toLowerCase()})`).join(', ')}; change is ENACT or REPEAL
+- changes.matter_answer: only when that player character plainly answers the matter before them this scene. GRANT or REFUSE for a request; FACE (settle it openly), BUY_OFF, CAST_OUT or STEP_DOWN for somebody trying to take over
+- When you set FACE, narrate the confrontation beginning, not who wins. The simulation decides that from who stands with whom
+- changes.new_leader: only when leadership of a faction really passes to somebody this scene and its people accept it. Give the exact name of a player character or an NPC. Wanting it, claiming it or being offered it is not enough
+
 RUMORS ABOUT FACTIONS: When a player character deliberately spreads word about a faction's condition this scene and somebody believes them enough to repeat it, set changes.rumor_spread on the faction the talk is ABOUT: WEAK if the word is that it is failing, broke or falling apart, STRONG if the word is that it is secure and well defended. It does not have to be true. Leaders who hear it will act on it.
 - Only for word a player character set out to spread, never for ordinary conversation, and never for a lie nobody believed
 
@@ -935,7 +942,7 @@ function buildFactionsSection(factions: WorldSummary['factions'], characters: Wo
       ? characters.find(c => c.id === f.leader_character_id)
       : null
     const leaderPart = leader ? ` | LED BY PLAYER CHARACTER: ${leader.name}` : ''
-    return `• ${f.name} (threat: ${f.threat_level}, resources: ${f.resources}, influence: ${f.influence}) - ${f.goals || 'Unknown'} | Plan: ${f.currentPlan || 'Unknown'}${leaderPart}`
+    return `• ${f.name} (threat: ${f.threat_level}, resources: ${f.resources}, influence: ${f.influence}) - ${f.goals || 'Unknown'} | Plan: ${f.currentPlan || 'Unknown'}${f.laws?.length ? ` | Laws: ${f.laws.join(', ')}` : ''}${leaderPart}${f.people?.length ? ` | Its people: ${f.people.join('; ')}` : ''}${f.matter ? ` | BEFORE THE LEADER: ${f.matter}` : ''}`
   }).join('\n')
 }
 

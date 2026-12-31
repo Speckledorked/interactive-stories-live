@@ -1,6 +1,7 @@
 // src/lib/ai/schema.ts
 // Zod schemas for strict AI output validation (Phase 15.1)
 
+import { FactionLawKind } from '@prisma/client'
 import { z } from 'zod'
 
 // Length ceilings for AI-reported free text (#81).
@@ -504,7 +505,12 @@ export const FactionChangesSchema = z.object({
     goal: z.enum(['EXPAND', 'DEFEND', 'ENRICH', 'DESTABILIZE_RIVAL', 'CONSOLIDATE']).optional(),
     // Word a player character deliberately put about, true or not. It
     // spreads like any other news and leaders act on it: tick/hearsay.ts.
-    rumor_spread: z.enum(['WEAK', 'STRONG']).optional()
+    rumor_spread: z.enum(['WEAK', 'STRONG']).optional(),
+    // How a faction is run (lib/game/rule.ts). Laws and answers are honored
+    // only from the player character who leads it, and only when present.
+    law_changes: z.array(z.object({ law: z.nativeEnum(FactionLawKind), change: z.enum(['ENACT', 'REPEAL']) })).max(3).optional(),
+    matter_answer: z.enum(['GRANT', 'REFUSE', 'FACE', 'BUY_OFF', 'CAST_OUT', 'STEP_DOWN']).optional(),
+    new_leader: z.string().max(SHORT_TEXT).optional()
   })
 })
 

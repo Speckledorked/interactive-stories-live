@@ -1002,6 +1002,69 @@ model SecretKnower {
   @@index([characterId])
 }
 
+// The laws a faction can run on. What each one does is in lib/game/laws.ts.
+enum FactionLawKind {
+  HEAVY_DUES
+  LIGHT_DUES
+  CALL_TO_ARMS
+  MARTIAL_LAW
+  OPEN_COUNCIL
+  CLOSED_BORDERS
+  OPEN_BORDERS
+}
+
+model FactionLaw {
+  id           String         @id @default(cuid())
+  factionId    String
+  kind         FactionLawKind
+  turnEnacted  Int            @default(0) // SIMULATION turn
+  turnRepealed Int? // SIMULATION turn. Null while it stands.
+
+  faction Faction @relation(fields: [factionId], references: [id], onDelete: Cascade)
+
+  @@index([factionId, turnRepealed])
+}
+
+enum FactionMatterKind {
+  PETITION // one of its people wants a law brought in or struck down
+  CHALLENGE // one of its people wants to lead it instead
+}
+
+enum FactionMatterOutcome {
+  GRANTED
+  REFUSED
+  LAPSED // nobody answered
+  HELD // the leader kept their place
+  OUSTED
+  BOUGHT_OFF
+  CAST_OUT
+  STEPPED_DOWN
+}
+
+// Something one of a faction's own people has put to whoever leads it.
+model FactionMatter {
+  id        String            @id @default(cuid())
+  factionId String
+  npcId     String
+  kind      FactionMatterKind
+
+  // PETITION only.
+  law    FactionLawKind?
+  repeal Boolean         @default(false)
+
+  turnRaised   Int                   @default(0) // SIMULATION turn
+  sceneRaised  Int                   @default(0) // WorldMeta.currentTurnNumber
+  outcome      FactionMatterOutcome?
+  turnSettled  Int? // SIMULATION turn
+  leaderToldAt DateTime?
+
+  faction Faction @relation(fields: [factionId], references: [id], onDelete: Cascade)
+  npc     NPC     @relation(fields: [npcId], references: [id], onDelete: Cascade)
+
+  @@index([factionId, outcome])
+  @@index([npcId])
+}
+
 // Something somebody said that they knew was not so (lib/game/lies.ts).
 enum LieKind {
   FACTION_WEAK // put about that a rival is falling apart
@@ -1476,12 +1539,13 @@ model NPC {
   // @@unique([campaignId, name]) is case-sensitive while every writer
   // matches insensitively, which has already caused split rows there).
   pledgesOwed    Pledge[]
-  pledgesNeeding Pledge[]       @relation("PledgeNeeds")
-  secrets        Secret[]       @relation("SecretsAbout")
-  liesAbout      Lie[]          @relation("LiesAbout")
-  liesTold       Lie[]          @relation("LiesTold")
+  pledgesNeeding Pledge[]        @relation("PledgeNeeds")
+  secrets        Secret[]        @relation("SecretsAbout")
+  liesAbout      Lie[]           @relation("LiesAbout")
+  liesTold       Lie[]           @relation("LiesTold")
+  matters        FactionMatter[]
   liesHeard      LieHearer[]
-  secretsKnown   SecretKnower[] @relation("SecretsKnown")
+  secretsKnown   SecretKnower[]  @relation("SecretsKnown")
 
   @@index([campaignId])
   @@index([factionId])
@@ -1669,6 +1733,10 @@ model Faction {
   // #13 / universal front-style threats concerning this faction, without
   // being its tracked ambition (see Clock.relatedFactionId).
   relatedClocks Clock[] @relation("FactionRelatedClocks")
+
+  // How it is run (lib/game/rule.ts).
+  laws    FactionLaw[]
+  matters FactionMatter[]
 
   // World Sim Phase 4: NPCs affiliated with this faction (leader/members).
   members NPC[] @relation("FactionMembers")

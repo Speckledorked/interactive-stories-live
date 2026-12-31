@@ -347,7 +347,7 @@ async function attachEntityConnections<T extends { entryType: string; name: stri
     present('FACTION')
       ? prisma.faction.findMany({
           where: { campaignId, ...visibleTo('faction', role) },
-          select: { id: true, name: true },
+          select: { id: true, name: true, laws: { where: { turnRepealed: null }, select: { kind: true }, orderBy: { turnEnacted: 'asc' } } },
         })
       : [],
     present('LOCATION')
@@ -442,7 +442,7 @@ async function attachEntityConnections<T extends { entryType: string; name: stri
       if (!faction) return entry
       return {
         ...entry,
-        connections: factionConnectionsFor(role, faction.id, debts, factionNameById),
+        connections: factionConnectionsFor(role, faction.id, debts, factionNameById, faction.laws?.map((l) => l.kind)),
       }
     }
 

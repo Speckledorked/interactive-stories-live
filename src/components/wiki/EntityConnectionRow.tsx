@@ -52,10 +52,11 @@ export function EntityConnectionRow({ connections }: { connections: EntityConnec
   }
 
   if (connections.kind === 'FACTION') {
-    const { owes, owed } = connections
-    if (owes.length === 0 && owed.length === 0) return null
+    const { owes, owed, laws } = connections
+    if (owes.length === 0 && owed.length === 0 && laws.length === 0) return null
     return (
       <div className="mt-3 space-y-1">
+        <NameLine label="Laws" names={laws} />
         {/* The weight is the band, never the integer — the payload only
             carries an amount for an admin, and nothing renders it. */}
         <NameLine label="Owes" names={owes.map((d) => `${d.faction} (${d.weight.toLowerCase()})`)} />

@@ -26,6 +26,7 @@ import { applyQuestChanges } from './worldUpdaters/quests'
 import { applyBargainOffers } from './worldUpdaters/bargainOffers'
 import { applySecretChanges } from './secrets'
 import { applyLieChanges } from './lies'
+import { applyFactionRule } from './worldUpdaters/factionRule'
 import { storeGmNotesForTurn } from './worldUpdaters/worldMetaNotes'
 import { currentSimulationTurn } from './tick/simulationClock'
 import { simTurn, type SimTurn, type SceneTurn } from './turnClock'
@@ -252,6 +253,14 @@ export async function applyWorldUpdates(
       // tick decides who changes sides (see tick/allegianceTick.ts).
       if (sceneOrigin && world_updates.npc_changes) {
         worldChanges.push(...(await applyNpcAllegiances(tx, campaignId, world_updates.npc_changes, npcsForResolution)))
+      }
+
+      // 6b. How factions are run: laws, answers and who leads. Scenes only,
+      // for the same reason.
+      if (sceneOrigin && world_updates.faction_changes) {
+        worldChanges.push(...(await applyFactionRule(
+          tx, campaignId, world_updates.faction_changes, factionsForResolution, await simulationTurn(), witnessCharacterIds
+        )))
       }
 
       // 7. Upsert locations

@@ -1,0 +1,74 @@
+// What a scene did to how a faction is run: its laws, the matter before its
+// leader, and who that leader is.
+//
+// The storyteller reports it, and a mistake here could cost a player their
+// faction, so it only counts for people who were there.
+
+import type { Faction, Prisma } from '@prisma/client'
+import { resolveEntityByNameOrId } from '../entityResolution'
+import { RULED, RuleError, answerMatter, changeLaw, handOver, npcLeader, type Ruling } from '../rule'
+import type { WorldChange } from '../tick/types'
+import { sceneWorldChange } from './sceneWorldEvents'
+import type { FactionChange } from './factions'
+
+export async function applyFactionRule(
+  tx: Prisma.TransactionClient,
+  campaignId: string,
+  factionChanges: FactionChange[],
+  factions: Faction[],
+  turn: number,
+  presentCharacterIds: string[]
+): Promise<WorldChange[]> {
+  const out: WorldChange[] = []
+  for (const { faction_name_or_id, changes } of factionChanges) {
+    const { law_changes, matter_answer, new_leader } = changes
+    if (!law_changes?.length && !matter_answer && !new_leader) continue
+    const found = resolveEntityByNameOrId(factions, faction_name_or_id)
+    if (found.kind !== 'found') continue
+    const f = await tx.faction.findUnique({ where: { id: found.entity.id }, include: RULED })
+    if (!f || !f.isActive) continue
+
+    const leaderHere = f.leaderCharacterId !== null && presentCharacterIds.includes(f.leaderCharacterId)
+    const ruling: Ruling = { db: tx, turn }
+    const attempt = async (work: () => Promise<WorldChange[]>) => {
+      try {
+        out.push(...(await work()).map((change) => ({ ...change, origin: 'sceneResolution' as const })))
+      } catch (error) {
+        if (!(error instanceof RuleError)) throw error
+        console.warn(`  ⚠️ ${f.name}: ${error.message}`)
+      }
+    }
+
+    if (leaderHere) {
+      for (const { law, change } of law_changes ?? []) {
+        // Granting a request by decree is still granting it.
+        const asked = f.matters.find((m) => m.law === law && m.repeal === (change === 'REPEAL'))
+        await attempt(() => (asked ? answerMatter(ruling, f, asked, 'GRANT') : changeLaw(ruling, f, law, change === 'ENACT')))
+      }
+      if (matter_answer && f.matters[0]) await attempt(() => answerMatter(ruling, f, f.matters[0], matter_answer))
+    }
+
+    // A player's faction does not change hands behind their back.
+    if (!new_leader || (f.leaderCharacterId && !leaderHere)) continue
+    const characters = await tx.character.findMany({
+      where: { campaignId, isAlive: true, id: { in: presentCharacterIds } }, select: { id: true, name: true },
+    })
+    const character = resolveEntityByNameOrId(characters, new_leader)
+    if (character.kind === 'found') {
+      const { id, name } = character.entity
+      if (id === f.leaderCharacterId) continue
+      const before = f.leaderCharacter?.name ?? npcLeader(f)?.name ?? '(none)'
+      await tx.nPC.updateMany({ where: { factionId: f.id, factionRole: 'LEADER' }, data: { factionRole: 'MEMBER' } })
+      await tx.faction.update({ where: { id: f.id }, data: { leaderCharacterId: id } })
+      // Whatever was put to the last leader was not put to this one.
+      await tx.factionMatter.updateMany({ where: { factionId: f.id, outcome: null }, data: { outcome: 'LAPSED', turnSettled: turn } })
+      out.push(sceneWorldChange(campaignId, 'FACTION', f.id, f.name, 'leadership', before, name, `${name} now leads ${f.name}`, 'MAJOR', [id]))
+      continue
+    }
+    const npcs = await tx.nPC.findMany({ where: { campaignId, isAlive: true }, select: RULED.members.select })
+    const npc = resolveEntityByNameOrId(npcs, new_leader)
+    if (npc.kind !== 'found' || npc.entity.id === npcLeader(f)?.id) continue
+    await attempt(async () => [await handOver(ruling, f, npc.entity, [])])
+  }
+  return out
+}

@@ -24,6 +24,7 @@
 
 import { TickContext, TickHandlerResult, WorldChange, findRivalId } from './types'
 import { TIE_INCLUDE, factionTies } from '../tieGraph'
+import { LAWS } from '../laws'
 import { decideArcDelta, applyArcDelta, decideArcResolution, ArcResolution } from '../arc'
 
 // Same magnitude as WAR_DECISIVE_MOMENTUM (warTick.ts) — a contest this
@@ -32,6 +33,8 @@ const LOYALTY_DECISIVE_THRESHOLD = 60
 // Shorter than WAR_MAX_DURATION (10) — an undeclared contest that drags on
 // this long settles quietly back to the owner rather than staying in limbo.
 const LOYALTY_MAX_DURATION = 8
+/** What one step of a law's hold on people is worth, in strength of arms. */
+const HOLD_PER_LAW = 8
 
 export interface TerritoryLoyaltyPushResult {
   newValue: number
@@ -85,7 +88,7 @@ export async function tickTerritoryLoyalty(ctx: TickContext): Promise<TickHandle
   const ownerIds = [...new Set(contestedLocations.map((l) => l.ownerFactionId!))]
   const owners = await ctx.db.faction.findMany({
     where: { id: { in: ownerIds }, isActive: true },
-    select: { id: true, name: true, military: true, ...TIE_INCLUDE },
+    select: { id: true, name: true, military: true, laws: { where: { turnRepealed: null }, select: { kind: true } }, ...TIE_INCLUDE },
   })
   const ownerById = new Map(owners.map((o) => [o.id, o]))
 
@@ -108,7 +111,9 @@ export async function tickTerritoryLoyalty(ctx: TickContext): Promise<TickHandle
     const startedTurn = arc?.startedTurn ?? ctx.turnNumber
     const turnsContested = ctx.turnNumber - startedTurn
 
-    const push = decideTerritoryLoyaltyPush(location.id, ctx.turnNumber, currentValue, turnsContested, owner, rival)
+    // People fight harder to keep a ruler whose laws they can live with.
+    const hold = HOLD_PER_LAW * (owner.laws ?? []).reduce((sum, l) => sum + LAWS[l.kind].hold, 0)
+    const push = decideTerritoryLoyaltyPush(location.id, ctx.turnNumber, currentValue, turnsContested, { military: owner.military + hold }, rival)
 
     if (!ctx.dryRun) {
       if (arc) {

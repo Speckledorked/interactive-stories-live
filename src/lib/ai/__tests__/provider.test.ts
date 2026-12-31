@@ -60,6 +60,12 @@ describe('toGatewayPayload', () => {
     expect(out).not.toHaveProperty('temperature')
   })
 
+  it('leaves room to finish a JSON answer even when the model does not reason', () => {
+    const model = 'anthropic/claude-haiku-5.5'
+    expect(toGatewayPayload({ model, max_tokens: 500 }).max_tokens).toBe(500)
+    expect(toGatewayPayload({ model, max_tokens: 500, response_format: { type: 'json_object' } }).max_tokens).toBe(4500)
+  })
+
   it('translates cache parameters and always refuses training hosts', () => {
     const out = toGatewayPayload({ model: 'x/y', prompt_cache_key: 'c', prompt_cache_retention: '24h' })
     expect(out).not.toHaveProperty('prompt_cache_key')

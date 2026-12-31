@@ -1150,7 +1150,9 @@ Respond with JSON:
       systemPrompt,
       userPrompt,
       temperature: 0.75, // Balanced creativity
-      maxTokens: 1000, // Brief offscreen events (cost optimization)
+      // 1000 cut answers off mid-object on every model tried, which lost the
+      // whole turn's offscreen events rather than the end of them.
+      maxTokens: 3000,
       jsonMode: true,
     })
 

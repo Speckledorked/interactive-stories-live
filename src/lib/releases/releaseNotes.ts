@@ -44,6 +44,16 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'news-from-offstage',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'News from offstage no longer goes missing',
+    body: [
+      'When a world had a lot going on, the account of what happened away from your party could be lost overnight. The world still moved, but nobody told you about it.',
+      'Those accounts now arrive whole.',
+    ],
+  },
+  {
     id: 'the-world-takes-sides',
     version: '1.4',
     date: '2026-12-31',

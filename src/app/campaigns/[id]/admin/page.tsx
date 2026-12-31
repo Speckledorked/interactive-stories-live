@@ -99,6 +99,7 @@ interface NPC {
   description: string
   currentLocation: string
   goals: string
+  voice: string | null
   relationship: string
   isAlive: boolean
   importance: number
@@ -1569,6 +1570,7 @@ export default function AdminPage() {
                           description: formData.get('description') as string || undefined,
                           currentLocation: formData.get('currentLocation') as string || undefined,
                           goals: formData.get('goals') as string || undefined,
+                          voice: formData.get('voice') as string || undefined,
                           relationship: formData.get('relationship') as string || undefined,
                           importance: parseInt(formData.get('importance') as string) || 1,
                           gmNotes: formData.get('gmNotes') as string || undefined,
@@ -1627,6 +1629,12 @@ export default function AdminPage() {
                           rows={2}
                         />
                       </div>
+                      <Textarea
+                        label="How they speak (left blank, they find their voice in play)"
+                        name="voice"
+                        maxLength={240}
+                        rows={2}
+                      />
                       <div>
                         <label className="block text-sm font-medium text-myth-ink-muted mb-1">Relationship to Party</label>
                         <Input
@@ -1708,6 +1716,13 @@ export default function AdminPage() {
                           onChange={(e) => setNpcs(npcs.map(n => n.id === npc.id ? { ...n, description: e.target.value } : n))}
                           rows={2}
                         />
+                        <Textarea
+                          label="How they speak"
+                          value={npc.voice || ''}
+                          onChange={(e) => setNpcs(npcs.map(n => n.id === npc.id ? { ...n, voice: e.target.value } : n))}
+                          maxLength={240}
+                          rows={2}
+                        />
                         <Input
                           wrapperClassName="w-32"
                           type="number"
@@ -1777,6 +1792,7 @@ export default function AdminPage() {
                               )}
                             </h3>
                             <p className="text-sm text-myth-ink-muted">{npc.description}</p>
+                            {npc.voice && <p className="text-xs italic text-myth-ink-muted">Speaks: {npc.voice}</p>}
                             <p className="text-xs text-myth-ink-faint">Importance: {npc.importance}/5</p>
                             {npc.factionId && (
                               <p className="text-xs text-myth-ink-faint">

@@ -2,6 +2,7 @@
 // Phase 18: Campaign Presets & Content Packs
 // Pre-built system modules for quick campaign creation
 
+import { tidyVoice } from '@/lib/game/voices'
 import { applySecretChanges } from '@/lib/game/secrets'
 import { simTurn } from '@/lib/game/turnClock'
 import { slugifyCapabilityKey, resolvePrerequisiteLinks } from '@/lib/game/capabilities'
@@ -420,6 +421,7 @@ export interface GeneratedNPCOverride {
   pronouns?: string
   importance: number
   goals?: string
+  voice?: string
   factionName?: string
   secret?: { content: string; trueIdentity?: string; sharedWith: string[] }
 }
@@ -462,6 +464,7 @@ export async function createNPCsForCampaign(
           pronouns: npc.pronouns ?? null,
           importance: npc.importance,
           goals: npc.goals ?? null,
+          voice: tidyVoice(npc.voice),
           factionId,
           factionRole: factionId ? 'MEMBER' : undefined,
         }

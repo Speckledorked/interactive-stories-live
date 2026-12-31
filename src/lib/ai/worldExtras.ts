@@ -10,6 +10,7 @@
 // corruption track (which is also the CORRECT output for a universe whose
 // fiction has no devil's-bargain concept — absence is a feature here).
 
+import { tidyVoice, VOICE_BRIEF } from '@/lib/game/voices'
 import { callChatCompletion } from './chatCompletion'
 import { AI_MODELS } from './models'
 import { validateStats } from '@/lib/game/advancement'
@@ -157,6 +158,7 @@ Produce four things as JSON:
       "importance": 3,
       "goals": "What they're after, 1 short phrase",
       "faction_name": "exact name of a faction from the list above, ONLY if they belong to one — omit entirely otherwise",
+      "voice": "1 sentence: how they talk",
       "secret": {"content": "1 sentence: what they hide", "true_identity": "who they really are, ONLY if that is the secret", "shared_with": ["exact name of another npc in this list who also knows"]}
     }
   ],
@@ -200,6 +202,7 @@ Rules for npcs:
 - importance: 4-5 only for figures who are genuinely pivotal (faction leaders, the face of a looming threat); 2-3 for everyone else
 - faction_name: only when clearly affiliated with one of the factions listed above — omit otherwise
 - Keep description and goals SHORT (one sentence / one short phrase) — this is a wiki stub, not a character sheet
+- voice: ${VOICE_BRIEF}. Every one of them must sound different from the rest.${loreDigest ? ' A canon character sounds the way they do in the source.' : ''}
 - secret: give one to about half of them. Something specific that a player could find out, never hinted at in the description or goals, which players can read. At least one should be shared by exactly two people in this list. At most one should be a hidden identity. Omit it for the rest
 
 Rules for locations:
@@ -373,6 +376,7 @@ Rules for locations:
           pronouns: n.pronouns ? String(n.pronouns) : undefined,
           importance: Math.max(1, Math.min(5, Number(n.importance) || 2)),
           goals: n.goals ? String(n.goals) : undefined,
+          voice: tidyVoice(n.voice) ?? undefined,
           factionName: n.faction_name ? String(n.faction_name) : undefined,
           secret: n.secret?.content
             ? {

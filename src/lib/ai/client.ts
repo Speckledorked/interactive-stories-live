@@ -81,6 +81,7 @@ export interface AIGMResponse {
         // fresh direction for an existing major NPC whose previous goal
         // just completed.
         goals?: string
+        voice?: string // How they speak, for new NPCs
         // Minimal harm tracking (see NPC.harm in schema.prisma) — mirrors
         // pc_changes.harm_damage below, applied via the same engine harm math.
         harm_damage?: number
@@ -633,6 +634,8 @@ export interface AIGMRequest {
   // <scene_ending> below when this is the scene's definitive final exchange.
   scene_stakes?: string | null
   /** GM-side: what is hidden, and who present knows it. */
+  // How the people in play speak (lib/game/voices.ts).
+  voices?: string[]
   secrets?: string[]
   lies?: string[]
   // Set when this exchange is the scene's definitive end (see

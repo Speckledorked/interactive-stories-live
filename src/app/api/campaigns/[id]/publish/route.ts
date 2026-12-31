@@ -114,7 +114,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       prisma.move.findMany({ where: { campaignId }, orderBy: { name: 'asc' } }),
       prisma.nPC.findMany({
         where: { campaignId, isAlive: true },
-        select: { name: true, description: true, relationship: true, importance: true },
+        select: { name: true, description: true, relationship: true, importance: true, voice: true },
         orderBy: { importance: 'desc' },
         take: 20,
       }),

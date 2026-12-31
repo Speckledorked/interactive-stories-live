@@ -7,6 +7,7 @@ import { getUser } from '@/lib/auth'
 import { redactGmNotesList } from '@/lib/game/visibility'
 import { resolveOrCreateLocationId } from '@/lib/game/worldUpdaters/locations'
 import { getCampaignMembership, requireCampaignAdmin } from '@/lib/db/campaignAccess'
+import { tidyVoice } from '@/lib/game/voices'
 import { guardNpcLeaderAssignment } from '@/lib/game/leadershipGuard'
 
 // GET /api/campaigns/:id/npcs - List all NPCs for a campaign
@@ -41,7 +42,9 @@ export async function GET(
       orderBy: { createdAt: 'desc' },
     })
 
-    return NextResponse.json({ npcs: redactGmNotesList(npcs, isAdmin) })
+    return NextResponse.json({
+      npcs: redactGmNotesList(npcs, isAdmin).map((npc) => (isAdmin ? npc : { ...npc, voice: null })),
+    })
   } catch (error) {
     console.error('Get NPCs error:', error)
     return NextResponse.json(
@@ -114,6 +117,7 @@ export async function POST(
         currentLocation: body.currentLocation || null,
         locationId,
         goals: body.goals || null,
+        voice: tidyVoice(body.voice),
         relationship: body.relationship || null,
         isAlive: body.isAlive !== undefined ? body.isAlive : true,
         importance: body.importance || 1,

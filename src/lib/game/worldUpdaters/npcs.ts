@@ -2,6 +2,7 @@
 // Domain applier for world_updates.npc_changes. See #4/#41
 // (stateUpdater decomposition).
 
+import { tidyVoice } from '../voices'
 import { Prisma, NPC, Character } from '@prisma/client'
 import type { WorldUpdates } from '@/lib/ai/schema'
 import { resolveEntityByNameOrId } from '../entityResolution'
@@ -96,6 +97,10 @@ export async function applyNpcChanges(
       if (npcChange.changes.description && !npc.description) {
         updateData.description = npcChange.changes.description
       }
+
+      // How they speak is settled once.
+      const voice = npc.voice ? null : tidyVoice(npcChange.changes.voice)
+      if (voice) updateData.voice = voice
 
       // New/updated goal — a fresh goal starts its progress over,
       // regardless of what was left on the previous one.
@@ -231,6 +236,7 @@ export async function applyNpcChanges(
             description: npcChange.changes.description || null,
             gmNotes: npcChange.changes.notes_append || null,
             goals: npcChange.changes.goals || null,
+            voice: tidyVoice(npcChange.changes.voice),
             importance: 1,
             isAlive: true,
             // Fog of war: an NPC introduced offscreen (e.g. a tournament

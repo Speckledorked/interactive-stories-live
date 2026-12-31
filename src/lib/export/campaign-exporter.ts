@@ -364,6 +364,7 @@ export class CampaignExporter {
           currentLocation: npc.currentLocation,
           locationId,
           goals: npc.goals,
+          voice: npc.voice ?? null,
           relationship: npc.relationship,
           isAlive: npc.isAlive,
           importance: npc.importance,

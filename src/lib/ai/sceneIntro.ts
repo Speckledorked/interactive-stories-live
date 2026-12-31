@@ -3,6 +3,7 @@
 // JSON-schema) AI call that opens a fresh scene after the previous one
 // resolved, moved out of worldState.ts.
 
+import { voicesHere } from '@/lib/game/voices'
 import { NO_PERSONIFICATION_RULE } from './proseRules'
 import { reportError } from '@/lib/monitoring'
 import { prisma } from '@/lib/prisma'
@@ -91,7 +92,7 @@ export async function generateNewSceneIntro(campaignId: string, characterIds?: s
     throw new Error('Campaign not found')
   }
 
-  const { worldSummary: worldSummaryData } = await buildWorldSummaryForAI(campaignId, hasParticipants ? characterIds! : null)
+  const { worldSummary: worldSummaryData, entities } = await buildWorldSummaryForAI(campaignId, hasParticipants ? characterIds! : null)
 
   // Get the last scene for context (could be RESOLVED or AWAITING_ACTIONS with resolutions)
   const lastScene = await prisma.scene.findFirst({
@@ -314,6 +315,11 @@ If they have a location, start there mid-scene. If they have enemies, maybe hint
 
 Example: Instead of "You check your sword as you remember your oath of vengeance," write "The blade catches firelight from the distant campfires. Three days of tracking, and finally, smoke on the horizon."`
 
+  const voices = voicesHere(
+    entities.npcs,
+    worldSummaryData.npcs.filter((n) => n.importance >= 3 || n.has_history),
+    lastScene?.sceneResolutionText ?? ''
+  )
   const prompt = `You are the Game Master for a ${campaign.universe} campaign.
 
 ${campaign.aiSystemPrompt}
@@ -324,7 +330,7 @@ ${characterContext}
 
 LAST SCENE RESOLUTION:
 ${lastScene?.sceneResolutionText || 'This is the first scene of the campaign. There is no prior action to continue from - the character has not yet set foot in the story.'}
-${offscreenFalloutText}${safetyText}
+${offscreenFalloutText}${voices.length > 0 ? `\n\nVOICES (anybody here who speaks sounds like this, and never has it described):\n${voices.map((v) => `- ${v}`).join('\n')}` : ''}${safetyText}
 
 Generate an engaging, atmospheric scene introduction that:
 

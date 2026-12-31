@@ -70,6 +70,10 @@ export function decideEmployer(
   return rich.find((f) => f.id === npc.homeOwnerId) ?? rich[0] ?? null
 }
 
+/** Pure. The turn goes first: at the end, it barely moves the roll from one
+ *  turn to the next, and some people would never once be ready. */
+export const openToOffers = (npcId: string, turn: number) => stableHash(`${turn}:${npcId}:hire`) % 100 < HIRE_PCT
+
 export async function tickAllegiance(ctx: TickContext): Promise<TickHandlerResult> {
   const [npcs, factions] = await Promise.all([
     ctx.db.nPC.findMany({
@@ -92,7 +96,7 @@ export async function tickAllegiance(ctx: TickContext): Promise<TickHandlerResul
       select: { id: true, name: true, resources: true, stability: true, leaderCharacterId: true },
     }),
   ])
-  const willing = npcs.filter((n) => stableHash(`${n.id}:${ctx.turnNumber}:hire`) % 100 < HIRE_PCT)
+  const willing = npcs.filter((n) => openToOffers(n.id, ctx.turnNumber))
   if (willing.length === 0 || factions.length === 0) return { changes: [] }
 
   const recentMoves = await ctx.db.worldEvent.findMany({

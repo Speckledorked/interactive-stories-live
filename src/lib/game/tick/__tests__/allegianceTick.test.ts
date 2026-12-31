@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { decideEmployer, decideTestimony } from '../allegianceTick'
+import { decideEmployer, openToOffers, decideTestimony } from '../allegianceTick'
 
 const faction = (id: string, resources: number, over = {}) => ({ id, name: id, resources, stability: 50, leaderCharacterId: null, ...over })
 const person = (over = {}) => ({ factionId: null as string | null, loyalty: undefined as number | undefined, homeOwnerId: null as string | null, ...over })
@@ -41,5 +41,13 @@ describe('decideTestimony', () => {
   it('is silenced by fear, but only about a grievance', () => {
     expect(decideTestimony(entry(-60, { fear: 50 }), 'f1')).toBe(0)
     expect(decideTestimony(entry(60, { fear: 50 }), 'f1')).toBe(1)
+  })
+})
+
+describe('openToOffers', () => {
+  it('comes round for everybody sooner or later, not just most people', () => {
+    const everReady = (id: string) => Array.from({ length: 150 }, (_, turn) => turn + 1).some((turn) => openToOffers(id, turn))
+    const never = Array.from({ length: 2000 }, (_, i) => `cmybu31k${(i * 7919).toString(36).padStart(17, '0')}`).filter((id) => !everReady(id))
+    expect(never).toEqual([])
   })
 })

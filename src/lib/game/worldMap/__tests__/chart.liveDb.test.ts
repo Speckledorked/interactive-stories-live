@@ -59,9 +59,9 @@ describeIfDb('chartWorld (real database)', () => {
     expect(roads).toHaveLength(2)
     expect(roads.every((r) => r.distance < 9)).toBe(true)
 
-    const map = await worldMapFor(campaignId, 'PLAYER')
+    const map = await worldMapFor(campaignId, { userId: 'somebody', role: 'PLAYER' })
     expect(map).toMatchObject({ charted: true, mayRedraw: false, seas: [{ name: 'The Narrow Sea' }] })
-    expect((await worldMapFor(campaignId, 'ADMIN')).mayRedraw).toBe(true)
+    expect((await worldMapFor(campaignId, { userId: 'somebody', role: 'ADMIN' })).mayRedraw).toBe(true)
   })
 
   it('takes places from the wiki\'s own map over the sketch', async () => {
@@ -100,7 +100,7 @@ describeIfDb('chartWorld (real database)', () => {
     await prisma.character.create({ data: { campaignId, userId: user.id, name: 'Kess', stats: {}, locationId: at.Mill.id } })
     const barn = await prisma.location.create({ data: { campaignId, name: 'Barn', isDiscovered: true } })
     await attachLocationToGraph(prisma as any, campaignId, barn.id)
-    await worldMapFor(campaignId, 'PLAYER')
+    await worldMapFor(campaignId, { userId: 'somebody', role: 'PLAYER' })
     const now = (await spots()).Barn
     expect(Math.hypot(now.mapX! - at.Mill.mapX!, now.mapY! - at.Mill.mapY!)).toBeLessThan(220)
     expect(now.landmass).toBe('Weald')

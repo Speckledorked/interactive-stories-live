@@ -45,6 +45,7 @@ import { extractAndApplyConsequences } from './consequences'
 import { formatRollReceipt } from './resolution'
 import { mechanicsUnavailableDetails, type MechanicsUnavailableInput } from '@/lib/game/mechanicsUnavailable'
 import { elapsedInGameHours, resolveWorldTurnHours } from './tick/pacing'
+import { learnPlaces } from './placeKnowledge'
 import { hoursTravelled, whereTheyStand } from './travelTime'
 import { ensureSurgeCorruptionChanges } from './corruption'
 import { aggregateInventoryItems, describeAggregatedItem } from './itemRegistry'
@@ -328,6 +329,15 @@ async function performResolution(
       .filter(id => recentlyActiveCharacterIds.has(id))
     const stoodAt = await whereTheyStand(campaignId, (aiRequest.world_summary?.characters || []).map(c => c.id))
     const { involvedNpcIds, involvedFactionIds, unresolvedCharacterNames, gateRefusals } = await applyWorldUpdates(campaignId, aiResponse, currentTurn, true, inGameDayNumber, aiRequest.action_mechanics || [], witnessCharacterIds, sceneId)
+
+    // What the characters just saw and were told of the world's places.
+    try {
+      await learnPlaces(prisma, campaignId, simTurn(worldMeta.simulationTurn), {
+        text: aiResponse.scene_text || '', characterIds: witnessCharacterIds,
+      })
+    } catch (error) {
+      console.error('⚠️  Place knowledge failed (non-critical):', error)
+    }
 
     // 6.05. Apply the scene progress ledger — what this exchange
     // established/resolved, replacing re-derivation from raw prose (see

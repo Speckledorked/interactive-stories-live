@@ -16,6 +16,9 @@ vi.mock('@/lib/game/visibility', () => ({
   redactGmNotesList: vi.fn((list: any) => list),
 }))
 vi.mock('@/lib/lore/seedingGate', () => ({ isWorldSeeding: vi.fn() }))
+// What a player's characters know of places is placeKnowledge's own test; here
+// they know them all.
+vi.mock('@/lib/game/placeKnowledge', async (original) => ({ ...(await original<object>()), placesKnownTo: vi.fn(async () => null) }))
 vi.mock('@/lib/prisma', () => ({
   prisma: { campaign: { findUnique: vi.fn(), update: vi.fn(), delete: vi.fn() } },
 }))

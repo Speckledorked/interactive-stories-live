@@ -420,6 +420,7 @@ TIME PASSAGE:
 - Combat: minutes | Travel: hours | Investigation: hours | Rest: days
 - Travel between places takes what HOW FAR IT IS says. Never arrive early: when a character reaches another place, time_passage covers the whole road, and the prose lets that time pass. If it really was quicker (a ship, a train, a spell, most of the road covered earlier), say so in time_passage.quicker_because; otherwise the clock is moved on for you. Moving around inside a town is minutes.
 - What a place is like RIGHT NOW is under KNOWN LOCATIONS. Ruins look ruined, emptied streets are empty, and where trade is cut off shelves are bare and what is left costs more. Show it to whoever is there, and never describe a place as it was before.
+- A place marked KNOWN TO is news to anybody else: they cannot name it, find it or say how it stands until somebody tells them. Name it aloud in scene_text when they are told, and they know it from then on.
 - REQUIRED on every response — time_passage.hours or time_passage.days must always be present, even when the answer is 0. A response missing it fails validation and gets bounced back to you for correction.
 - Examples: {"days": 0, "hours": 0, "description": "Mere moments"} | {"days": 1, "hours": 6, "description": "A day and a half"}
 </mechanics>`
@@ -964,7 +965,7 @@ function buildLocationsSection(locations: WorldSummary['locations'], factions: W
     ? locations.map(l => {
       const owner = l.owner_faction_id ? factions.find(f => f.id === l.owner_faction_id) : null
       const ownerPart = owner ? ` | Controlled by ${owner.name}${l.is_contested ? ' (CONTESTED)' : ''}` : ''
-      return `• ${l.name}${l.type !== 'unknown' ? ` [${l.type}]` : ''}${l.description ? ` - ${l.description}` : ''}${l.party_is_here ? ' | THE PARTY IS HERE' : ''}${l.ground ? ` | Lies ${l.ground}` : ''}${l.state ? ` | Right now: ${l.state}` : ''}${l.weather ? ` | Weather: ${l.weather}${l.weather_severity ? ` (severity ${l.weather_severity}/5)` : ''} — reference this, don't invent different weather` : ''}${ownerPart}`
+      return `• ${l.name}${l.type !== 'unknown' ? ` [${l.type}]` : ''}${l.description ? ` - ${l.description}` : ''}${l.known_to ? ` | KNOWN TO: ${l.known_to}` : ''}${l.party_is_here ? ' | THE PARTY IS HERE' : ''}${l.ground ? ` | Lies ${l.ground}` : ''}${l.state ? ` | Right now: ${l.state}` : ''}${l.weather ? ` | Weather: ${l.weather}${l.weather_severity ? ` (severity ${l.weather_severity}/5)` : ''} — reference this, don't invent different weather` : ''}${ownerPart}`
     }).join('\n')
     : '(none discovered yet)'
 }

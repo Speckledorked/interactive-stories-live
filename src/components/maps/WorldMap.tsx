@@ -32,6 +32,9 @@ const colorOf = (slot: number) => `var(--map-${slot >= 0 && slot < COLORS ? slot
 const CONDITION: Record<MapPlace['condition'], string | null> = {
   ABANDONED: 'Abandoned', RUINED: 'In ruins', DAMAGED: 'Damaged', STABLE: null, PROSPEROUS: 'Thriving', CONTESTED: null,
 }
+const KNOWN: Record<MapPlace['known'], string | null> = {
+  NOW: null, VISITED: 'As it was when you last had word of it.', TOLD: 'Going by what you have heard.', NAMED: 'You know there is such a place, and little more.',
+}
 const TRADE = { OPEN: 'Goods are moving', BLOCKADED: 'Cut off by the fighting', STORM: 'Held up by the weather' } as const
 const STRENGTH = { thin: 'thin in numbers', ready: 'a fair force', strong: 'strong' } as const
 const LAYERS = [
@@ -48,21 +51,23 @@ const ZOOM = { in: 1.5, most: 5 }
 export function WorldMap({ campaignId }: { campaignId: string }) {
   const [view, setView] = useState<WorldMapView | null>(null)
   const [failed, setFailed] = useState(false)
+  const [everything, setEverything] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
   const [shown, setShown] = useState<Record<Layer, boolean>>({ land: true, ground: true, armies: true, trade: true })
   const [kind, setKind] = useState<PlaceKind | null>(null)
   const [redraw, setRedraw] = useState<{ busy: boolean; says: string | null; failed?: boolean }>({ busy: false, says: null })
 
+  const url = `/api/campaigns/${campaignId}/world-map${everything ? '?everything=1' : ''}`
   const load = useCallback(async () => {
     try {
-      const response = await authenticatedFetch(`/api/campaigns/${campaignId}/world-map`)
+      const response = await authenticatedFetch(url)
       if (!response.ok) throw new Error('map')
       setView(await response.json())
       setFailed(false)
     } catch {
       setFailed(true)
     }
-  }, [campaignId])
+  }, [url])
 
   // The world moves when a scene ends, and on its own while nobody plays.
   useEffect(() => {
@@ -82,7 +87,7 @@ export function WorldMap({ campaignId }: { campaignId: string }) {
   const redrawMap = async () => {
     setRedraw({ busy: true, says: null })
     try {
-      const response = await authenticatedFetch(`/api/campaigns/${campaignId}/world-map`, { method: 'POST' })
+      const response = await authenticatedFetch(url, { method: 'POST' })
       const body = await response.json()
       if (!response.ok) throw new Error(body.error)
       setView(body.map)
@@ -98,7 +103,7 @@ export function WorldMap({ campaignId }: { campaignId: string }) {
 
   return (
     <section aria-label="World map" className="world-map">
-      <SectionHeader title="The World" description="Who holds what, where armies are marching and how goods move." />
+      <SectionHeader title="The World" description="The world as your character knows it: who holds what, where armies are marching and how goods move." />
       {!view ? (
         <div className="mt-4 flex min-h-[240px] items-center justify-center rounded-lg border border-myth-border bg-myth-surface">
           {failed ? (
@@ -112,7 +117,7 @@ export function WorldMap({ campaignId }: { campaignId: string }) {
         </div>
       ) : view.places.length === 0 ? (
         <p className="mt-4 rounded-lg border border-myth-border bg-myth-surface p-6 text-sm text-myth-ink-muted">
-          Nowhere has been found yet. Places appear here as the story reaches them.
+          Your character knows of nowhere yet. Places appear here as they go to them or hear of them.
         </p>
       ) : (
         <>
@@ -158,6 +163,12 @@ export function WorldMap({ campaignId }: { campaignId: string }) {
             </div>
           </div>
           <AsList view={view} onSelect={setSelected} />
+          {view.mayLift && (
+            <label className="mt-4 flex min-h-[44px] items-center gap-3 text-sm text-myth-ink-muted">
+              <input type="checkbox" checked={everything} onChange={(e) => { setSelected(null); setEverything(e.target.checked) }} className="h-5 w-5 accent-myth-accent" />
+              Show the whole world as it really is, including what your character does not know
+            </label>
+          )}
           {view.mayRedraw && (
             <div className="mt-4 rounded-lg border border-myth-border bg-myth-surface p-4 text-sm">
               <p className="text-myth-ink">{view.charted ? 'Something in the wrong place?' : 'This map was laid out from the roads alone.'}</p>
@@ -647,6 +658,7 @@ function PlaceCard({ campaignId, view, place, onClose }: { campaignId: string; v
         </p>
       )}
       {facts.map((f) => <p key={f as string} className="mt-1 text-myth-ink-muted">{f}</p>)}
+      {!view.lifted && KNOWN[place.known] && <p className="mt-1 italic text-myth-ink-faint">{KNOWN[place.known]}</p>}
       {place.here.length > 0 && <p className="mt-1 text-myth-gold">{list(place.here)} {place.here.length === 1 ? 'is' : 'are'} here</p>}
       {armies.length > 0 && (
         <Part title="Armies">

@@ -7,6 +7,7 @@ import { getCampaignMembership } from '@/lib/db/campaignAccess'
 import { summarizeNpcRelationship, type NpcRelationshipValues } from '@/lib/game/npcRelationship'
 import { deriveConditionTags } from '@/lib/game/tick/locationConditionTick'
 import { factionStatsFor, locationStatsFor, type EntityStats } from '@/lib/game/entityStats'
+import { asBelieved, onlyKnown, placesKnownTo, type Beliefs } from '@/lib/game/placeKnowledge'
 import { portraitState } from '@/lib/game/portraitTypes'
 import { TIE_INCLUDE, npcTies } from '@/lib/game/tieGraph'
 import {
@@ -50,7 +51,8 @@ const FLIGHT_DESTINATIONS_PER_LOCATION = 4
 // visibility filters as the campaign GET so the counts line up exactly.
 async function filterDiscoveredEntries<T extends { entryType: string; name: string }>(
   campaignId: string,
-  entries: T[]
+  entries: T[],
+  known: Beliefs | null
 ): Promise<T[]> {
   const [discoveredNpcs, discoveredFactions, discoveredLocations, visibleClocks] = await Promise.all([
     // Deliberately player-scoped even for an admin: this index decides
@@ -59,7 +61,7 @@ async function filterDiscoveredEntries<T extends { entryType: string; name: stri
     // the point, not an oversight.
     prisma.nPC.findMany({ where: { campaignId, ...visibleTo('npc', null) }, select: { name: true } }),
     prisma.faction.findMany({ where: { campaignId, ...visibleTo('faction', null) }, select: { name: true } }),
-    prisma.location.findMany({ where: { campaignId, ...visibleTo('location', null) }, select: { name: true } }),
+    prisma.location.findMany({ where: { campaignId, ...visibleTo('location', null), ...onlyKnown(known) }, select: { name: true } }),
     prisma.clock.findMany({ where: { campaignId, ...visibleTo('clock', null) }, select: { name: true } }),
   ])
 
@@ -124,6 +126,7 @@ function toStubEntry(
 async function visibleEntityStubs(
   campaignId: string,
   isAdmin: boolean,
+  known: Beliefs | null,
   requestedType: string | null,
   existingEntries: Array<{ entryType: string; name: string }>
 ) {
@@ -140,7 +143,7 @@ async function visibleEntityStubs(
       ? prisma.faction.findMany({ where: { campaignId, ...visibleTo('faction', role) }, select: ENTITY_STUB_FIELDS })
       : [],
     wanted('LOCATION')
-      ? prisma.location.findMany({ where: { campaignId, ...visibleTo('location', role) }, select: ENTITY_STUB_FIELDS })
+      ? prisma.location.findMany({ where: { campaignId, ...visibleTo('location', role), ...onlyKnown(known) }, select: ENTITY_STUB_FIELDS })
       : [],
     wanted('CLOCK')
       ? prisma.clock.findMany({
@@ -230,6 +233,7 @@ async function attachMyNpcStanding<T extends { entryType: string; name: string }
 async function attachEntityStats<T extends { entryType: string; name: string }>(
   campaignId: string,
   isAdmin: boolean,
+  known: Beliefs | null,
   entries: T[]
 ): Promise<Array<T & { stats?: EntityStats }>> {
   const present = (type: string) => entries.some((e) => e.entryType === type)
@@ -247,8 +251,8 @@ async function attachEntityStats<T extends { entryType: string; name: string }>(
       : [],
     present('LOCATION')
       ? prisma.location.findMany({
-          where: { campaignId, ...visibleTo('location', role) },
-          select: { name: true, conditionScore: true, isContested: true, weather: true, weatherSeverity: true },
+          where: { campaignId, ...visibleTo('location', role), ...onlyKnown(known) },
+          select: { id: true, name: true, conditionScore: true, isContested: true, weather: true, weatherSeverity: true },
         })
       : [],
     present('CLOCK')
@@ -260,7 +264,7 @@ async function attachEntityStats<T extends { entryType: string; name: string }>(
   ])
 
   const factionByName = new Map(factions.map((f) => [f.name.toLowerCase(), f]))
-  const locationByName = new Map(locations.map((l) => [l.name.toLowerCase(), l]))
+  const locationByName = new Map(locations.map((l) => [l.name.toLowerCase(), asBelieved(l, known)]))
   const clockByName = new Map(clocks.map((c) => [c.name.toLowerCase(), c]))
 
   return entries.map((entry) => {
@@ -330,6 +334,7 @@ async function attachEntityStats<T extends { entryType: string; name: string }>(
 async function attachEntityConnections<T extends { entryType: string; name: string }>(
   campaignId: string,
   isAdmin: boolean,
+  known: Beliefs | null,
   entries: T[]
 ): Promise<Array<T & { connections?: EntityConnections }>> {
   const present = (type: string) => entries.some((e) => e.entryType === type)
@@ -352,7 +357,7 @@ async function attachEntityConnections<T extends { entryType: string; name: stri
       : [],
     present('LOCATION')
       ? prisma.location.findMany({
-          where: { campaignId, ...visibleTo('location', role) },
+          where: { campaignId, ...visibleTo('location', role), ...onlyKnown(known) },
           select: { id: true, name: true },
         })
       : [],
@@ -391,7 +396,7 @@ async function attachEntityConnections<T extends { entryType: string; name: stri
             campaignId,
             OR: [{ fromLocationId: { in: locationIds } }, { toLocationId: { in: locationIds } }],
           },
-          select: { fromLocationId: true, toLocationId: true, isBlockaded: true },
+          select: { id: true, fromLocationId: true, toLocationId: true, isBlockaded: true },
         })
       : [],
     // Grouped by (origin, destination) rather than taken as raw rows.
@@ -449,13 +454,15 @@ async function attachEntityConnections<T extends { entryType: string; name: stri
     if (entry.entryType === 'LOCATION') {
       const location = locationByName.get(key)
       if (!location) return entry
+      // A player sees a blockade or a flight only once word of it is out.
+      const belief = known?.get(location.id)
       const mine = routes.filter(
         (r) => r.fromLocationId === location.id || r.toLocationId === location.id
-      )
+      ).map((r) => (known ? { ...r, isBlockaded: !!belief?.shutRoutes.includes(r.id) } : r))
       // Per location, and only then bounded — the fix for a bound that
       // used to be spent campaign-wide before this filter ran.
       const fleeing = flights
-        .filter((f) => f.fromLocationId === location.id)
+        .filter((f) => f.fromLocationId === location.id && (!known || (f._max.turnNumber ?? 0) <= (belief?.asOfTurn ?? -1)))
         .slice(0, FLIGHT_DESTINATIONS_PER_LOCATION)
       return {
         ...entry,
@@ -532,11 +539,12 @@ export async function GET(
     // for the case where an entity was discovered, got a wiki entry, and
     // was then manually re-hidden via the admin panel. Admins see everything.
     const isAdmin = membership.role === UserRole.ADMIN
-    const visibleEntries = isAdmin ? entries : await filterDiscoveredEntries(campaignId, entries)
+    const known = await placesKnownTo(campaignId, { userId: user.userId, role: membership.role })
+    const visibleEntries = isAdmin ? entries : await filterDiscoveredEntries(campaignId, entries, known)
 
     // Entities the fiction knows about but the wiki hasn't written up yet
     // still deserve a row — see visibleEntityStubs above.
-    const stubs = await visibleEntityStubs(campaignId, isAdmin, entryType, visibleEntries)
+    const stubs = await visibleEntityStubs(campaignId, isAdmin, known, entryType, visibleEntries)
 
     // Attach the requesting user's own per-character NPC standing — must
     // run after fog-of-war filtering above, so an undiscovered NPC's name
@@ -546,12 +554,12 @@ export async function GET(
     // Live simulation numbers for the /world browser's cards. Runs last,
     // for the same reason the standing enrichment runs after filtering: it
     // only ever decorates rows that already survived fog of war.
-    const withStats = await attachEntityStats(campaignId, isAdmin, combined)
+    const withStats = await attachEntityStats(campaignId, isAdmin, known, combined)
 
     // #521: the relational half of the same idea. Runs after stats for the
     // same reason stats runs after filtering — it only ever decorates rows
     // that already survived fog of war.
-    const withConnections = await attachEntityConnections(campaignId, isAdmin, withStats)
+    const withConnections = await attachEntityConnections(campaignId, isAdmin, known, withStats)
 
     const withPortraits = await attachPortraits(campaignId, membership.role, withConnections)
 

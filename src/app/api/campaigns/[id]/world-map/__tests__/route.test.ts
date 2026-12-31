@@ -34,7 +34,9 @@ describe('GET world-map', () => {
   it('draws the map as this viewer may see it', async () => {
     const response = await get()
     expect(await response.json()).toEqual({ turn: 4, places: [] })
-    expect(worldMapFor).toHaveBeenCalledWith('camp1', 'PLAYER')
+    expect(worldMapFor).toHaveBeenCalledWith('camp1', { userId: 'u1', role: 'PLAYER', everything: false })
+    await GET(new NextRequest('http://localhost/x?everything=1'), { params: { id: 'camp1' } })
+    expect(worldMapFor).toHaveBeenLastCalledWith('camp1', { userId: 'u1', role: 'PLAYER', everything: true })
   })
 
   it('says so when the map cannot be drawn', async () => {

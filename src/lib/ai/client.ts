@@ -527,6 +527,8 @@ export interface AIGMRequest {
       ground?: string
       /** What has become of it: ruin, empty streets, trade cut off. */
       state?: string
+      /** Who in the scene has heard of it, where not all have. */
+      known_to?: string
       party_is_here?: boolean
       weather?: string
       weather_severity?: number

@@ -137,6 +137,13 @@ export async function triggerUserTyping(campaignId: string, userId: string, user
 // thing is how two half-wired notification paths appear.
 
 // Trigger notification update (stub function for notifications)
+export async function triggerNotificationCount(userId: string, unread: number) {
+  const pusher = getPusherServer();
+  if (!pusher) return; // Pusher not configured
+
+  await publish(pusher, userChannel(userId), 'notification-count-update', { unread });
+}
+
 export async function triggerNotificationUpdate(userId: string, notification: any) {
   const pusher = getPusherServer();
   if (!pusher) return; // Pusher not configured

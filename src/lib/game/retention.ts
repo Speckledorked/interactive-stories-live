@@ -220,11 +220,10 @@ export async function pruneCampaignHistory(campaignId: string): Promise<Retentio
 /**
  * #501: how long a notification is kept once the person is done with it.
  *
- * Only READ and DISMISSED rows are eligible. An UNREAD notification is
- * still doing its job however old it is — deleting one would silently
- * withdraw a message the person never saw, which is worse than the storage
- * it occupies. The row also carries no value after a couple of months:
- * nothing reads dismissed notifications, and nothing offers a history view.
+ * Only READ rows are eligible. An UNREAD notification is still doing its
+ * job however old it is — deleting one would silently withdraw a message the
+ * person never saw. A DISMISSED one is in their archive: they chose to keep
+ * it, and deleting it is up to them.
  */
 export const READ_NOTIFICATION_RETENTION_MS = 90 * 24 * 60 * 60 * 1000
 
@@ -280,8 +279,10 @@ export async function pruneGlobalTables(): Promise<GlobalRetentionResult> {
   // own duration budget. A backlog is worked off across runs.
   const staleNotifications = await prisma.notification.findMany({
     where: {
-      status: { in: ['READ', 'DISMISSED'] },
+      status: 'READ',
       createdAt: { lt: notificationCutoff },
+      // Counted from when it was read, so an old one opened today stays.
+      readAt: { lt: notificationCutoff },
     },
     select: { id: true },
     take: RETENTION_BATCH_SIZE,

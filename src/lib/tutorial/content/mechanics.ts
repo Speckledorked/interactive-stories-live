@@ -620,6 +620,7 @@ export const MECHANICS: readonly Mechanic[] = [
       'Play is asynchronous. People act when they can, which means the thing that keeps a campaign alive is knowing when something has happened.',
       'You can be notified when a scene you are in advances, when it is your turn under a turn queue, when someone mentions you in chat, and when a note is shared with you.',
       'These can reach you as browser notifications on a device you have allowed, or by email. Which channels you use is your choice, per channel — you are not opted in to everything by joining a campaign.',
+      'The bell opens everything you have been told, newest first. Select one, several or all of them to mark them read or unread, archive them, or delete them. Archived ones stay under Archived until you delete them.',
       'Notification settings live on your account, not per campaign.',
     ],
     aliases: ['notification', 'notifications', 'alerts', 'push', 'email', 'mention', 'mentioned', 'reminder'],

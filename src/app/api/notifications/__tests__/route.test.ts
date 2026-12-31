@@ -1,133 +1,88 @@
-// src/app/api/notifications/__tests__/route.test.ts
-// #135 (cont.) — listing, creating (dev-only), and bulk-clearing
-// notifications had no test coverage: the type-filter applied on top of
-// the service call, and POST's production-environment lockout, were both
-// unverified.
-
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest } from 'next/server'
 
 vi.mock('@/lib/auth', () => ({ verifyAuth: vi.fn() }))
-vi.mock('@/lib/prisma', () => ({
-  prisma: { notification: { deleteMany: vi.fn() } },
-}))
 vi.mock('@/lib/notifications/notification-service', () => ({
-  NotificationService: { getNotifications: vi.fn(), createNotification: vi.fn() },
+  NotificationService: {
+    list: vi.fn(), apply: vi.fn(), getUnreadCount: vi.fn(), broadcastUnread: vi.fn(), createNotification: vi.fn(),
+  },
 }))
 
 import { verifyAuth } from '@/lib/auth'
-import { prisma } from '@/lib/prisma'
 import { NotificationService } from '@/lib/notifications/notification-service'
-import { GET, POST, DELETE } from '../route'
+import { GET, PATCH, POST } from '../route'
 
-const db = prisma as any
-const originalNodeEnv = process.env.NODE_ENV
-
-function getRequest(query = '') {
-  return new NextRequest(`http://localhost/api/notifications${query}`)
-}
-
-function postRequest(body: unknown) {
-  return new NextRequest('http://localhost/api/notifications', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-}
-
-function deleteRequest(query = '') {
-  return new NextRequest(`http://localhost/api/notifications${query}`, { method: 'DELETE' })
-}
+const service = NotificationService as any
+const url = 'http://localhost/api/notifications'
+const get = (query = '') => GET(new NextRequest(url + query))
+const send = (method: string, body: unknown) => new NextRequest(url, { method, body: JSON.stringify(body) })
+const patch = (body: unknown) => PATCH(send('PATCH', body))
 
 beforeEach(() => {
   vi.clearAllMocks()
   ;(verifyAuth as any).mockResolvedValue({ userId: 'user1' })
+  service.getUnreadCount.mockResolvedValue(4)
 })
+afterEach(() => vi.unstubAllEnvs())
 
-afterEach(() => {
-  vi.stubEnv('NODE_ENV', originalNodeEnv as string)
+it('turns away anyone who is not signed in', async () => {
+  ;(verifyAuth as any).mockResolvedValue(null)
+  expect((await get()).status).toBe(401)
+  expect((await patch({ action: 'read', target: { ids: ['n1'] } })).status).toBe(401)
+  expect((await POST(send('POST', {}))).status).toBe(401)
 })
 
 describe('GET', () => {
-  it('rejects an unauthenticated request', async () => {
-    ;(verifyAuth as any).mockResolvedValue(null)
-    const response = await GET(getRequest())
-    expect(response.status).toBe(401)
+  it('says whether there are older ones, without sending the extra row', async () => {
+    service.list.mockResolvedValue(Array.from({ length: 3 }, (_, i) => ({ id: `n${i}` })))
+    const body = await (await get('?view=unread&kind=world&limit=2&after=n9')).json()
+    expect(service.list).toHaveBeenCalledWith('user1', { view: 'unread', kind: 'world' }, 3, 'n9')
+    expect(body).toEqual({ notifications: [{ id: 'n0' }, { id: 'n1' }], hasMore: true, unread: 4 })
   })
 
-  it('filters the service result by type client-side', async () => {
-    ;(NotificationService.getNotifications as any).mockResolvedValue([
-      { id: 'n1', type: 'TURN_REMINDER' },
-      { id: 'n2', type: 'CAMPAIGN_INVITE' },
-    ])
-
-    const response = await GET(getRequest('?type=CAMPAIGN_INVITE'))
-    const body = await response.json()
-
-    expect(response.status).toBe(200)
-    expect(body.notifications).toEqual([{ id: 'n2', type: 'CAMPAIGN_INVITE' }])
+  it('shows the inbox when nothing is asked for', async () => {
+    service.list.mockResolvedValue([])
+    await get()
+    expect(service.list).toHaveBeenCalledWith('user1', { view: 'inbox' }, 31, undefined)
   })
 
-  it('reports hasMore when the page came back full', async () => {
-    ;(NotificationService.getNotifications as any).mockResolvedValue(Array.from({ length: 20 }, (_, i) => ({ id: `n${i}` })))
-    const response = await GET(getRequest('?limit=20'))
-    const body = await response.json()
-    expect(body.hasMore).toBe(true)
+  it('refuses a filter that does not exist', async () => {
+    expect((await get('?view=secret')).status).toBe(400)
+  })
+})
+
+describe('PATCH', () => {
+  it('acts for the signed-in person and tells their other devices', async () => {
+    service.apply.mockResolvedValue(2)
+    const response = await patch({ action: 'archive', target: { ids: ['n1', 'n2'] } })
+    expect(service.apply).toHaveBeenCalledWith('user1', 'archive', { ids: ['n1', 'n2'] })
+    expect(service.broadcastUnread).toHaveBeenCalledWith('user1', 4)
+    expect(await response.json()).toEqual({ changed: 2, unread: 4 })
+  })
+
+  it.each([
+    ['an unknown action', { action: 'burn', target: { ids: ['n1'] } }],
+    ['nothing selected', { action: 'delete', target: { ids: [] } }],
+    ['no target', { action: 'delete' }],
+    // Without a cut-off, "all" would sweep up one that arrived unseen.
+    ['everything with no cut-off', { action: 'delete', target: { view: 'inbox' } }],
+    ['an empty target', { action: 'delete', target: {} }],
+  ])('refuses %s', async (_, body) => {
+    expect((await patch(body)).status).toBe(400)
+    expect(service.apply).not.toHaveBeenCalled()
   })
 })
 
 describe('POST', () => {
-  it('rejects an unauthenticated request', async () => {
-    ;(verifyAuth as any).mockResolvedValue(null)
-    const response = await POST(postRequest({}))
-    expect(response.status).toBe(401)
-  })
-
-  it('is blocked in production', async () => {
+  it('is locked in production', async () => {
     vi.stubEnv('NODE_ENV', 'production')
-    const response = await POST(postRequest({}))
-    const body = await response.json()
-    expect(response.status).toBe(403)
-    expect(body.error).toBe('Not allowed in production')
-    expect(NotificationService.createNotification).not.toHaveBeenCalled()
+    expect((await POST(send('POST', {}))).status).toBe(403)
+    expect(service.createNotification).not.toHaveBeenCalled()
   })
 
-  it('creates a test notification outside production', async () => {
-    vi.stubEnv('NODE_ENV', 'development')
-    ;(NotificationService.createNotification as any).mockResolvedValue({ id: 'n1' })
-
-    const response = await POST(postRequest({ title: 'Custom title' }))
-
-    expect(response.status).toBe(200)
-    expect(NotificationService.createNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: 'user1', title: 'Custom title', type: 'TURN_REMINDER' })
-    )
-  })
-})
-
-describe('DELETE', () => {
-  it('rejects an unauthenticated request', async () => {
-    ;(verifyAuth as any).mockResolvedValue(null)
-    const response = await DELETE(deleteRequest())
-    expect(response.status).toBe(401)
-  })
-
-  it('only clears read/dismissed notifications for the caller', async () => {
-    db.notification.deleteMany.mockResolvedValue({ count: 3 })
-    const response = await DELETE(deleteRequest())
-    const body = await response.json()
-    expect(response.status).toBe(200)
-    expect(body.message).toContain('3')
-    expect(db.notification.deleteMany).toHaveBeenCalledWith({
-      where: { userId: 'user1', status: { in: ['READ', 'DISMISSED'] } },
-    })
-  })
-
-  it('scopes to a campaign when one is given', async () => {
-    db.notification.deleteMany.mockResolvedValue({ count: 1 })
-    await DELETE(deleteRequest('?campaignId=camp1'))
-    expect(db.notification.deleteMany).toHaveBeenCalledWith({
-      where: { userId: 'user1', status: { in: ['READ', 'DISMISSED'] }, campaignId: 'camp1' },
-    })
+  it('makes a test notification elsewhere', async () => {
+    service.createNotification.mockResolvedValue({ id: 'n1' })
+    expect((await POST(send('POST', { title: 'Hi' }))).status).toBe(200)
+    expect(service.createNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Hi', userId: 'user1' }))
   })
 })

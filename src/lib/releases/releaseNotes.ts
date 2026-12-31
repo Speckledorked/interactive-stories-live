@@ -44,6 +44,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'notifications-in-bulk',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'A better notifications panel',
+    body: [
+      'Notifications are now one list, newest first, grouped by day. Switch between Inbox, Unread and Archived, or show only one kind, such as world news or messages.',
+      'Select one, several or all of them, then mark them read or unread, archive them, or delete them. Archived ones are kept until you delete them.',
+      'The page behind the panel no longer goes black, and world news shows which campaign it came from and the full text.',
+      'The bell shows everything unread across your campaigns, and stays right on every device you have open.',
+    ],
+  },
+  {
     id: 'the-clock-runs',
     version: '1.4',
     date: '2026-12-31',

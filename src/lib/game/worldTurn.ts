@@ -17,6 +17,7 @@ import { resolveGenericClockEffects } from './tick/clockResolutionEffects'
 import { applyNpcGoalFallbacks } from './tick/npcGoalFallback'
 import { generateOffscreenEvents } from './worldTurnOffscreenEvents'
 import { reviewPledges } from './pledgeReview'
+import { openLetters } from './missives'
 import { tellLeaders } from '@/lib/notifications/leader-notices'
 import { sendWorldDigest } from '@/lib/notifications/world-digest'
 import { buildChronicleNarrationInput, deriveChronicleGlance } from './chronicleContext'
@@ -248,6 +249,7 @@ export async function runWorldTurn(campaignId: string) {
     // promised. Best effort: a promise it could not weigh waits a turn.
     await reviewPledges(campaignId, currentTurn)
     await tellLeaders(campaignId, tickChanges)
+    await openLetters(campaignId, currentTurn)
 
     // 1. Advance clocks based on faction tags
     let advancedClocks: Awaited<ReturnType<typeof advanceClocks>> = []

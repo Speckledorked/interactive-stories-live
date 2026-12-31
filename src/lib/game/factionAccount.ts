@@ -1,13 +1,15 @@
 // How a faction stands, written out for the player who leads it.
 //
 // There is nothing to press: a leader gives orders in a scene, by saying them
-// (worldUpdaters/factionRule.ts). So the account has to name what they could
-// do, and who would care, in passing.
+// (worldUpdaters/factionRule.ts), or in a letter (missives.ts). So the account
+// has to name what they could do, and who would care, in passing.
 
 import type { FactionGoal, FactionLawKind } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { warRoom, type WarRoom } from './command'
 import { CAMPS, LAWS, LAW_KINDS } from './laws'
+import { writeLetters } from './missives'
+import { resolveWorldTurnHours } from './tick/pacing'
 import { ruleSheet, type RuleSheet } from './rule'
 
 export interface FactionAccount {
@@ -49,7 +51,7 @@ function warLines(war: WarRoom | null): string[] {
 }
 
 /** Pure. */
-export function writeAccount(sheet: RuleSheet, war: WarRoom | null, yours: boolean): FactionAccount {
+export function writeAccount(sheet: RuleSheet, war: WarRoom | null, letters: string[] = []): FactionAccount {
   const { faction, laws, people, past } = sheet
   const standing = laws.map(lawNoun)
   const camps = (Object.keys(CAMPS) as Array<keyof typeof CAMPS>).flatMap((camp) => {
@@ -73,12 +75,19 @@ export function writeAccount(sheet: RuleSheet, war: WarRoom | null, yours: boole
     { heading: 'War', lines: warLines(war) },
     { heading: 'Your people', lines: camps.length > 0 ? camps : ['Nobody of note has joined you yet.'] },
     { heading: 'What has been settled', lines: past.length > 0 ? [past.map((p) => `${p.text}. ${p.outcome}.`).join(' ')] : [] },
-    { heading: null, lines: yours ? ['Give your orders in a scene, out loud or by what you do, and your people will carry them out.'] : [] },
+    { heading: 'Letters', lines: letters },
   ]
   return { id: faction.id, name: faction.name, parts: parts.filter((p) => p.lines.length > 0) }
 }
 
-export async function factionsLedBy(characterId: string, yours: boolean): Promise<FactionAccount[]> {
-  const led = await prisma.faction.findMany({ where: { leaderCharacterId: characterId, isActive: true }, select: { id: true }, orderBy: { name: 'asc' } })
-  return Promise.all(led.map(async ({ id }) => writeAccount(await ruleSheet(prisma, id), await warRoom(prisma, id), yours)))
+const LETTERS_KEPT = 5
+
+export async function factionsLedBy(characterId: string): Promise<FactionAccount[]> {
+  const led = await prisma.faction.findMany({
+    where: { leaderCharacterId: characterId, isActive: true }, orderBy: { name: 'asc' },
+    select: { id: true, missives: { where: { characterId }, orderBy: { createdAt: 'desc' }, take: LETTERS_KEPT }, campaign: { select: { worldMeta: { select: { simulationTurn: true, worldTurnHours: true } } } } },
+  })
+  return Promise.all(led.map(async ({ id, missives, campaign: { worldMeta: meta } }) => writeAccount(
+    await ruleSheet(prisma, id), await warRoom(prisma, id), writeLetters(missives, meta?.simulationTurn ?? 0, resolveWorldTurnHours(meta))
+  )))
 }

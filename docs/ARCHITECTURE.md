@@ -214,7 +214,7 @@ Verified functional, end to end, as of this rewrite:
   checked by every request helper (`requireAuth`, `verifyAuth`, `getUser`),
   still no refresh-token rotation, still 30-day JWTs.
 - Rate limiting — Postgres-backed (correct for a serverless deployment),
-  applied at <!-- derived:rateLimitCallSiteCount=30 -->30 route call sites, unit-tested.
+  applied at <!-- derived:rateLimitCallSiteCount=31 -->31 route call sites, unit-tested.
 - Multi-scene/split-party handling — a scene's AI context is correctly
   scoped to its actual participants.
 - Relationships stay hidden from players — a decided design choice, not an
@@ -297,7 +297,7 @@ of the three tags is a bug in this list.
   characters, factions, locations, members, notes, npcs, scenes,
   friends, friends/requests — plus admin/analytics). Depth is no longer
   a prose caveat: `routeCoverageTier.test.ts` derives it.
-  <!-- derived:highRiskRouteCount=55 -->55 routes are HIGH RISK — they
+  <!-- derived:highRiskRouteCount=56 -->56 routes are HIGH RISK — they
   mutate, and touch money, access control, or state owned by someone other
   than the caller — and every one of them is checked to assert something
   beyond its status code, because an auth gate proves nobody anonymous got

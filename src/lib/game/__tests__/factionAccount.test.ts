@@ -14,7 +14,7 @@ const text = (...args: Parameters<typeof writeAccount>) => writeAccount(...args)
 
 describe('writeAccount', () => {
   it('says how things stand, and what each side of the house would want', () => {
-    const said = text(sheet, war, true)
+    const said = text(sheet, war)
     for (const line of [
       'House Vale is mending what is fraying inside. It lives under heavy dues and a call to arms.',
       'Nobody has said they would stand with you. Oda would stand with them. Marta will not say.',
@@ -22,15 +22,15 @@ describe('writeAccount', () => {
       'Its orders are to hold Ford', 'They are offering you peace',
       'Rusk (disloyal) and Oda (restless) want strength of arms. They would welcome martial law.',
       'Marta (steady) wants an easier life for ordinary people. They hate living under heavy dues and a call to arms. They would welcome light dues or an open council.',
-      'Marta asked for an end to heavy dues. Refused.', 'Give your orders in a scene',
+      'Marta asked for an end to heavy dues. Refused.',
     ]) expect(said).toContain(line)
   })
-  it('leaves out what there is none of, and tells an admin nothing about giving orders', () => {
-    const quiet = writeAccount({ ...sheet, laws: [], people: [], matter: null, past: [] }, null, false)
+  it('leaves out what there is none of', () => {
+    const quiet = writeAccount({ ...sheet, laws: [], people: [], matter: null, past: [] }, null)
     expect(quiet.parts.map((p) => p.heading)).toEqual([null, 'War', 'Your people'])
     expect(quiet.parts[0].lines).toEqual(['House Vale is mending what is fraying inside. You have laid down no laws.'])
   })
   it('knows somebody else\'s war from its own', () => {
-    expect(text(sheet, { ...war, name: 'Ash vs. Elm', yours: false, orders: null, offer: null }, true)).toContain('It is not your war.')
+    expect(text(sheet, { ...war, name: 'Ash vs. Elm', yours: false, orders: null, offer: null })).toContain('It is not your war.')
   })
 })

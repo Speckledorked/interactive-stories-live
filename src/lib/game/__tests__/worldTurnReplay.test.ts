@@ -36,6 +36,7 @@ const checkAndResolveCompletedClocks = vi.hoisted(() => vi.fn(async () => [] as 
 
 vi.mock('@/lib/prisma', () => ({ prisma: { worldMeta } }))
 vi.mock('../pledgeReview', () => ({ reviewPledges: vi.fn(async () => {}) }))
+vi.mock('../missives', () => ({ openLetters: vi.fn(async () => {}) }))
 vi.mock('../worldTick', () => ({ runWorldTick }))
 vi.mock('../tick/clockTick', () => ({ advanceClocks }))
 vi.mock('../stateUpdater', () => ({ checkAndResolveCompletedClocks }))

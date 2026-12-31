@@ -27,8 +27,8 @@ export async function applyFactionRule(
 ): Promise<WorldChange[]> {
   const out: WorldChange[] = []
   for (const { faction_name_or_id, changes } of factionChanges) {
-    const { law_changes, matter_answer, new_leader, war_order } = changes
-    if (!law_changes?.length && !matter_answer && !new_leader && !war_order) continue
+    const { law_changes, matter_answer, new_leader, war_order, letters_recalled } = changes
+    if (!law_changes?.length && !matter_answer && !new_leader && !war_order && !letters_recalled) continue
     const found = resolveEntityByNameOrId(factions, faction_name_or_id)
     if (found.kind !== 'found') continue
     const f = await tx.faction.findUnique({ where: { id: found.entity.id }, include: RULED })
@@ -36,6 +36,11 @@ export async function applyFactionRule(
 
     const leaderHere = f.leaderCharacterId !== null && presentCharacterIds.includes(f.leaderCharacterId)
     const ruling: Ruling = { db: tx, turn }
+    if (letters_recalled && leaderHere) {
+      await tx.factionMissive.updateMany({
+        where: { factionId: f.id, turnRead: null }, data: { turnRead: turn, answer: 'You called it back before anybody opened it.' },
+      })
+    }
     const attempt = async (work: () => Promise<WorldChange[]>) => {
       try {
         out.push(...(await work()).map((change) => ({ ...change, origin: 'sceneResolution' as const })))

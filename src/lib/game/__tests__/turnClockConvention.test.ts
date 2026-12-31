@@ -70,6 +70,8 @@ const SIM_TURN_SOURCES = new Set([
   'src/lib/game/tick/ambitionResolution.ts: currentTurn',
   'src/lib/game/worldTurnOffscreenEvents.ts: currentTurn',
   'src/lib/notifications/world-digest.ts: currentTurn',
+  // openLetters' SimTurn parameter, handed runWorldTurn's own turn
+  'src/lib/game/missives.ts: turn',
   // TickContext.turnNumber — SimTurn (tick/types.ts)
   'src/lib/game/tick/informationTick.ts: ctx.turnNumber',
   'src/lib/game/tick/migrationTick.ts: ctx.turnNumber',

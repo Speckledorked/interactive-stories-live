@@ -59,7 +59,7 @@ describeIfDb('commanding a faction in war (real database)', () => {
       campaignId, arden, vale, ash, hold, ford, gate, vault, character, faction, ctx,
       ruled: (id: string) => prisma.faction.findUniqueOrThrow({ where: { id }, include: RULED }),
       room: async () => (await warRoom(prisma, vale.id))!,
-      account: async () => (await factionsLedBy(arden.id, true))[0].parts.flatMap((p) => p.lines).join('\n'),
+      account: async () => (await factionsLedBy(arden.id))[0].parts.flatMap((p) => p.lines).join('\n'),
       war: () => prisma.war.findFirstOrThrow({ where: { campaignId }, orderBy: { startedTurn: 'desc' }, include: { participants: true } }),
       npc: (name: string, factionId: string, goals: string) =>
         prisma.nPC.create({ data: { campaignId, name, factionId, goals, factionRole: 'MEMBER', disposition: { loyalty: 50, ambition: 40, selfPreservation: 50 } } }),

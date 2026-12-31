@@ -58,6 +58,21 @@ export async function tellOfRefusals(campaignId: string, refused: Array<{ charac
   }
 }
 
+/** Somebody has read a leader's letter and written back. */
+export async function tellOfAnswer(letter: { campaignId: string; characterId: string }, { faction, by, answer }: { faction: string; by: string | null; answer: string }): Promise<void> {
+  try {
+    const writer = await prisma.character.findUnique({ where: { id: letter.characterId }, select: { userId: true } })
+    if (!writer) return
+    await NotificationService.createNotification({
+      type: 'WORLD_EVENT', userId: writer.userId, campaignId: letter.campaignId, priority: 'NORMAL',
+      title: by ? `${by} has answered your letter` : `Your letter to ${faction}`, message: answer,
+      actionUrl: `/campaigns/${letter.campaignId}/characters/${letter.characterId}#faction`,
+    })
+  } catch (error) {
+    console.error('⚠️ Could not tell a leader their letter was answered (non-critical):', error)
+  }
+}
+
 export async function tellLeaders(campaignId: string, changes: WorldChange[]): Promise<void> {
   await tellOfWar(campaignId, changes)
   try {

@@ -44,6 +44,17 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'letters-home',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Write to the faction you lead',
+    body: [
+      'Away from your people? Write them a letter on your faction\'s page, in your own words. Lay down a law, answer somebody, move the army, or just ask how things are.',
+      'It takes as long as the road does. Somebody opens it, does what they can, and writes back as themselves, so a loyal steward and a resentful captain will not answer alike.',
+      'Orders given in a scene still happen at once, and stand over anything a letter on the road says. You can also call a letter back in a scene.',
+    ],
+  },
+  {
     id: 'war-is-yours',
     version: '1.4',
     date: '2026-12-31',

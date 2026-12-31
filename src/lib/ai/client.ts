@@ -521,6 +521,8 @@ export interface AIGMRequest {
       matter?: string
       /** What its leader cannot do just now. */
       cannot?: string[]
+      /** Letters their leader has sent them. */
+      letters?: string[]
       /** Its people, for the player who leads it. */
       people?: string[]
     }>

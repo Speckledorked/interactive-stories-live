@@ -630,6 +630,8 @@ model Campaign {
   lies       Lie[]
 
   placeKnowledge PlaceKnowledge[]
+
+  missives FactionMissive[]
 }
 
 //
@@ -1057,6 +1059,31 @@ enum FactionMatterOutcome {
   STEPPED_DOWN
 }
 
+// A letter from a player to the faction they lead, for when they are not there
+// to say it. It takes time on the road (lib/game/missives.ts).
+model FactionMissive {
+  id          String   @id @default(cuid())
+  campaignId  String
+  factionId   String
+  characterId String
+  text        String   @db.Text
+  turnSent    Int      @default(0) // SIMULATION turn
+  turnDue     Int      @default(0) // SIMULATION turn
+  turnRead    Int? // SIMULATION turn. Null while it is on the road.
+  // Who wrote back, by name, and what they said.
+  answeredBy  String?
+  answer      String?  @db.Text
+  createdAt   DateTime @default(now())
+
+  campaign  Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  faction   Faction   @relation(fields: [factionId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId, turnRead, turnDue])
+  @@index([factionId, createdAt])
+  @@index([characterId])
+}
+
 // Something one of a faction's own people has put to whoever leads it.
 model FactionMatter {
   id        String            @id @default(cuid())
@@ -1416,6 +1443,8 @@ model Character {
   secretsKnown   SecretKnower[] @relation("SecretsKnown")
 
   placeKnowledge PlaceKnowledge[]
+
+  missives FactionMissive[]
 
   @@index([campaignId])
   @@index([userId])
@@ -1829,6 +1858,8 @@ model Faction {
   pledgesOwed Pledge[]
   secrets     Secret[]
   liesAbout   Lie[]
+
+  missives FactionMissive[]
 
   @@index([armyOrderId])
   @@index([campaignId])

@@ -511,6 +511,8 @@ export const FactionChangesSchema = z.object({
     law_changes: z.array(z.object({ law: z.nativeEnum(FactionLawKind), change: z.enum(['ENACT', 'REPEAL']) })).max(3).optional(),
     matter_answer: z.enum(['GRANT', 'REFUSE', 'FACE', 'BUY_OFF', 'CAST_OUT', 'STEP_DOWN']).optional(),
     new_leader: z.string().max(SHORT_TEXT).optional(),
+    // The leader called back whatever letters are still on the road to it.
+    letters_recalled: z.boolean().optional(),
     // An order about war from the player character who leads it (lib/game/command.ts).
     war_order: z.object({
       action: z.enum(['DECLARE_WAR', 'SEEK_PEACE', 'REFUSE_PEACE', 'MARCH', 'FOLLOW_WAR']),

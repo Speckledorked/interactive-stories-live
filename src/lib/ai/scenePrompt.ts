@@ -676,6 +676,8 @@ LAWS AND FACTION POLITICS: Each faction lives under the laws listed beside its n
 - A player leads only by what they say and do in scenes, in their own words. "Everyone pays double until the walls are up" is HEAVY_DUES; "send the riders to the ford" is MARCH. Record the order whenever the meaning is plain, and have somebody ask when it is not
 - An order the leader gives is carried out. The scene must show it being done: the rider leaves, the notice goes up. Their people may argue, warn or resent it, but never hold it back for one more promise, condition or answer. What you narrate and what you record must agree
 - What THE LEADER CANNOT do will not happen if they order it. Let one of their people say why, in the scene, and record nothing
+- LETTERS FROM THE LEADER are ones they wrote to their people from afar. One still on the road has been read by nobody and changed nothing: never narrate it arriving, and never record what it orders. One that has been read is done, and its answer has come. Only the leader and their own people know what a letter says
+- changes.letters_recalled: true only when the leader calls back letters still on the road this scene. An order given in person needs none of this and stands over any letter
 - changes.law_changes: only when the leading player character orders a law brought in or ended this scene. law is one of ${LAW_KINDS.map((kind) => `${kind} (${LAWS[kind].label.toLowerCase()})`).join(', ')}; change is ENACT or REPEAL
 - changes.matter_answer: only when that player character plainly answers the matter before them this scene. GRANT or REFUSE for a request; FACE (settle it openly), BUY_OFF, CAST_OUT or STEP_DOWN for somebody trying to take over
 - When you set FACE, narrate the confrontation beginning, not who wins. The simulation decides that from who stands with whom
@@ -957,7 +959,7 @@ function buildFactionsSection(factions: WorldSummary['factions'], characters: Wo
       ? characters.find(c => c.id === f.leader_character_id)
       : null
     const leaderPart = leader ? ` | LED BY PLAYER CHARACTER: ${leader.name}` : ''
-    return `• ${f.name} (threat: ${f.threat_level}, resources: ${f.resources}, influence: ${f.influence}) - ${f.goals || 'Unknown'} | Plan: ${f.currentPlan || 'Unknown'}${f.laws?.length ? ` | Laws: ${f.laws.join(', ')}` : ''}${leaderPart}${f.people?.length ? ` | Its people: ${f.people.join('; ')}` : ''}${f.matter ? ` | BEFORE THE LEADER: ${f.matter}` : ''}${leader && f.cannot?.length ? ` | THE LEADER CANNOT: ${f.cannot.join('; ')}` : ''}`
+    return `• ${f.name} (threat: ${f.threat_level}, resources: ${f.resources}, influence: ${f.influence}) - ${f.goals || 'Unknown'} | Plan: ${f.currentPlan || 'Unknown'}${f.laws?.length ? ` | Laws: ${f.laws.join(', ')}` : ''}${leaderPart}${f.people?.length ? ` | Its people: ${f.people.join('; ')}` : ''}${f.matter ? ` | BEFORE THE LEADER: ${f.matter}` : ''}${leader && f.cannot?.length ? ` | THE LEADER CANNOT: ${f.cannot.join('; ')}` : ''}${leader && f.letters?.length ? ` | LETTERS FROM THE LEADER: ${f.letters.join('; ')}` : ''}`
   }).join('\n')
 }
 

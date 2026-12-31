@@ -324,7 +324,7 @@ async function performResolution(
     const witnessCharacterIds = (aiRequest.world_summary?.characters || [])
       .map(c => c.id)
       .filter(id => recentlyActiveCharacterIds.has(id))
-    const { involvedNpcIds, involvedFactionIds, unresolvedCharacterNames, gateRefusals } = await applyWorldUpdates(campaignId, aiResponse, currentTurn, true, inGameDayNumber, aiRequest.action_mechanics || [], witnessCharacterIds)
+    const { involvedNpcIds, involvedFactionIds, unresolvedCharacterNames, gateRefusals } = await applyWorldUpdates(campaignId, aiResponse, currentTurn, true, inGameDayNumber, aiRequest.action_mechanics || [], witnessCharacterIds, sceneId)
 
     // 6.05. Apply the scene progress ledger — what this exchange
     // established/resolved, replacing re-derivation from raw prose (see

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useParams, useRouter } from 'next/navigation'
+import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { BookOpen, Check, ChevronRight, MessageCircle, Share2 } from 'lucide-react'
 import { authenticatedFetch, isAuthenticated, setLastCampaignId } from '@/lib/clientAuth'
@@ -62,6 +62,9 @@ export default function StoryLogPage() {
   const params = useParams()
   const router = useRouter()
   const campaignId = params?.id as string
+  // Arriving from something that happened in one scene, such as a promise.
+  const sceneId = useSearchParams()?.get('scene') ?? null
+  const [linked, setLinked] = useState<CampaignLogEntry[] | null>(null)
 
   const [campaign, setCampaign] = useState<Campaign | null>(null)
   const [logs, setLogs] = useState<CampaignLogEntry[]>([])
@@ -92,6 +95,21 @@ export default function StoryLogPage() {
       loadStoryLog()
     }
   }, [campaignId])
+
+  useEffect(() => {
+    setLinked(null)
+    if (!sceneId) return
+    let current = true
+    authenticatedFetch(`/api/campaigns/${campaignId}/logs?scene=${encodeURIComponent(sceneId)}`)
+      .then(async (response) => {
+        const data = response.ok ? await response.json() : { logs: [] }
+        if (current) setLinked(data.logs ?? [])
+      })
+      .catch(() => current && setLinked([]))
+    return () => {
+      current = false
+    }
+  }, [campaignId, sceneId])
 
   const loadStoryLog = async () => {
     try {
@@ -222,6 +240,17 @@ export default function StoryLogPage() {
             </div>
           )}
         </div>
+
+        {linked && (
+          <section className="mb-8">
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-myth-ink-faint">The scene you came for</h2>
+            {linked.length === 0 ? (
+              <p className="text-sm text-myth-ink-muted">Nothing was written down for that scene.</p>
+            ) : (
+              linked.map((log) => <LogEntryCard key={log.id} log={log} campaignId={campaignId} chronicleShare={chronicleShare} />)
+            )}
+          </section>
+        )}
 
         {/* Stats */}
         <Card className="p-6 mb-8">

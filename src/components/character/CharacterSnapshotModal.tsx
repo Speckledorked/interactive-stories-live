@@ -430,7 +430,7 @@ export default function CharacterSnapshotModal({
                     {pledges.length > 0 && (
                       <div>
                         <h3 className="mb-2 flex items-center gap-1.5 text-sm font-medium text-myth-good"><Handshake className="h-4 w-4" />{CONSEQUENCE_LABELS.promise.heading}</h3>
-                        <PledgeList pledges={pledges} />
+                        <PledgeList campaignId={campaignId} pledges={pledges} />
                       </div>
                     )}
 

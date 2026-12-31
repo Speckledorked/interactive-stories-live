@@ -601,7 +601,7 @@ describe('Scene Resolver', () => {
       await resolveScene(mockCampaignId, mockSceneId);
 
       expect(applyWorldUpdates).toHaveBeenCalledWith(
-        mockCampaignId, mockAIResponse, expect.anything(), true, expect.anything(), expect.anything(), ['char-a', 'char-b']
+        mockCampaignId, mockAIResponse, expect.anything(), true, expect.anything(), expect.anything(), ['char-a', 'char-b'], mockSceneId
       );
     });
 
@@ -633,7 +633,7 @@ describe('Scene Resolver', () => {
       await resolveScene(mockCampaignId, mockSceneId);
 
       expect(applyWorldUpdates).toHaveBeenCalledWith(
-        mockCampaignId, mockAIResponse, expect.anything(), true, expect.anything(), expect.anything(), ['char-a']
+        mockCampaignId, mockAIResponse, expect.anything(), true, expect.anything(), expect.anything(), ['char-a'], mockSceneId
       );
     });
 
@@ -651,7 +651,7 @@ describe('Scene Resolver', () => {
       await resolveScene(mockCampaignId, mockSceneId);
 
       expect(applyWorldUpdates).toHaveBeenCalledWith(
-        mockCampaignId, mockAIResponse, expect.anything(), true, expect.anything(), expect.anything(), []
+        mockCampaignId, mockAIResponse, expect.anything(), true, expect.anything(), expect.anything(), [], mockSceneId
       );
     });
   });

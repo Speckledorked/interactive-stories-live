@@ -44,6 +44,16 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'promises-link-back',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Promises link back to what happened',
+    body: [
+      'Open any piece of news under a promise to see how it came about. The same goes for how a promise ended.',
+      'New promises also link to the scene you made them in, and the scene they ended in.',
+    ],
+  },
+  {
     id: 'secrets-kept-and-spilled',
     version: '1.4',
     date: '2026-12-31',

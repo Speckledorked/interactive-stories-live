@@ -12,7 +12,7 @@
 
 import type { Prisma } from '@prisma/client'
 import { TickContext, TickHandlerResult, WorldChange } from './types'
-import { OVERDUE_GRACE_SCENES, pledgeHolder, reactToPledge, settlePledge } from '../pledges'
+import { EVENT_TEXT, OVERDUE_GRACE_SCENES, pledgeHolder, reactToPledge, settlePledge } from '../pledges'
 import { regardMap, type RegardMap } from '../regard'
 import type { CauseRef } from './causes'
 
@@ -81,7 +81,7 @@ export async function tickPledges(ctx: TickContext): Promise<TickHandlerResult> 
         endedByEventId: death.eventId,
       })
       const causes: CauseRef[] = [
-        { type: 'character.promiseMade', target: [character.id], newValue: [pledge.description.slice(0, 120)] },
+        { type: 'character.promiseMade', target: [character.id], newValue: [pledge.description.slice(0, EVENT_TEXT)] },
         { type: 'npc.isAlive', target: [needsNpc.id], newValue: ['deceased'] },
       ]
       changes.push(...settled.map((change) => ({ ...change, causes })))

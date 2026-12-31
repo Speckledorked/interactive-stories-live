@@ -39,7 +39,7 @@ function Steps({ title, steps }: { title: string; steps: Step[] }) {
   )
 }
 
-export function EventTrace({ campaignId, eventId }: { campaignId: string; eventId: string }) {
+export function EventTrace({ campaignId, eventId, className = 'sm:ml-[4.75rem]' }: { campaignId: string; eventId: string; className?: string }) {
   const [trace, setTrace] = useState<Trace | null>(null)
   const [failed, setFailed] = useState(false)
 
@@ -58,7 +58,7 @@ export function EventTrace({ campaignId, eventId }: { campaignId: string; eventI
   }, [campaignId, eventId])
 
   return (
-    <div className="mb-3 ml-3 mt-2 space-y-4 border-l border-myth-border pl-4 sm:ml-[4.75rem]" aria-live="polite">
+    <div className={`mb-3 ml-3 mt-2 space-y-4 border-l border-myth-border pl-4 ${className}`} aria-live="polite">
       {failed ? (
         <p className="text-sm text-myth-danger">This could not be traced. Close it and try again.</p>
       ) : !trace ? (

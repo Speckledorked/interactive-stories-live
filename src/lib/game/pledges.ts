@@ -31,6 +31,8 @@ type Db = Prisma.TransactionClient
 export const OVERDUE_GRACE_SCENES = 3
 const MAX_IN_PROMPT = 10
 const MAX_TEXT = 300
+/** How much of a promise's wording its events carry. */
+export const EVENT_TEXT = 120
 
 export type PledgeWeight = 'casual' | 'given' | 'sworn'
 const WEIGHTS: Record<PledgeWeight, number> = { casual: 1, given: 2, sworn: 3 }
@@ -115,6 +117,8 @@ interface Settling {
   /** The character's feelings map, changed in place. */
   relationships: RegardMap
   origin?: WorldChange['origin']
+  /** The scene this is happening in, if one is. */
+  sceneId?: string
 }
 
 type Settled = Pick<Pledge, 'id' | 'description' | 'weight' | 'toName' | 'toNpcId' | 'toFactionId'>
@@ -193,7 +197,7 @@ export async function settlePledge(
   if (!dryRun) {
     await db.pledge.update({
       where: { id: pledge.id },
-      data: { status, outcome, turnSettled: sceneTurn, overdueSince: null, atFault, toUnaware, endedByEventId: failure.endedByEventId ?? null },
+      data: { status, outcome, turnSettled: sceneTurn, overdueSince: null, atFault, toUnaware, endedByEventId: failure.endedByEventId ?? null, sceneSettledId: who.sceneId ?? null },
     })
   }
   if (status === 'RELEASED') return []
@@ -207,7 +211,7 @@ export async function settlePledge(
     campaignId: who.campaignId,
     field: status === 'KEPT' ? 'promiseKept' : status === 'BROKEN' ? 'promiseBroken' : 'promiseFailed',
     // The promise itself, so two settled in one turn stay two events.
-    previousValue: pledge.description.slice(0, 120),
+    previousValue: pledge.description.slice(0, EVENT_TEXT),
     newValue: pledge.toName ?? '(nobody)',
     reason: `${who.characterName} ${whatTheyDid(status, atFault, pledge.description)}${outcome ? ` (${outcome})` : ''}`,
     significant: true,
@@ -263,13 +267,14 @@ export async function applyPledgeChanges(
           weight: WEIGHTS[change.weight ?? 'given'],
           dueAtHours: due(change.due_in_days),
           turnMade: sceneTurn,
+          sceneMadeId: who.sceneId ?? null,
         },
       })
       console.log(`  🤝 ${who.characterName} promised ${toName ?? 'nobody in particular'}: ${description}`)
       const target = toNpcId ?? toFactionId
       changes.push({
         entityType: 'CHARACTER', entityId: who.characterId, entityName: who.characterName, campaignId: who.campaignId,
-        field: 'promiseMade', previousValue: '(none)', newValue: description.slice(0, 120),
+        field: 'promiseMade', previousValue: '(none)', newValue: description.slice(0, EVENT_TEXT),
         reason: `${who.characterName} gave ${toName ?? 'themselves'} their word: ${description}`,
         // Told by the scene it happened in. Kept so a broken word can be
         // traced back to the giving of it.
@@ -366,6 +371,7 @@ export const PLEDGE_SELECT = {
   id: true, characterId: true, toName: true, toNpcId: true, toFactionId: true, needsNpcId: true, aboutIds: true,
   sinceTurn: true, description: true, weight: true, status: true, outcome: true,
   dueAtHours: true, overdueSince: true, turnSettled: true, toUnaware: true,
+  sceneMadeId: true, sceneSettledId: true, endedByEventId: true,
   needsNpc: { select: { name: true, isAlive: true } },
 } as const
 type PledgeRow = Prisma.PledgeGetPayload<{ select: typeof PLEDGE_SELECT }>
@@ -421,11 +427,19 @@ export interface PledgeForSheet {
   settled: 'kept' | 'broken' | 'released' | 'failed' | null
   outcome: string | null
   /** What they have heard since that bears on it, while it stands. */
-  news: string[]
+  news: Array<{ eventId: string; text: string }>
+  /** Where to read the scene it was made in, and the one it ended in. */
+  madeInScene: string | null
+  endedInScene: string | null
+  /** The event to trace for how it ended. */
+  endingEvent: string | null
 }
 
+/** The event each settled promise ended in, by the wording it was logged under. */
+export type PledgeEndings = ReadonlyMap<string, string>
+
 /** The character sheet's view: dates and words, never weights or costs. */
-export function pledgesForSheet(pledges: PledgeRow[], nowHours: number, calendar: GeneratedCalendar | null, news: PledgeNews = new Map()): PledgeForSheet[] {
+export function pledgesForSheet(pledges: PledgeRow[], nowHours: number, calendar: GeneratedCalendar | null, news: PledgeNews = new Map(), endings: PledgeEndings = new Map()): PledgeForSheet[] {
   return pledges.map((p) => ({
     id: p.id,
     to: p.toName,
@@ -435,7 +449,11 @@ export function pledgesForSheet(pledges: PledgeRow[], nowHours: number, calendar
     overdue: p.status === 'OPEN' && p.dueAtHours !== null && p.dueAtHours <= nowHours,
     settled: p.status === 'OPEN' ? null : (p.status.toLowerCase() as PledgeForSheet['settled']),
     outcome: p.outcome,
-    news: p.status === 'OPEN' ? (news.get(p.id) ?? []).map((n) => n.text) : [],
+    news: p.status === 'OPEN' ? (news.get(p.id) ?? []).map(({ eventId, text }) => ({ eventId, text })) : [],
+    madeInScene: p.sceneMadeId,
+    endedInScene: p.sceneSettledId,
+    // Letting one go is no event of its own, but the news behind it is.
+    endingEvent: p.status === 'OPEN' ? null : endings.get(p.description.slice(0, EVENT_TEXT)) ?? p.endedByEventId,
   }))
 }
 

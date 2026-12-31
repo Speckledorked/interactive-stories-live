@@ -100,7 +100,9 @@ export async function applyWorldUpdates(
   // parameter, and the offscreen path in particular, correctly witnesses
   // nobody — matching sceneOrigin's own "must not silently teach the AI"
   // comment above, now extended from entity discovery to event knowledge.
-  witnessCharacterIds: string[] = []
+  witnessCharacterIds: string[] = [],
+  /** The scene being resolved, if one is. */
+  sceneId?: string
 ): Promise<AppliedWorldUpdates> {
   console.log('💾 Applying world updates to database...')
 
@@ -211,7 +213,7 @@ export async function applyWorldUpdates(
       // 4. Update player characters
       if (world_updates.pc_changes) {
         const result = await applyCharacterChanges(
-          tx, campaignId, currentTurnNumber, world_updates.pc_changes, charactersForResolution, npcsForResolution, getCorruptionTheme, getAdvancementTrack, sceneOrigin, actionMechanics
+          tx, campaignId, currentTurnNumber, world_updates.pc_changes, charactersForResolution, npcsForResolution, getCorruptionTheme, getAdvancementTrack, sceneOrigin, actionMechanics, undefined, sceneId
         )
         // Corruption gates (#83) refusing a move is a real world event, not
         // a silent no-op — a character the narrator described walking into

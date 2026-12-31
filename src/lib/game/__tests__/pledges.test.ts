@@ -45,7 +45,7 @@ describe('feelingAbout', () => {
 
 describe('describePledges', () => {
   const row = (over: object) => ({
-    id: 'x', characterId: 'c', toNpcId: null, toFactionId: null, needsNpcId: null, aboutIds: [], sinceTurn: 0, toUnaware: false, needsNpc: null, toName: null, description: 'x', weight: 2, status: 'OPEN' as const, outcome: null, dueAtHours: null, overdueSince: null, turnSettled: null, ...over,
+    id: 'x', characterId: 'c', toNpcId: null, toFactionId: null, needsNpcId: null, aboutIds: [], sinceTurn: 0, toUnaware: false, needsNpc: null, toName: null, description: 'x', weight: 2, status: 'OPEN' as const, outcome: null, dueAtHours: null, overdueSince: null, turnSettled: null, sceneMadeId: null, sceneSettledId: null, endedByEventId: null, ...over,
   })
   it('puts what is pressing first and says so in days', () => {
     expect(describePledges([

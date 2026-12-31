@@ -920,7 +920,7 @@ export default function CharacterSheetDisplay({
             {pledges.length > 0 && (
               <Card>
                 <CardLabel>Promises</CardLabel>
-                <PledgeList pledges={pledges} />
+                <PledgeList campaignId={campaignId} pledges={pledges} />
               </Card>
             )}
 

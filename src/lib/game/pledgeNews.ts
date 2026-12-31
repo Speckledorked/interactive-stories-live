@@ -8,6 +8,7 @@
 import { prisma } from '@/lib/prisma'
 import { buildWorldEventFog } from '@/lib/api/worldEventFog'
 import { phraseWorldEvent } from './worldEventPhrasing'
+import type { PledgeEndings } from './pledges'
 import type { Pledge } from '@prisma/client'
 
 export interface PledgeNewsItem {
@@ -110,4 +111,16 @@ export async function loadPledgeNews(campaignId: string, pledges: PledgeForNews[
     if (items.length > 0) news.set(pledge.id, items.reverse())
   }
   return news
+}
+
+/** Which event each of a character's settled promises ended in. */
+export async function loadPledgeEndings(campaignId: string, characterId: string): Promise<PledgeEndings> {
+  const events = await prisma.worldEvent.findMany({
+    where: { campaignId, targetId: characterId, type: { in: ['character.promiseKept', 'character.promiseBroken', 'character.promiseFailed'] } },
+    orderBy: { createdAt: 'desc' },
+    take: 100,
+    select: { id: true, previousValue: true },
+  })
+  // Of two worded alike, the newest wins.
+  return new Map(events.reverse().map((e) => [e.previousValue ?? '', e.id]))
 }

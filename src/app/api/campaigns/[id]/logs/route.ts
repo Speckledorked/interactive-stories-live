@@ -24,7 +24,8 @@ const DEFAULT_LOG_PAGE_SIZE = 30
 const MAX_LOG_PAGE_SIZE = 100
 
 // GET /api/campaigns/[id]/logs - Get a page of the campaign's story log,
-// newest page first (?before=<logId> walks further into the past).
+// newest page first (?before=<logId> walks further into the past,
+// ?scene=<sceneId> asks for one scene's entry).
 export async function GET(
   request: NextRequest,
   { params }: { params: { id: string } }
@@ -54,6 +55,8 @@ export async function GET(
     const beforeId = searchParams.get('before')
 
     const where: Record<string, unknown> = { campaignId }
+    const sceneId = searchParams.get('scene')
+    if (sceneId) where.sceneId = sceneId
     if (beforeId) {
       const anchor = await prisma.campaignLog.findFirst({
         where: { id: beforeId, campaignId },

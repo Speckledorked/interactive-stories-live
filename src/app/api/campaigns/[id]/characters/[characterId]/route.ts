@@ -8,7 +8,7 @@ import { validateStats } from '@/lib/game/advancement'
 import { summarizeCapabilities } from '@/lib/game/capabilities'
 import { summarizeDebts } from '@/lib/game/debts'
 import { PLEDGE_SELECT, pledgesForSheet } from '@/lib/game/pledges'
-import { loadPledgeNews } from '@/lib/game/pledgeNews'
+import { loadPledgeEndings, loadPledgeNews } from '@/lib/game/pledgeNews'
 import type { GeneratedCalendar } from '@/lib/game/calendar'
 import { summarizeStandings } from '@/lib/game/standing'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
@@ -113,7 +113,8 @@ export async function GET(
         // What somebody has heard is theirs alone (see knowledge/route.ts).
         character.userId === user.userId || membership.role === UserRole.ADMIN
           ? await loadPledgeNews(campaignId, pledgeRows)
-          : undefined
+          : undefined,
+        await loadPledgeEndings(campaignId, character.id)
       ),
       standingSummary,
       // Nested rather than flattened: `advancementTrack` is the campaign's and

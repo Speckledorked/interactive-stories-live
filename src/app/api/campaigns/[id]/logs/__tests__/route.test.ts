@@ -55,6 +55,11 @@ describe('GET', () => {
     expect(response.status).toBe(403)
   })
 
+  it('finds the entry for one scene', async () => {
+    await GET(new NextRequest('http://localhost/api/campaigns/camp1/logs?scene=s1'), { params: { id: 'camp1' } })
+    expect(db.campaignLog.findMany.mock.calls[0][0].where).toEqual({ campaignId: 'camp1', sceneId: 's1' })
+  })
+
   it('returns the most recent page of campaign logs, oldest-first, for a member', async () => {
     // findMany itself is queried newest-first (desc) — the route reverses
     // the page before returning it, so oldest-first is what the test

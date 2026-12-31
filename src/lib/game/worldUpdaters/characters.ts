@@ -270,7 +270,8 @@ export async function applyCharacterChanges(
   // untestable without globally mocking Math.random. Defaults to
   // Math.random so every real caller (stateUpdater.ts) is unaffected;
   // tests can inject a deterministic sequence instead.
-  rng: Rng = Math.random
+  rng: Rng = Math.random,
+  sceneId?: string
 ): Promise<{ gateRefusals: string[]; unresolvedCharacterNames: string[]; worldChanges: WorldChange[] }> {
   console.log(`🦸 Updating ${pcChanges.length} characters`)
 
@@ -1137,7 +1138,7 @@ export async function applyCharacterChanges(
         {
           campaignId, characterId: character.id, characterName: character.name,
           locationId: (updateData.locationId as string | null | undefined) ?? character.locationId,
-          relationships, origin: 'sceneResolution',
+          relationships, origin: 'sceneResolution', sceneId,
         },
         pledgeChanges,
         currentTurnNumber

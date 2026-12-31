@@ -21,7 +21,7 @@ vi.mock('@/lib/game/debts', () => ({ summarizeDebts: vi.fn().mockReturnValue([])
 vi.mock('@/lib/game/standing', () => ({ summarizeStandings: vi.fn().mockReturnValue([]) }))
 vi.mock('@/lib/wiki/contactNpcStubs', () => ({ ensureContactNpcStubs: vi.fn() }))
 
-vi.mock('@/lib/game/pledgeNews', () => ({ loadPledgeNews: vi.fn(async () => new Map([['p1', [{ eventId: 'e', heardTurn: 1, text: 'Her brother has moved on.' }]]])) }))
+vi.mock('@/lib/game/pledgeNews', () => ({ loadPledgeEndings: vi.fn(async () => new Map([['Pay the ferryman', 'e2']])), loadPledgeNews: vi.fn(async () => new Map([['p1', [{ eventId: 'e', heardTurn: 1, text: 'Her brother has moved on.' }]]])) }))
 
 import { getUser } from '@/lib/auth'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
@@ -83,11 +83,13 @@ describe('GET', () => {
     db.campaign.findUnique.mockResolvedValue({ advancementTrack: null, calendarConfig: null, worldMeta: { totalElapsedGameHours: 48 } })
     db.character.findUnique.mockResolvedValue({
       id: 'char1', userId: 'player1', name: 'Rowan', capabilities: [], debts: [], factionStandings: [],
-      pledges: [{ id: 'p1', toName: 'Mira', description: 'Find her brother', weight: 3, status: 'OPEN', outcome: null, dueAtHours: 24, overdueSince: 4, turnSettled: null }],
+      pledges: [{ id: 'p1', toName: 'Mira', description: 'Find her brother', weight: 3, status: 'OPEN', outcome: null, dueAtHours: 24, overdueSince: 4, turnSettled: null, sceneMadeId: 's1', sceneSettledId: null, endedByEventId: null },
+        { id: 'p2', toName: null, description: 'Pay the ferryman', weight: 1, status: 'KEPT', outcome: null, dueAtHours: null, overdueSince: null, turnSettled: 3, sceneMadeId: null, sceneSettledId: 's2', endedByEventId: null }],
     })
     const body = await (await GET(getRequest(), { params: { id: 'camp1', characterId: 'char1' } })).json()
     expect(body.promises).toEqual([
-      { id: 'p1', to: 'Mira', text: 'Find her brother', sworn: true, due: '2 Month 1, Year 1', overdue: true, settled: null, outcome: null, news: ['Her brother has moved on.'] },
+      { id: 'p1', to: 'Mira', text: 'Find her brother', sworn: true, due: '2 Month 1, Year 1', overdue: true, settled: null, outcome: null, news: [{ eventId: 'e', text: 'Her brother has moved on.' }], madeInScene: 's1', endedInScene: null, endingEvent: null },
+      { id: 'p2', to: null, text: 'Pay the ferryman', sworn: false, due: null, overdue: false, settled: 'kept', outcome: null, news: [], madeInScene: null, endedInScene: 's2', endingEvent: 'e2' },
     ])
     expect(body).not.toHaveProperty('pledges')
 

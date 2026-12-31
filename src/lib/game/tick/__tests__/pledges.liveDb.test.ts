@@ -15,7 +15,7 @@ import { persistWorldEvents } from '../worldEventLog'
 import { tickPledges } from '../pledgeTick'
 import { OVERDUE_GRACE_SCENES } from '../../pledges'
 import { reviewPledges } from '../../pledgeReview'
-import { loadPledgeNews } from '../../pledgeNews'
+import { loadPledgeEndings, loadPledgeNews } from '../../pledgeNews'
 import type { RegardMap } from '../../regard'
 
 const judgePledges = vi.hoisted(() => vi.fn())
@@ -39,7 +39,7 @@ describeIfDb('promises (real database)', () => {
   })
 
   const scene = (turn: number, name: string, changes: object) =>
-    applyWorldUpdates(campaignId, { scene_text: '', world_updates: { pc_changes: [{ character_name_or_id: name, changes }] } } as any, sceneTurn(turn))
+    applyWorldUpdates(campaignId, { scene_text: '', world_updates: { pc_changes: [{ character_name_or_id: name, changes }] } } as any, sceneTurn(turn), true, undefined, [], [], `scene-${turn}`)
   const clock = (totalElapsedGameHours: number, currentTurnNumber: number) =>
     prisma.worldMeta.update({ where: { campaignId }, data: { totalElapsedGameHours, currentTurnNumber } })
   const tick = async (turn: number, dryRun = false) => {
@@ -54,7 +54,7 @@ describeIfDb('promises (real database)', () => {
     const kess = await prisma.character.create({ data: { campaignId, userId, name: 'Kess', stats: {} } })
     await scene(1, 'Kess', { promise_changes: [{ action: 'make', to: 'mira', description: 'Bring her brother home', weight: 'sworn', due_in_days: 2 }] })
     expect(await prisma.pledge.findFirstOrThrow({ where: { characterId: kess.id } })).toMatchObject({
-      toNpcId: mira.id, weight: 3, dueAtHours: 148, status: 'OPEN',
+      toNpcId: mira.id, weight: 3, dueAtHours: 148, status: 'OPEN', sceneMadeId: 'scene-1', sceneSettledId: null,
     })
 
     expect(await tick(1)).toEqual([])
@@ -200,6 +200,10 @@ describeIfDb('promises (real database)', () => {
     expect(await pledge()).toMatchObject({ status: 'FAILED', outcome: 'The guild that ran the pumps is gone.', toUnaware: true, endedByEventId: lost })
     const event = await prisma.worldEvent.findFirstOrThrow({ where: { campaignId, type: 'character.promiseFailed', targetId: juno.id }, include: { causes: true } })
     expect(event.causes.map((c) => c.causeId)).toContain(lost)
+    expect((await loadPledgeEndings(campaignId, juno.id)).get('Keep the pumps running')).toBe(event.id)
+
+    await scene(24, 'Juno', { promise_changes: [{ action: 'keep', description: 'Learn to swim' }] })
+    expect(await prisma.pledge.findFirstOrThrow({ where: { characterId: juno.id, status: 'KEPT' } })).toMatchObject({ sceneMadeId: 'scene-23', sceneSettledId: 'scene-24' })
 
     await tick(76)
     expect((await pledge()).toUnaware).toBe(true)

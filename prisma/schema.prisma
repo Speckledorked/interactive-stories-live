@@ -930,6 +930,10 @@ model Pledge {
   checkedTurn Int      @default(0) // SIMULATION turn its news was last weighed
   turnMade    Int      @default(0) // SCENE turn
   turnSettled Int? // SCENE turn
+  // The scenes it was made and settled in, so the sheet can link to them. No
+  // scene when the world settled it, or it was in their backstory.
+  sceneMadeId    String?
+  sceneSettledId String?
   createdAt   DateTime @default(now())
 
   campaign  Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)

@@ -43,6 +43,7 @@ import { TIE_INCLUDE, factionTies } from '../tieGraph'
 import { decideArcDelta, decideArcResolution } from '../arc'
 import { rosterFactionFilter } from './capOrdering'
 import { isSevereWeather } from './weatherTick'
+import { believedStability, HEARSAY_BELIEF_TURNS, HEARSAY_EVENT_TYPES, type HeardNews } from './hearsay'
 import type { WeatherCondition } from '@prisma/client'
 import type { Season } from '../calendar'
 import { NEUTRAL_DISPOSITION, parseDisposition } from './npcDispositionTick'
@@ -268,6 +269,11 @@ export function warExhaustionRemaining(
  * wars, a LOW-stability attacker sits the war out while a LOW-stability
  * defender lowers the attacker's military bar, and a leader with very
  * high self-preservation vetoes the declaration outright.
+ *
+ * `believedStability` is what the attacker's leader has HEARD about the
+ * defender (see hearsay.ts). When present it stands in for the truth, right
+ * or wrong, and a rival believed to be crumbling no longer frightens anyone
+ * off with its reputation.
  */
 export function decideWarDeclaration(
   attacker: {
@@ -286,7 +292,7 @@ export function decideWarDeclaration(
     stability?: number
     leaderSelfPreservation?: number
   },
-  defender: { id: string; military: number; threatLevel?: number; stability?: number },
+  defender: { id: string; military: number; threatLevel?: number; stability?: number; believedStability?: number },
   contestedLocations: Array<{ id: string; ownerFactionId: string | null; isContested: boolean }>,
   history?: { priorWars?: ResolvedWar[]; currentTurn?: number }
 ): WarDeclarationDecision {
@@ -294,8 +300,10 @@ export function decideWarDeclaration(
   // quite as much of an army to roll over a faction that's already
   // falling apart. The defender's own bar is unchanged: both sides still
   // have to be real military powers for a war to ignite.
+  const believedWeak = defender.believedStability !== undefined && band(defender.believedStability) === 'LOW'
+  const perceivedStability = defender.believedStability ?? defender.stability
   const attackerMilitaryBar =
-    defender.stability !== undefined && band(defender.stability) === 'LOW'
+    perceivedStability !== undefined && band(perceivedStability) === 'LOW'
       ? WAR_MILITARY_THRESHOLD - CRUMBLING_DEFENDER_ADVANTAGE
       : WAR_MILITARY_THRESHOLD
   if (attacker.military < attackerMilitaryBar || defender.military < WAR_MILITARY_THRESHOLD) {
@@ -344,7 +352,7 @@ export function decideWarDeclaration(
     return { shouldDeclare: false, selfPreservationVeto: true }
   }
 
-  if (defender.threatLevel !== undefined && defender.threatLevel >= THREAT_DETERRENCE_LEVEL) {
+  if (!believedWeak && defender.threatLevel !== undefined && defender.threatLevel >= THREAT_DETERRENCE_LEVEL) {
     return { shouldDeclare: false, threatDeterrence: true }
   }
 
@@ -1048,12 +1056,14 @@ async function declareNewWars(ctx: TickContext, factionIdsAtWar: Set<string>): P
       factionId: { in: factions.map((f) => f.id) },
       factionRole: 'LEADER',
     },
-    select: { factionId: true, disposition: true },
+    select: { id: true, factionId: true, disposition: true },
   })
+  const leaderIdByFaction = new Map<string, string>()
   const leaderAmbitionByFaction = new Map<string, number>()
   const leaderSelfPreservationByFaction = new Map<string, number>()
   for (const row of leaderRows) {
     if (!row.factionId || leaderAmbitionByFaction.has(row.factionId)) continue
+    leaderIdByFaction.set(row.factionId, row.id)
     const disposition = parseDisposition(row.disposition)
     leaderAmbitionByFaction.set(row.factionId, disposition?.ambition ?? NEUTRAL_DISPOSITION.ambition)
     // The same disposition row already fetched for the ambition gate also
@@ -1062,6 +1072,40 @@ async function declareNewWars(ctx: TickContext, factionIdsAtWar: Set<string>): P
       row.factionId,
       disposition?.selfPreservation ?? NEUTRAL_DISPOSITION.selfPreservation
     )
+  }
+
+  // What each leader has heard lately about any faction. Leaders decide on
+  // this, not on the truth: see hearsay.ts.
+  const leaderIds = [...leaderIdByFaction.values()]
+  const heardRows = leaderIds.length > 0
+    ? await ctx.db.eventWitness.findMany({
+        where: {
+          campaignId: ctx.campaignId,
+          grade: 'TOLD',
+          npcId: { in: leaderIds },
+          turnNumber: { gte: ctx.turnNumber - HEARSAY_BELIEF_TURNS },
+          worldEvent: { type: { in: HEARSAY_EVENT_TYPES } },
+        },
+        select: {
+          npcId: true, turnNumber: true, distorted: true, distortionFlavor: true,
+          worldEvent: { select: { type: true, targetId: true, newValue: true } },
+        },
+      })
+    : []
+  const newsByLeader = new Map<string, HeardNews[]>()
+  for (const row of heardRows) {
+    if (!row.npcId) continue
+    const item: HeardNews = {
+      turnNumber: row.turnNumber,
+      distorted: row.distorted,
+      distortionFlavor: row.distortionFlavor,
+      aboutFactionId: row.worldEvent.targetId,
+      type: row.worldEvent.type,
+      newValue: row.worldEvent.newValue,
+    }
+    const heard = newsByLeader.get(row.npcId)
+    if (heard) heard.push(item)
+    else newsByLeader.set(row.npcId, [item])
   }
 
   // A DEFAULTED debtor can't fund a war of conquest — one batched read
@@ -1095,6 +1139,11 @@ async function declareNewWars(ctx: TickContext, factionIdsAtWar: Set<string>): P
     const attacker = factions.find((f) => f.id === rivalId)
     if (!attacker) continue
 
+    const attackerLeaderId = leaderIdByFaction.get(attacker.id)
+    const believed = attackerLeaderId
+      ? believedStability(newsByLeader.get(attackerLeaderId) ?? [], attacker.id, defender.id)
+      : undefined
+
     const decision = decideWarDeclaration(
       {
         // goal and stability ride along on the spread — the full faction
@@ -1105,7 +1154,7 @@ async function declareNewWars(ctx: TickContext, factionIdsAtWar: Set<string>): P
         leaderSelfPreservation: leaderSelfPreservationByFaction.get(attacker.id),
         defaultedTurnsAgo: defaultedTurnsAgoByFaction.get(attacker.id),
       },
-      defender,
+      { ...defender, believedStability: believed },
       locations,
       {
         priorWars,
@@ -1181,7 +1230,9 @@ async function declareNewWars(ctx: TickContext, factionIdsAtWar: Set<string>): P
       field: 'warDeclared',
       previousValue: 'rivals',
       newValue: 'at war',
-      reason: `${attacker.name} declares war on ${defender.name}, both sides strong enough to see it through`,
+      reason: believed !== undefined && band(believed) === 'LOW'
+        ? `${attacker.name} declares war on ${defender.name}, sure from what it has heard that ${defender.name} is falling apart`
+        : `${attacker.name} declares war on ${defender.name}, both sides strong enough to see it through`,
       significant: true,
       importance: 'MAJOR',
       originLocationId: decision.contestedLocationId ?? null,

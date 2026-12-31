@@ -5,6 +5,8 @@ vi.mock('@/lib/prisma', () => ({
     faction: { findMany: vi.fn() },
     factionTie: { findMany: vi.fn() },
     war: { findMany: vi.fn() },
+    nPC: { findMany: vi.fn(async () => []) },
+    npcTie: { findMany: vi.fn(async () => []) },
     factionDebt: { findMany: vi.fn(async () => []) },
   },
 }))
@@ -39,6 +41,28 @@ describe('decideRelationshipTick — belief rivalry distance (28)', () => {
       beliefB: { ...NEUTRAL_BELIEFS, aggression: 77 },
     })
     expect(result).toEqual({ type: 'ALLY' })
+  })
+})
+
+describe('decideRelationshipTick, what the leaders are to each other', () => {
+  const steady = (goal: any) => ({ goal, stability: 60 })
+
+  it('lets a friendship hold off a rivalry over the same prize, without making an alliance of it', () => {
+    expect(decideRelationshipTick(steady('EXPAND'), steady('EXPAND'))).toEqual({ type: 'RIVAL' })
+    expect(decideRelationshipTick(steady('EXPAND'), steady('EXPAND'), { leaderTie: 'ALLY' })).toEqual({ type: 'NEUTRAL' })
+  })
+
+  it('lets a grudge hold off an alliance', () => {
+    expect(decideRelationshipTick(steady('DEFEND'), steady('DEFEND'), { leaderTie: 'RIVAL' })).toEqual({ type: 'NEUTRAL' })
+  })
+
+  it('never overrides a war or a clash of belief', () => {
+    expect(decideRelationshipTick(steady('EXPAND'), steady('EXPAND'), { atWar: true, leaderTie: 'ALLY' }).type).toBe('RIVAL')
+    expect(
+      decideRelationshipTick(steady('DEFEND'), steady('DEFEND'), {
+        beliefA: NEUTRAL_BELIEFS, beliefB: { ...NEUTRAL_BELIEFS, aggression: 90 }, leaderTie: 'ALLY',
+      }).type
+    ).toBe('RIVAL')
   })
 })
 

@@ -1,0 +1,94 @@
+// A lie, told at the table, starting a war: persistWorldEvents, then
+// tickInformation, then tickWars, against real Postgres. Also the leader-tie
+// read in tickFactionRelationships. Opt-in, like the other liveDb tests:
+//
+//   RUN_DB_TESTS=1 npx vitest run hearsayWar.liveDb
+
+import { describe, it, expect, beforeEach, afterEach, afterAll } from 'vitest'
+import { PrismaClient } from '@prisma/client'
+import { persistWorldEvents } from '../worldEventLog'
+import { tickInformation } from '../informationTick'
+import { tickFactionRelationships } from '../relationshipTick'
+import { tickWars } from '../warTick'
+import { sceneWorldChange } from '../../worldUpdaters/sceneWorldEvents'
+import { simTurn } from '@/lib/game/turnClock'
+
+const describeIfDb = process.env.RUN_DB_TESTS === '1' ? describe : describe.skip
+
+describeIfDb('hearsay and leaders (real database)', () => {
+  const prisma = new PrismaClient()
+  let campaignId: string
+  const ctx = (turn: number) =>
+    ({ campaignId, turnNumber: simTurn(turn), factionCap: 10, npcCap: 20, dryRun: false, db: prisma }) as const
+
+  /** Two factions with their leaders, and a personal or political tie between them. */
+  async function makePair(goal: 'EXPAND' | 'DEFEND') {
+    const [a, b] = await Promise.all(
+      ['Iron Court', 'Ash'].map((name) =>
+        prisma.faction.create({ data: { campaignId, name, goal, military: 80, influence: 60, stability: 90 } })
+      )
+    )
+    const [leaderA, leaderB] = await Promise.all(
+      [a, b].map((f) =>
+        prisma.nPC.create({
+          data: {
+            campaignId, name: `Leader of ${f.name}`, factionId: f.id, factionRole: 'LEADER', importance: 5,
+            disposition: { selfPreservation: 40, loyalty: 50, ambition: 90 },
+          },
+        })
+      )
+    )
+    return { a, b, leaderA, leaderB }
+  }
+  const ordered = (x: string, y: string) => (x < y ? [x, y] : [y, x])
+
+  beforeEach(async () => {
+    const campaign = await prisma.campaign.create({
+      data: { title: 'Hearsay Test', aiSystemPrompt: 'test', initialWorldSeed: 'test' },
+    })
+    campaignId = campaign.id
+  })
+  afterEach(async () => {
+    await prisma.campaign.delete({ where: { id: campaignId } }).catch(() => {})
+  })
+  afterAll(() => prisma.$disconnect())
+
+  it('a rumor that a feared rival is failing reaches a leader and starts the war', async () => {
+    const { a, b } = await makePair('EXPAND')
+    await prisma.faction.update({ where: { id: b.id }, data: { threatLevel: 5 } })
+    // Only Ash has ground to lose, so only Iron Court can be the attacker.
+    await prisma.location.create({ data: { campaignId, name: 'The Keep', ownerFactionId: b.id, isContested: true } })
+    const [factionAId, factionBId] = ordered(a.id, b.id)
+    await prisma.factionTie.create({ data: { campaignId, factionAId, factionBId, type: 'RIVAL', since: 1 } })
+
+    await tickWars(ctx(9))
+    expect(await prisma.war.count({ where: { campaignId } })).toBe(0) // Ash is too frightening
+
+    await persistWorldEvents(campaignId, simTurn(9), [
+      sceneWorldChange(campaignId, 'FACTION', b.id, b.name, 'rumor', '(none)', 'WEAK', 'Word is going around that Ash is falling apart'),
+    ])
+    await tickInformation(ctx(12))
+    // Whether the telling was bent on the way is a seeded roll on random
+    // ids; pin it, so this tests the path and not the roll.
+    await prisma.eventWitness.updateMany({ where: { campaignId }, data: { distorted: false, distortionFlavor: null } })
+
+    const { changes } = await tickWars(ctx(13))
+    expect(await prisma.war.findMany({ where: { campaignId }, select: { attackerFactionId: true } })).toEqual([
+      { attackerFactionId: a.id },
+    ])
+    expect(changes.find((c) => c.field === 'warDeclared')?.reason).toContain('falling apart')
+  })
+
+  it('a grudge between leaders keeps two peaceable factions from allying', async () => {
+    const { leaderA, leaderB } = await makePair('DEFEND')
+    const [npcAId, npcBId] = ordered(leaderA.id, leaderB.id)
+    await prisma.npcTie.create({ data: { campaignId, npcAId, npcBId, type: 'RIVAL', since: 1 } })
+
+    await tickFactionRelationships(ctx(3))
+    expect(await prisma.factionTie.count({ where: { campaignId } })).toBe(0)
+
+    await prisma.npcTie.deleteMany({ where: { campaignId } })
+    await tickFactionRelationships(ctx(4))
+    expect(await prisma.factionTie.findMany({ where: { campaignId }, select: { type: true } })).toEqual([{ type: 'ALLY' }])
+  })
+})

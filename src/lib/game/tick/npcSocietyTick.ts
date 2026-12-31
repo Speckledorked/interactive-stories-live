@@ -45,7 +45,7 @@
 
 import { TickContext, TickHandlerResult, WorldChange, stableHash } from './types'
 import { tickPairwiseTies } from './relationshipEngine'
-import { edgesFromFactionRows, edgesFromNpcRows, indexTies, tiesOf } from '../tieGraph'
+import { edgesFromFactionRows, edgesFromNpcRows, indexTies, pairKey, tiesOf } from '../tieGraph'
 import { MAJOR_IMPORTANCE_THRESHOLD, isActingPhase } from './npcTick'
 import { rosterNpcFilter } from './capOrdering'
 
@@ -144,6 +144,24 @@ export function decideUnaffiliatedTie(
   return 'NEUTRAL'
 }
 
+/** Chance per turn that a tie politics no longer supports finally fades. */
+export const TIE_FADE_PCT = 20
+
+/**
+ * Pure: does this tie, which nothing in the present supports any longer,
+ * fade this turn?
+ *
+ * A friendship or grudge that began through two factions used to vanish the
+ * turn those factions changed their minds, which made it a copy of the
+ * politics rather than anything personal. It now lingers for a while, long
+ * enough for relationshipTick to let two leaders' history hold their
+ * factions back. A seeded roll rather than a timer, because nothing records
+ * WHEN the support ended.
+ */
+export function tieFades(npcAId: string, npcBId: string, turnNumber: number): boolean {
+  return stableHash(`${pairKey(npcAId, npcBId)}:${turnNumber}:fade`) % 100 < TIE_FADE_PCT
+}
+
 export async function tickNpcSocialTies(ctx: TickContext): Promise<TickHandlerResult> {
   const [npcs, locations] = await Promise.all([
     ctx.db.nPC.findMany({
@@ -204,12 +222,15 @@ export async function tickNpcSocialTies(ctx: TickContext): Promise<TickHandlerRe
     select: { npcAId: true, npcBId: true, type: true, since: true },
   })
 
+  const existingEdges = edgesFromNpcRows(existingRows)
+  const existingTies = indexTies(existingEdges)
+
   const { changes, upserts, deletes } = tickPairwiseTies({
     campaignId: ctx.campaignId,
     entityType: 'NPC',
     entities: npcs,
     turnNumber: ctx.turnNumber,
-    existingEdges: edgesFromNpcRows(existingRows),
+    existingEdges,
     // Expire ties whose other NPC died, dropped below major importance, or
     // was otherwise removed from this tick's roster — without this a tie
     // to a dead NPC stays on record forever, since nothing else ever visits it.
@@ -230,6 +251,13 @@ export async function tickNpcSocialTies(ctx: TickContext): Promise<TickHandlerRe
           freshType = unaffiliatedType
           viaTerritory = true
         }
+      }
+
+      // People outlast politics. Two unaffiliated NPCs keep the old rule:
+      // their tie was only ever about sharing a place.
+      if (freshType === 'NEUTRAL' && (a.factionId || b.factionId)) {
+        const held = tiesOf(existingTies, a.id)[b.id]
+        if (held && !tieFades(a.id, b.id, ctx.turnNumber)) freshType = held.type
       }
       return { type: freshType, meta: viaTerritory }
     },

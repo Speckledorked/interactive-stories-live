@@ -55,6 +55,17 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     ],
   },
   {
+    id: 'rumors-and-grudges',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Rumors start wars, and grudges outlive them',
+    body: [
+      'Leaders now act on what they have heard, whether or not it is true. If word reaches one that a rival is falling apart, that may be all the encouragement they need. You can be the one who starts the talk.',
+      'Friendships and grudges between people have a life of their own too. Two leaders who once fought will not rush into an alliance because it suits their factions this week, and two who are friends will put up with more from each other.',
+      'Kill somebody, and the people who cared about them will remember who did it.',
+    ],
+  },
+  {
     id: 'the-story-stops-where-you-would-answer',
     version: '1.4',
     date: '2026-12-31',

@@ -18,7 +18,7 @@ const db = vi.hoisted(() => ({
   clock: { findMany: vi.fn(async (): Promise<any[]> => []), create: vi.fn(async () => ({})) },
 }))
 
-import { tickNpcSocialTies, tickNpcJointSchemes } from '../npcSocietyTick'
+import { tickNpcSocialTies, tickNpcJointSchemes, tieFades } from '../npcSocietyTick'
 import { npcTieTable, factionTieTable } from './tieFixtures'
 import type { TickContext } from '../types'
 import { simTurn } from '@/lib/game/turnClock'
@@ -93,15 +93,22 @@ describe('tickNpcSocialTies — edge writes (#373)', () => {
     expect(db.npcTie.deleteMany).not.toHaveBeenCalled()
   })
 
-  it('deletes the row when the tie lapses to NEUTRAL', async () => {
-    // NEUTRAL is the ABSENCE of a row, not a third stored value — so "no
+  it('keeps a tie politics has dropped until it fades, then deletes the row', async () => {
+    // NEUTRAL is the ABSENCE of a row, not a third stored value, so "no
     // tie" has exactly one representation.
-    db.nPC.findMany.mockResolvedValue([npc('a', { factionId: 'f1' }), npc('b', { factionId: 'f2' })])
     db.npcTie.findMany.mockResolvedValue(npcTieTable([['a', 'b', 'ALLY', 3]]) as any)
     db.factionTie.findMany.mockResolvedValue([]) // the factions are no longer allied
+    const pair = [npc('a', { factionId: 'f1' }), npc('b', { factionId: 'f2' })]
+    db.nPC.findMany.mockResolvedValue(pair)
 
-    const result = await tickNpcSocialTies(baseCtx())
+    const turns = Array.from({ length: 60 }, (_, i) => i + 1)
+    const holds = turns.find((t) => !tieFades('a', 'b', t))!
+    const fades = turns.find((t) => tieFades('a', 'b', t))!
 
+    expect((await tickNpcSocialTies(baseCtx({ turnNumber: simTurn(holds) }))).changes).toEqual([])
+    expect(db.npcTie.deleteMany).not.toHaveBeenCalled()
+
+    const result = await tickNpcSocialTies(baseCtx({ turnNumber: simTurn(fades) }))
     expect(db.npcTie.deleteMany).toHaveBeenCalledWith({ where: { npcAId: 'a', npcBId: 'b' } })
     expect(result.changes.some((c) => c.newValue === 'NEUTRAL')).toBe(true)
   })

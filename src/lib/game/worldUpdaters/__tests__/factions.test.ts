@@ -44,6 +44,18 @@ describe('applyFactionChanges — resolving and updating', () => {
     expect(tx.faction.update).toHaveBeenCalledWith({ where: { id: 'f1' }, data: { threatLevel: 3 } })
   })
 
+  it('records a rumor as an event and changes nothing about the faction', async () => {
+    const change = { faction_name_or_id: 'f1', changes: { rumor_spread: 'WEAK' } } as FactionChange
+    const live = await applyFactionChanges(tx as any, 'camp1', [change], [faction({ isDiscovered: true })], true)
+    expect(tx.faction.update).not.toHaveBeenCalled()
+    expect(live.worldChanges).toEqual([
+      expect.objectContaining({ field: 'rumor', newValue: 'WEAK', significant: true, entityId: 'f1' }),
+    ])
+    // Only a player character at the table can start one.
+    const offscreen = await applyFactionChanges(tx as any, 'camp1', [change], [faction({ isDiscovered: true })], false)
+    expect(offscreen.worldChanges).toEqual([])
+  })
+
   it('only honors an AI-set goal for a player-led faction', async () => {
     const roster = [faction({ leaderCharacterId: null, isDiscovered: true })]
     await applyFactionChanges(tx as any, 'camp1', [

@@ -44,7 +44,8 @@ import { createSceneMemory } from '@/lib/ai/memoryCreation'
 import { extractAndApplyConsequences } from './consequences'
 import { formatRollReceipt } from './resolution'
 import { mechanicsUnavailableDetails, type MechanicsUnavailableInput } from '@/lib/game/mechanicsUnavailable'
-import { elapsedInGameHours } from './tick/pacing'
+import { elapsedInGameHours, resolveWorldTurnHours } from './tick/pacing'
+import { hoursTravelled, whereTheyStand } from './travelTime'
 import { ensureSurgeCorruptionChanges } from './corruption'
 import { aggregateInventoryItems, describeAggregatedItem } from './itemRegistry'
 import { reportError } from '@/lib/monitoring'
@@ -325,6 +326,7 @@ async function performResolution(
     const witnessCharacterIds = (aiRequest.world_summary?.characters || [])
       .map(c => c.id)
       .filter(id => recentlyActiveCharacterIds.has(id))
+    const stoodAt = await whereTheyStand(campaignId, (aiRequest.world_summary?.characters || []).map(c => c.id))
     const { involvedNpcIds, involvedFactionIds, unresolvedCharacterNames, gateRefusals } = await applyWorldUpdates(campaignId, aiResponse, currentTurn, true, inGameDayNumber, aiRequest.action_mechanics || [], witnessCharacterIds, sceneId)
 
     // 6.05. Apply the scene progress ledger — what this exchange
@@ -691,7 +693,12 @@ async function performResolution(
     // tick/pacing.ts) so the displayed date and the banked world-turn clock
     // can never desync, and a single scene can't jump either one an
     // absurd amount.
-    const hoursThisExchange = elapsedInGameHours(timePassage)
+    //
+    // Never less than the road they covered: see game/travelTime.ts.
+    const hoursThisExchange = Math.max(
+      elapsedInGameHours(timePassage),
+      timePassage.quicker_because?.trim() ? 0 : await hoursTravelled(campaignId, stoodAt, resolveWorldTurnHours(worldMeta))
+    )
     // The durable number is the source of truth — newInGameDate is always
     // recomputed fresh from it, never mutated/reparsed the way the old
     // calculateNewDate did (see calendar.ts's header comment).

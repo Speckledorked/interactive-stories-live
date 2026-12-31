@@ -44,6 +44,17 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'the-story-sees-the-world',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'The story sees the world as it is',
+    body: [
+      'MythOS now knows what state every place you have found is in when it tells your story. A town in ruins looks ruined, streets people have fled are empty, and where trade is cut off there is less to buy and it costs more.',
+      'It also knows the map: what country a place lies in, and how long the road there is.',
+      'Your own journeys now take as long as the road does, the same as they do for armies and news. The date moves on by at least the time the road takes, unless you have a quicker way there.',
+    ],
+  },
+  {
     id: 'update-this-world',
     version: '1.4',
     date: '2026-12-31',

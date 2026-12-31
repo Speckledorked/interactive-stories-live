@@ -686,6 +686,7 @@ export const TimePassageSchema = z.object({
   // schema's own .refine() below exists to prevent.
   days: z.number().optional(),
   hours: z.number().optional(),
+  quicker_because: z.string().optional(),
   description: z.string().optional()
 }).refine((v) => v.days !== undefined || v.hours !== undefined, {
   message: 'time_passage must report at least one of days or hours — use 0 if truly no time passed (e.g. mid-conversation), never omit it',

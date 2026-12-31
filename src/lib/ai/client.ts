@@ -52,6 +52,7 @@ export interface AIGMResponse {
     // no separate date-string override field.
     days?: number // Days elapsed
     hours?: number // Hours elapsed (in addition to days)
+    quicker_because?: string // Why a journey took less than the road would
     description?: string // Optional: describe the time passage (e.g., "Several hours later", "The next morning")
   }
   // Scene progress ledger (see prisma/schema.prisma's Scene.progressState
@@ -522,11 +523,18 @@ export interface AIGMRequest {
       name: string
       description: string
       type: string
+      /** The lie of the land there. */
+      ground?: string
+      /** What has become of it: ruin, empty streets, trade cut off. */
+      state?: string
+      party_is_here?: boolean
       weather?: string
       weather_severity?: number
       owner_faction_id?: string | null
       is_contested?: boolean
     }>
+    /** How long the roads are from where the party is. */
+    journeys?: string[]
     clocks: Array<{
       id: string
       name: string

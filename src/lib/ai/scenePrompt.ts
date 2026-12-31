@@ -418,6 +418,8 @@ ORGANIC CHARACTER GROWTH:
 
 TIME PASSAGE:
 - Combat: minutes | Travel: hours | Investigation: hours | Rest: days
+- Travel between places takes what HOW FAR IT IS says. Never arrive early: when a character reaches another place, time_passage covers the whole road, and the prose lets that time pass. If it really was quicker (a ship, a train, a spell, most of the road covered earlier), say so in time_passage.quicker_because; otherwise the clock is moved on for you. Moving around inside a town is minutes.
+- What a place is like RIGHT NOW is under KNOWN LOCATIONS. Ruins look ruined, emptied streets are empty, and where trade is cut off shelves are bare and what is left costs more. Show it to whoever is there, and never describe a place as it was before.
 - REQUIRED on every response — time_passage.hours or time_passage.days must always be present, even when the answer is 0. A response missing it fails validation and gets bounced back to you for correction.
 - Examples: {"days": 0, "hours": 0, "description": "Mere moments"} | {"days": 1, "hours": 6, "description": "A day and a half"}
 </mechanics>`
@@ -962,9 +964,16 @@ function buildLocationsSection(locations: WorldSummary['locations'], factions: W
     ? locations.map(l => {
       const owner = l.owner_faction_id ? factions.find(f => f.id === l.owner_faction_id) : null
       const ownerPart = owner ? ` | Controlled by ${owner.name}${l.is_contested ? ' (CONTESTED)' : ''}` : ''
-      return `• ${l.name}${l.type !== 'unknown' ? ` [${l.type}]` : ''}${l.description ? ` - ${l.description}` : ''}${l.weather ? ` | Weather: ${l.weather}${l.weather_severity ? ` (severity ${l.weather_severity}/5)` : ''} — reference this, don't invent different weather` : ''}${ownerPart}`
+      return `• ${l.name}${l.type !== 'unknown' ? ` [${l.type}]` : ''}${l.description ? ` - ${l.description}` : ''}${l.party_is_here ? ' | THE PARTY IS HERE' : ''}${l.ground ? ` | Lies ${l.ground}` : ''}${l.state ? ` | Right now: ${l.state}` : ''}${l.weather ? ` | Weather: ${l.weather}${l.weather_severity ? ` (severity ${l.weather_severity}/5)` : ''} — reference this, don't invent different weather` : ''}${ownerPart}`
     }).join('\n')
     : '(none discovered yet)'
+}
+
+function buildJourneysSection(journeys: WorldSummary['journeys']): string {
+  return journeys?.length ? `
+HOW FAR IT IS (real roads, for somebody walking; a rider takes about half as long):
+${journeys.map((j) => `• ${j}`).join('\n')}
+` : ''
 }
 
 function buildClocksSection(clocks: WorldSummary['clocks']): string {
@@ -1127,7 +1136,7 @@ ${buildFactionsSection(world_summary.factions, world_summary.characters)}
 
 ${buildWarsSection(world_summary.wars)}KNOWN LOCATIONS:
 ${buildLocationsSection(world_summary.locations, world_summary.factions)}
-
+${buildJourneysSection(world_summary.journeys)}
 ${request.voices?.length ? `VOICES:\n${request.voices.map((v) => `- ${v}`).join('\n')}\n\n` : ''}${request.secrets?.length ? `SECRETS (never shown to players):\n${request.secrets.map((s) => `- ${s}`).join('\n')}\n\n` : ''}${request.lies?.length ? `LIES (never shown to players):\n${request.lies.map((l) => `- ${l}`).join('\n')}\n\n` : ''}CLOCKS:
 ${buildClocksSection(world_summary.clocks)}
 

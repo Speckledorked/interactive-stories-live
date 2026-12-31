@@ -7,6 +7,7 @@ import { RULE_FOR_PROMPT } from './factionRuleForPrompt'
 import { PLEDGE_SELECT } from '@/lib/game/pledges'
 import { loadPledgeNews } from '@/lib/game/pledgeNews'
 import { WAR_ARMIES_FOR_PROMPT } from './armiesForPrompt'
+import { loadPlacesForPrompt } from './placesForPrompt'
 import { loadWarOrigins } from '@/lib/game/warOrigins'
 import { prisma } from '@/lib/prisma'
 import { AIGMRequest } from './client'
@@ -257,6 +258,7 @@ export async function buildOptimizedWorldSummary(
   // Filter NPCs: only include those at character locations, with high
   // importance (4+), or with a strong feeling about someone in this scene
   const withFeelings = whoFeelsStrongly(promptCharacters)
+  const places = await loadPlacesForPrompt(campaignId, locations, promptCharacters, worldMeta, simTurn(worldMeta.simulationTurn))
   const relevantNpcs = allNpcs.filter(npc => {
     const isHighImportance = npc.importance >= 4
     const isNearby = characterLocations.size === 0 || // If no locations set, include all
@@ -364,7 +366,8 @@ CAMPAIGN OVERVIEW (${summary.campaignPhase} phase, ${summary.totalScenes} scenes
     // capForPrompt: contested locations are the ones actually worth
     // narrating in a crowded world — kept preferentially if there's an
     // excess.
-    locations: mapLocationsForPrompt(locations, discoveredFactionIds),
+    locations: mapLocationsForPrompt(locations, discoveredFactionIds, places),
+    journeys: places.journeys,
 
     // capForPrompt: clocks closest to firing are the most narratively
     // urgent — kept preferentially if there's an excess.
@@ -491,6 +494,7 @@ export async function buildWorldSummaryForAI(
   // characters list.
   const promptCharacters = scopeCharactersToParticipants(characters, participantCharacterIds)
   const withFeelings = whoFeelsStrongly(promptCharacters)
+  const places = await loadPlacesForPrompt(campaignId, locations, promptCharacters, worldMeta, simTurn(worldMeta.simulationTurn))
 
   // Fog of war: this is the only gate between "the simulation knows about
   // it" and "the AI is allowed to narrate it." `entities` below stays
@@ -548,7 +552,8 @@ export async function buildWorldSummaryForAI(
 
     quests: mapQuestsForPrompt(capForPrompt(activeQuests, MAX_QUESTS_IN_PROMPT, q => q.createdAt.getTime())),
 
-    locations: mapLocationsForPrompt(locations, discoveredFactionIds),
+    locations: mapLocationsForPrompt(locations, discoveredFactionIds, places),
+    journeys: places.journeys,
 
     recent_timeline_events: recentEvents.map(e => ({
       title: e.title,

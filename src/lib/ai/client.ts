@@ -87,6 +87,8 @@ export interface AIGMResponse {
         // attacking PC (a trap, another NPC, an environmental hazard).
         harm_damage_dealt_by?: string
         harm_healing?: number
+        // A faction's name, or "NONE" when they leave without joining one.
+        serves_faction?: string
       }
     }>
     pc_changes?: Array<{
@@ -385,6 +387,8 @@ export interface AIGMRequest {
       goals: string | null
       location: string | null
       relationships?: CharacterRelationshipMap | null
+      // The same map as one named line per person, with the reasons.
+      feelings?: string[]
       consequences?: CharacterConsequences | null
       // Current mechanical state (harm.ts) — the raw Character.harm/
       // conditions fields, passed through untyped-in-detail on purpose
@@ -440,6 +444,8 @@ export interface AIGMRequest {
       goals: string | null
       relationship: string | null
       importance: number
+      // Has a strong feeling about a character in this scene.
+      has_history?: boolean
       // World Sim Phase 4: bare ids — cross-reference against `factions`
       // below for the name. Absent from that array = the faction is
       // undiscovered, so don't name it in the prompt.

@@ -41,6 +41,7 @@ import { resolveArmorValue, resolveConsumableHeal } from '../inventory'
 import { parseKnowledgeState, addKnownConcept, removeKnownConcept } from '../knowledge'
 import { applyCapabilityChanges } from '../capabilities'
 import { sceneWorldChange } from './sceneWorldEvents'
+import { feel, importanceForRegard } from '../regard'
 import type { WorldChange } from '../tick/types'
 import { applyDebtChanges, debtChangeFromConsequence, DebtChange } from '../debts'
 import { applyStandingChanges } from '../standing'
@@ -251,7 +252,7 @@ export async function applyCharacterChanges(
   currentTurnNumber: number,
   pcChanges: PcChange[],
   charactersForResolution: Character[],
-  npcsForResolution: Array<{ id: string; name: string }>,
+  npcsForResolution: Array<{ id: string; name: string; isAlive?: boolean; importance?: number }>,
   getCorruptionTheme: () => Promise<CorruptionTheme | null>,
   // Same lazy shape as getCorruptionTheme: a campaign with no rank ladder
   // never pays for the lookup, and the advancement_tier channel is simply
@@ -757,14 +758,33 @@ export async function applyCharacterChanges(
           fear: 0
         }
 
-        // Apply deltas and clamp between -100 and 100
-        const nextRel = {
-          trust: relChange.trust_delta !== undefined ? clamp(currentRel.trust + relChange.trust_delta, -100, 100) : currentRel.trust,
-          tension: relChange.tension_delta !== undefined ? clamp(currentRel.tension + relChange.tension_delta, -100, 100) : currentRel.tension,
-          respect: relChange.respect_delta !== undefined ? clamp(currentRel.respect + relChange.respect_delta, -100, 100) : currentRel.respect,
-          fear: relChange.fear_delta !== undefined ? clamp(currentRel.fear + relChange.fear_delta, -100, 100) : currentRel.fear
-        }
+        // Apply deltas, clamped to -100..100, and keep what they were for.
+        const nextRel = feel(
+          currentRel,
+          {
+            trust: relChange.trust_delta,
+            tension: relChange.tension_delta,
+            respect: relChange.respect_delta,
+            fear: relChange.fear_delta,
+          },
+          relChange.reason
+        )
         currentRelationships[entityId] = nextRel
+
+        // Somebody a character has moved this far is no longer scenery.
+        const npc = npcResolution.entity
+        const importance = importanceForRegard(nextRel)
+        if (npc.isAlive && npc.importance !== undefined && importance > npc.importance) {
+          await tx.nPC.update({ where: { id: npc.id }, data: { importance } })
+          worldChanges.push({
+            ...sceneWorldChange(
+              campaignId, 'NPC', npc.id, npc.name, 'importance', npc.importance, importance,
+              `${npc.name} has come to matter because of ${character.name}: ${relChange.reason}`
+            ),
+            significant: false,
+          })
+          npc.importance = importance
+        }
 
         // ACCEPTED vs REPAIRED: needing the entity_name fallback means the
         // reported entity_id alone didn't resolve — the change still

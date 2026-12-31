@@ -70,9 +70,11 @@ describe('GET', () => {
   it('lets any campaign member view any character', async () => {
     db.character.findUnique.mockResolvedValue({
       id: 'char1', userId: 'someone-else', name: 'Rowan', capabilities: [], debts: [], factionStandings: [],
+      relationships: { npc1: { trust: -40 } },
     })
     const response = await GET(getRequest(), { params: { id: 'camp1', characterId: 'char1' } })
     expect(response.status).toBe(200)
+    expect(await response.json()).not.toHaveProperty('relationships')
   })
 
   it('ships the campaign advancement track so a rank can be placed', async () => {

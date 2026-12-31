@@ -2,6 +2,7 @@
 // Get specific campaign details
 // GET /api/campaigns/:id
 
+import { withoutHiddenFeelings } from '@/lib/game/regard'
 import { isValidTimeScale } from '@/lib/game/timeScale'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
@@ -129,7 +130,14 @@ export async function GET(
             ),
           }
         : campaign.worldMeta,
-      characters: redactGmNotesList(campaign.characters, isAdmin),
+      characters: redactGmNotesList(campaign.characters, isAdmin).map(withoutHiddenFeelings),
+      scenes: campaign.scenes.map((scene) => ({
+        ...scene,
+        playerActions: scene.playerActions.map((action) => ({
+          ...action,
+          character: withoutHiddenFeelings(action.character),
+        })),
+      })),
       npcs: redactGmNotesList(campaign.npcs, isAdmin),
       factions: redactGmNotesList(campaign.factions, isAdmin),
       locations: redactGmNotesList(campaign.locations, isAdmin),

@@ -248,7 +248,7 @@ describe('applyCharacterChanges — relationship round trip (property)', () => {
           // Exactly one entry, keyed by the real NPC id — however many
           // different aliases named them.
           expect(Object.keys(relationships)).toEqual([npc.id])
-          expect(relationships[npc.id]).toEqual(expected)
+          expect(relationships[npc.id]).toMatchObject(expected)
 
           // And the roll-time reader, which only ever looks up by real id,
           // gets the modifier those deltas earned rather than a silent 0.

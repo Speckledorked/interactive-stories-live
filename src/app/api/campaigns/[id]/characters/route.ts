@@ -1,4 +1,5 @@
 // src/app/api/campaigns/[id]/characters/route.ts
+import { withoutHiddenFeelings } from '@/lib/game/regard'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getUser } from '@/lib/auth'
@@ -175,7 +176,7 @@ export async function GET(
       },
     })
 
-    return NextResponse.json({ characters })
+    return NextResponse.json({ characters: characters.map(withoutHiddenFeelings) })
   } catch (error) {
     console.error('Get characters error:', error)
     return NextResponse.json(

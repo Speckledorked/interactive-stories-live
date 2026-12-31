@@ -174,6 +174,13 @@ const PHRASINGS: Record<string, Phrasing> = {
     flat: (n) => `${n} has come apart.`,
   },
 
+  'faction.testimony': {
+    kind: 'power',
+    up: (n) => `Someone has put in a good word inside ${n}.`,
+    down: (n) => `Someone has been airing a grievance inside ${n}.`,
+    flat: (n) => `Someone has been telling stories inside ${n}.`,
+  },
+
   // --- factions: ground ---
   'faction.territoryClaimed': {
     kind: 'territory',
@@ -222,6 +229,8 @@ const PHRASINGS: Record<string, Phrasing> = {
     kind: 'people',
     flat: (n) => `${n}'s standing among their own has changed.`,
   },
+  // Not who they went to: the row's own target is all the fog check sees.
+  'npc.allegiance': { kind: 'people', flat: (n) => `${n} answers to someone new.` },
   'npc.jointScheme': { kind: 'people', flat: (n) => `${n} has found an accomplice.` },
   'npc.relationship': { kind: 'people', flat: (n) => `${n}'s ties to someone have shifted.` },
   // Disposition is held toward a specific party, and the row does not say

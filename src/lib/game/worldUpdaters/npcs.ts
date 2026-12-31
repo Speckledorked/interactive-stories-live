@@ -11,6 +11,7 @@ import { appendBounded, GM_NOTES_BOUNDS } from '../textAppend'
 import { isUniqueConstraintViolation } from './uniqueConstraintGuard'
 import { sceneWorldChange } from './sceneWorldEvents'
 import type { WorldChange } from '../tick/types'
+import { feel, regardMap } from '../regard'
 
 type Db = Prisma.TransactionClient
 export type NpcChange = NonNullable<WorldUpdates['npc_changes']>[number]
@@ -24,8 +25,6 @@ export interface NpcChangesResult {
  *  on the -100..100 rapport meters. */
 export const GRUDGE_TRUST_DELTA = -40
 export const GRUDGE_TENSION_DELTA = 40
-
-const clampMeter = (value: number) => Math.max(-100, Math.min(100, value))
 
 /**
  * The dead have friends. Everyone living on record as an ALLY of the NPC a
@@ -44,18 +43,18 @@ async function applyGrudges(tx: Db, campaignId: string, dead: NPC, killer: Chara
   const mourners = ties.map((t) => (t.npcA.id === dead.id ? t.npcB : t.npcA)).filter((n) => n.isAlive)
   if (mourners.length === 0) return
 
-  const relationships = { ...((killer.relationships as Record<string, Record<string, number>> | null) ?? {}) }
+  const relationships = { ...regardMap(killer.relationships) }
   for (const mourner of mourners) {
-    const current = relationships[mourner.id] ?? { trust: 0, tension: 0, respect: 0, fear: 0 }
-    relationships[mourner.id] = {
-      ...current,
-      trust: clampMeter((Number(current.trust) || 0) + GRUDGE_TRUST_DELTA),
-      tension: clampMeter((Number(current.tension) || 0) + GRUDGE_TENSION_DELTA),
-    }
+    relationships[mourner.id] = feel(
+      relationships[mourner.id],
+      { trust: GRUDGE_TRUST_DELTA, tension: GRUDGE_TENSION_DELTA },
+      `Killed their friend ${dead.name}`
+    )
     console.log(`  🖤 ${mourner.name} will not forgive ${killer.name} for ${dead.name}`)
   }
-  await tx.character.update({ where: { id: killer.id }, data: { relationships } })
-  killer.relationships = relationships
+  const data = { relationships: relationships as unknown as Prisma.InputJsonObject }
+  await tx.character.update({ where: { id: killer.id }, data })
+  killer.relationships = data.relationships as Prisma.JsonObject
 }
 
 /**
@@ -253,4 +252,54 @@ export async function applyNpcChanges(
   }
 
   return { involvedNpcIds: [...involvedNpcIds], worldChanges }
+}
+
+/** What the storyteller sends when somebody leaves without joining anyone. */
+export const NO_FACTION = 'NONE'
+
+/**
+ * Who people serve, as the scene left it: taken into service, bought, sworn
+ * in, walked out.
+ *
+ * Its own step, after faction_changes, so a scene can introduce a house and
+ * the steward who works there together. An unknown faction is skipped rather
+ * than guessed at.
+ */
+export async function applyNpcAllegiances(
+  tx: Db,
+  campaignId: string,
+  npcChanges: NpcChange[],
+  npcsForResolution: NPC[]
+): Promise<WorldChange[]> {
+  const moves = npcChanges.filter((c) => c.changes.serves_faction?.trim())
+  if (moves.length === 0) return []
+
+  const factions = await tx.faction.findMany({ where: { campaignId, isActive: true }, select: { id: true, name: true } })
+  const worldChanges: WorldChange[] = []
+  for (const move of moves) {
+    const found = resolveEntityByNameOrId(npcsForResolution, move.npc_name_or_id)
+    if (found.kind !== 'found' || !found.entity.isAlive) continue
+    const npc = found.entity
+
+    const named = move.changes.serves_faction!.trim()
+    const leaving = named.toUpperCase() === NO_FACTION
+    const resolution = leaving ? null : resolveEntityByNameOrId(factions, named)
+    if (resolution && resolution.kind !== 'found') {
+      console.warn(`  ⚠️ ${npc.name} cannot serve "${named}": no such active faction, skipping`)
+      continue
+    }
+    const faction = resolution?.kind === 'found' ? resolution.entity : null
+    if ((faction?.id ?? null) === npc.factionId) continue
+
+    const former = factions.find((f) => f.id === npc.factionId)
+    const data = { factionId: faction?.id ?? null, factionRole: faction ? ('MEMBER' as const) : null }
+    await tx.nPC.update({ where: { id: npc.id }, data })
+    Object.assign(npc, data)
+    worldChanges.push(sceneWorldChange(
+      campaignId, 'NPC', npc.id, npc.name, 'allegiance',
+      former?.name ?? '(none)', faction?.name ?? '(none)', 'Scene resolution'
+    ))
+    console.log(`  🤝 ${npc.name} now serves ${faction?.name ?? 'no one'}`)
+  }
+  return worldChanges
 }

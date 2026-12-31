@@ -38,6 +38,7 @@ import { tickTerritoryLoyalty } from './tick/territoryLoyaltyTick'
 import { tickLocationCondition } from './tick/locationConditionTick'
 import { tickLogistics } from './tick/logisticsTick'
 import { tickFactionAmbitions } from './tick/ambitionTick'
+import { tickAllegiance, tickTestimony } from './tick/allegianceTick'
 import { tickNpcs, MAJOR_IMPORTANCE_THRESHOLD } from './tick/npcTick'
 import { tickMigration } from './tick/migrationTick'
 import { tickHomecoming } from './tick/homecomingTick'
@@ -203,6 +204,10 @@ import type { SimTurn } from './turnClock'
 //    finishing and its next run, so there is no window in which the pair
 //    can drift out of RIVAL before the pin lands.
 //
+// tickAllegiance reads this turn's faction fortunes and where people ended
+// up, and tickTestimony follows it so somebody newly hired can talk. Both run
+// before tickInformation, which carries the news.
+//
 // tickQuests runs after everything that can take a quest-giver away or end a
 // war this turn. tickFactions (collapse), tickFactionLeadership (who
 // succeeds a dead giver) and tickWars (who made peace) are the ones it reads.
@@ -211,9 +216,9 @@ import type { SimTurn } from './turnClock'
 // other handler above just produced (see game/integrity/ — the structural
 // tier of the Integrity Engine), so it needs to see this turn's writes, not
 // last turn's. See its own file for what it does and doesn't repair.
-const TICK_HANDLERS: TickHandler[] = [tickWeather, tickSeasonalPressure, tickFactionRelationships, tickBeliefDrift, tickNpcDisposition, tickFactions, tickFactionLeadership, tickWars, tickTerritoryLoyalty, tickLocationCondition, tickLogistics, tickFactionAmbitions, tickNpcs, tickMigration, tickHomecoming, tickInformation, tickNpcSocialTies, tickNpcJointSchemes, tickWake, tickEconomy, tickQuests, tickIntegrity]
+const TICK_HANDLERS: TickHandler[] = [tickWeather, tickSeasonalPressure, tickFactionRelationships, tickBeliefDrift, tickNpcDisposition, tickFactions, tickFactionLeadership, tickWars, tickTerritoryLoyalty, tickLocationCondition, tickLogistics, tickFactionAmbitions, tickNpcs, tickMigration, tickHomecoming, tickAllegiance, tickTestimony, tickInformation, tickNpcSocialTies, tickNpcJointSchemes, tickWake, tickEconomy, tickQuests, tickIntegrity]
 
-// Prisma's interactive-transaction default is 5s; this tick runs 21
+// Prisma's interactive-transaction default is 5s; this tick runs 24
 // handlers' worth of queries against real (if capped-at-10/20) rosters, well
 // past what that default budgets for. 20s leaves real headroom under the
 // cron sweep's per-invocation budget while still failing fast if a handler

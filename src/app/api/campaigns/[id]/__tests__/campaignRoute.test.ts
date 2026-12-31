@@ -202,7 +202,9 @@ describe('GET', () => {
     // redactGmNotesList rather than exercising the gate this test is about.
     db.campaign.findUnique.mockResolvedValue({
       id: 'camp1', title: 'A Campaign', worldMeta: null,
-      characters: [], npcs: [], factions: [], locations: [], clocks: [], timeline: [],
+      npcs: [], factions: [], locations: [], clocks: [], timeline: [],
+      characters: [{ id: 'char1', relationships: { npc1: { trust: -40 } } }],
+      scenes: [{ id: 's1', playerActions: [{ id: 'a1', character: { id: 'char1', relationships: { npc1: { trust: -40 } } } }] }],
     })
 
     const response = await GET(getRequest(), { params: { id: 'camp1' } })
@@ -210,5 +212,8 @@ describe('GET', () => {
 
     expect(response.status).toBe(200)
     expect(body.campaign.id).toBe('camp1')
+    // What people privately think of a character never reaches a client.
+    expect(body.campaign.characters).toEqual([{ id: 'char1', gmNotes: null }])
+    expect(body.campaign.scenes[0].playerActions[0].character).toEqual({ id: 'char1' })
   })
 })

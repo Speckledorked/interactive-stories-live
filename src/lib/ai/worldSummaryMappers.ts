@@ -14,6 +14,7 @@
 // sources (a compressed digest vs. a raw recent-events fetch) — neither of
 // those is duplicated logic, so neither lives here.
 
+import { describeFeelings } from '@/lib/game/regard'
 import { capForPrompt } from './contextManager'
 import { describeStat, describeThreatLevel, describeWarMomentum } from './qualitativeStats'
 import { summarizeCapabilities } from '@/lib/game/capabilities'
@@ -78,7 +79,12 @@ function lastProgressBeat(progressLog: string | null): string | null {
   return lines.length > 0 ? lines[lines.length - 1] : null
 }
 
-export function mapCharactersForPrompt(characters: any[], witnessByCharacterId?: Map<string, GroupedWitness>) {
+export function mapCharactersForPrompt(
+  characters: any[],
+  witnessByCharacterId?: Map<string, GroupedWitness>,
+  // Living people the party has met. Anyone else's feelings stay unsaid.
+  npcNameById: ReadonlyMap<string, string> = new Map()
+) {
   return characters.map(c => ({
     id: c.id,
     name: c.name,
@@ -103,6 +109,8 @@ export function mapCharactersForPrompt(characters: any[], witnessByCharacterId?:
     equipment: c.equipment,
     resources: c.resources,
     relationships: c.relationships,
+    // Keyed by database id above, which nobody reading prose can use.
+    feelings: describeFeelings(c.relationships, npcNameById),
     consequences: c.consequences,
     // Knowledge-relative sheet: qualitative bands + known-domains only —
     // raw proficiency numbers never reach a prompt (fog of war inward).
@@ -140,7 +148,7 @@ export function mapCharactersForPrompt(characters: any[], witnessByCharacterId?:
  * is already capForPrompt'd by the caller (which also logs its length
  * against the uncapped roster), so this is the field shape only.
  */
-export function mapNpcsForPrompt(discoveredNpcs: any[], discoveredNpcNameById: Map<string, string>, npcWitnessByNpcId?: Map<string, GroupedWitness>) {
+export function mapNpcsForPrompt(discoveredNpcs: any[], discoveredNpcNameById: Map<string, string>, npcWitnessByNpcId?: Map<string, GroupedWitness>, withFeelings?: ReadonlySet<string>) {
   return discoveredNpcs.map(n => ({
     id: n.id,
     name: n.name,
@@ -148,6 +156,8 @@ export function mapNpcsForPrompt(discoveredNpcs: any[], discoveredNpcNameById: M
     goals: n.goals,
     relationship: n.relationship,
     importance: n.importance,
+    // Kept in front of the narrator however minor they are.
+    ...(withFeelings?.has(n.id) ? { has_history: true } : {}),
     // Cross-reference against the factions array below by id for the
     // faction's name/goal — kept as a bare id here rather than joined, to
     // avoid duplicating faction data into every affiliated NPC.

@@ -277,7 +277,7 @@ export default function CharacterSheetDisplay({
         className="mb-2"
         items={[
           { key: 'overview', label: 'Overview', icon: ClipboardList },
-          { key: 'stats', label: 'Stats & Growth', icon: BarChart3 },
+          { key: 'stats', label: 'Attributes & Growth', icon: BarChart3 },
           { key: 'inventory', label: 'Inventory', icon: Backpack },
           { key: 'relationships', label: 'Ties & Consequences', icon: HeartHandshake },
           ...(showDowntimeTab ? [{ key: 'downtime', label: 'Downtime', icon: Moon }] : []),

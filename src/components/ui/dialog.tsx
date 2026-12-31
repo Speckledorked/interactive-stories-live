@@ -83,10 +83,12 @@ const FOCUSABLE =
 export interface DialogContentProps extends React.HTMLAttributes<HTMLDivElement> {
   /** Hides the built-in close button — provide your own in that case. */
   hideClose?: boolean
+  /** 'right' is a full-height panel on the right edge, for lists you work through. */
+  placement?: 'center' | 'right'
 }
 
 export const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps>(function DialogContent(
-  { className = '', children, hideClose = false, ...props },
+  { className = '', children, hideClose = false, placement = 'center', ...props },
   ref
 ) {
   const { open, onOpenChange, titleId } = React.useContext(DialogContext)
@@ -173,11 +175,14 @@ export const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps
   }, [open])
 
   if (!open) return null
+  const side = placement === 'right'
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
+    <div className={cn('fixed inset-0 z-50 flex', side ? 'justify-end' : 'items-end justify-center sm:items-center')}>
       <div
-        className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+        // A side panel leaves the page readable: you are looking something up
+        // alongside it, not leaving it.
+        className={cn('fixed inset-0', side ? 'bg-black/50' : 'bg-black/70 backdrop-blur-sm')}
         onClick={() => onOpenChange?.(false)}
         aria-hidden
       />
@@ -193,9 +198,10 @@ export const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps
         tabIndex={-1}
         className={cn(
           'relative z-50 w-full bg-myth-surface-raised text-myth-ink shadow-2xl',
-          // Bottom sheet on a phone, centred modal from sm up.
-          'max-h-[90vh] overflow-y-auto rounded-t-2xl',
-          'sm:mx-4 sm:max-w-lg sm:rounded-2xl sm:border sm:border-myth-border',
+          side
+            ? 'flex h-dvh flex-col sm:max-w-md sm:border-l sm:border-myth-border'
+            : // Bottom sheet on a phone, centred modal from sm up.
+              'max-h-[90vh] overflow-y-auto rounded-t-2xl sm:mx-4 sm:max-w-lg sm:rounded-2xl sm:border sm:border-myth-border',
           className
         )}
         {...props}

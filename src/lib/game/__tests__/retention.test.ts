@@ -176,7 +176,8 @@ describe('pruneGlobalTables (#501)', () => {
     const where = db.notification.findMany.mock.calls[0][0].where
     // An UNREAD notification is still doing its job however old it is.
     // Deleting one silently withdraws a message nobody ever saw.
-    expect(where.status).toEqual({ in: ['READ', 'DISMISSED'] })
+    expect(where.status).toBe('READ')
+    expect(where.readAt.lt).toEqual(where.createdAt.lt)
     expect(where.createdAt.lt.getTime()).toBeLessThanOrEqual(Date.now() - READ_NOTIFICATION_RETENTION_MS + 1000)
   })
 

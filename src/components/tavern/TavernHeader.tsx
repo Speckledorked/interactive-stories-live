@@ -54,7 +54,7 @@ export function TavernHeader({
   // subtree this component can't reach (see mobileMenuStore.ts).
   const menuOpen = useSyncExternalStore(subscribeMobileMenu, getMobileMenuOpen, getMobileMenuServerSnapshot)
   const [notifOpen, setNotifOpen] = useState(false)
-  const unreadCount = useUnreadCount()
+  const [unreadCount, setUnreadCount] = useUnreadCount()
   const user = getUser()
 
   // This header is `fixed`, so it contributes no flow height and every page
@@ -168,8 +168,9 @@ export function TavernHeader({
     {user && (
       <NotificationPanel
         userId={user.id}
-        campaignId={campaignId}
         isOpen={notifOpen}
+        unread={unreadCount}
+        onUnreadChange={setUnreadCount}
         onClose={() => setNotifOpen(false)}
       />
     )}

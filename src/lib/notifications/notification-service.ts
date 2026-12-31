@@ -1,7 +1,11 @@
 // src/lib/notifications/notification-service.ts
 
 import { prisma } from '@/lib/prisma';
-import { NotificationType, NotificationPriority, NotificationStatus } from '@prisma/client';
+import { NotificationType, NotificationPriority, type Prisma } from '@prisma/client';
+import {
+  STATUS_AFTER, VIEW_STATUSES, typesOfKind,
+  type NotificationAction, type NotificationKind, type NotificationView,
+} from './views';
 import { sendEmail } from './email-service';
 import { sendPushToUser } from './push-service';
 import { sendNativePushToUser } from './device-push';
@@ -18,6 +22,13 @@ interface CreateNotificationParams {
   metadata?: any;
   triggerSound?: string;
   expiresAt?: Date;
+}
+
+export interface NotificationFilter {
+  view: NotificationView;
+  kind?: NotificationKind;
+  /** Only things that arrived at or before this moment. */
+  until?: Date;
 }
 
 interface NotificationPreferences {
@@ -286,10 +297,11 @@ export class NotificationService {
         title: notification.title,
         message: notification.message,
         priority: notification.priority,
+        // Without a status neither the badge nor the panel counts it.
+        status: notification.status,
         actionUrl: notification.actionUrl,
         createdAt: notification.createdAt,
-        campaignId: notification.campaignId,
-        sceneId: notification.sceneId
+        campaign: notification.campaign && { id: notification.campaignId, title: notification.campaign.title },
       });
     } catch (error) {
       console.error('Failed to send realtime notification:', error);
@@ -325,76 +337,61 @@ export class NotificationService {
     `;
   }
 
-  // Mark notification as read
-  static async markAsRead(notificationId: string, userId: string) {
-    return await prisma.notification.updateMany({
-      where: {
-        id: notificationId,
-        userId: userId
-      },
-      data: {
-        status: 'READ',
-        readAt: new Date()
-      }
-    });
-  }
-
-  // Mark notification as dismissed
-  static async dismiss(notificationId: string, userId: string) {
-    return await prisma.notification.updateMany({
-      where: {
-        id: notificationId,
-        userId: userId
-      },
-      data: {
-        status: 'DISMISSED',
-        dismissedAt: new Date()
-      }
-    });
-  }
-
-  // Get notifications for user
-  static async getNotifications(userId: string, options?: {
-    status?: NotificationStatus;
-    campaignId?: string;
-    limit?: number;
-    offset?: number;
-  }) {
-    const { status, campaignId, limit = 20, offset = 0 } = options || {};
-
-    const where: any = {
+  /** The rows a filter covers. Always scoped to the one person. */
+  private static whereFor(userId: string, filter: NotificationFilter): Prisma.NotificationWhereInput {
+    return {
       userId,
-      OR: [
-        { expiresAt: null },
-        { expiresAt: { gt: new Date() } }
-      ]
+      status: { in: VIEW_STATUSES[filter.view] },
+      ...(filter.kind ? { type: { in: typesOfKind(filter.kind) } } : {}),
+      ...(filter.until ? { createdAt: { lte: filter.until } } : {}),
+      OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
     };
+  }
 
-    if (status) {
-      where.status = status;
-    }
-
-    if (campaignId) {
-      where.campaignId = campaignId;
-    }
-
-    return await prisma.notification.findMany({
-      where,
-      include: {
-        campaign: {
-          select: { id: true, title: true }
-        },
-        scene: {
-          // sceneNumber, not title: Scene.title was a column nothing ever
-          // wrote (dropped 20260820140000), so every notification shipped
-          // scene.title: null.
-          select: { id: true, sceneNumber: true }
-        }
+  static async list(userId: string, filter: NotificationFilter, take: number, after?: string) {
+    return prisma.notification.findMany({
+      where: this.whereFor(userId, filter),
+      select: {
+        id: true, type: true, title: true, message: true, status: true,
+        priority: true, actionUrl: true, createdAt: true,
+        campaign: { select: { id: true, title: true } },
       },
-      orderBy: { createdAt: 'desc' },
-      take: limit,
-      skip: offset
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take,
+      ...(after ? { cursor: { id: after }, skip: 1 } : {}),
     });
+  }
+
+  /** Mark, archive, restore or delete. Returns how many rows it touched. */
+  static async apply(
+    userId: string,
+    action: NotificationAction,
+    target: { ids: string[] } | NotificationFilter
+  ): Promise<number> {
+    const where = 'ids' in target ? { userId, id: { in: target.ids } } : this.whereFor(userId, target);
+    if (action === 'delete') return (await prisma.notification.deleteMany({ where })).count;
+
+    const now = new Date();
+    const changed = await prisma.notification.updateMany({
+      where,
+      data: {
+        status: STATUS_AFTER[action],
+        // Archiving leaves it alone. Restoring counts as reading it now, so
+        // clean-up starts its count from here.
+        readAt: action === 'archive' ? undefined : action === 'unread' ? null : now,
+        dismissedAt: action === 'archive' ? now : null,
+      },
+    });
+    return changed.count;
+  }
+
+  static async broadcastUnread(userId: string, unread: number) {
+    try {
+      const { triggerNotificationCount } = await import('../realtime/pusher-server');
+      await triggerNotificationCount(userId, unread);
+    } catch (error) {
+      console.error('Failed to send unread count:', error);
+    }
   }
 
   // Clean up expired notifications

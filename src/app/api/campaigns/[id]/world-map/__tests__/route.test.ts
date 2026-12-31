@@ -5,6 +5,7 @@ vi.mock('@/lib/auth', () => ({ getUser: vi.fn() }))
 vi.mock('@/lib/db/campaignAccess', () => ({ getCampaignMembership: vi.fn() }))
 vi.mock('@/lib/game/worldMap/view', () => ({ worldMapFor: vi.fn(async () => ({ turn: 4, places: [] })) }))
 vi.mock('@/lib/game/worldMap/chart', () => ({ chartWorld: vi.fn() }))
+vi.mock('@/lib/game/worldMap/pictureFile', () => ({ movePlace: vi.fn() }))
 vi.mock('@/lib/rateLimit', () => ({ AI_ACTION_LIMIT: {}, checkRateLimit: vi.fn(async () => ({ allowed: true })), rateLimitExceededResponse: vi.fn(() => new Response(null, { status: 429 })) }))
 
 import { getUser } from '@/lib/auth'
@@ -12,7 +13,8 @@ import { getCampaignMembership } from '@/lib/db/campaignAccess'
 import { worldMapFor } from '@/lib/game/worldMap/view'
 import { chartWorld } from '@/lib/game/worldMap/chart'
 import { checkRateLimit } from '@/lib/rateLimit'
-import { GET, POST } from '../route'
+import { movePlace } from '@/lib/game/worldMap/pictureFile'
+import { GET, PATCH, POST } from '../route'
 
 const get = () => GET(new NextRequest('http://localhost/x'), { params: { id: 'camp1' } })
 
@@ -66,5 +68,22 @@ describe('POST world-map', () => {
     expect(chartWorld).toHaveBeenCalledWith('camp1', 'redraw')
     vi.mocked(chartWorld).mockResolvedValueOnce(null)
     expect((await post()).status).toBe(502)
+  })
+})
+
+describe('PATCH world-map', () => {
+  const patch = (body: unknown) => PATCH(new NextRequest('http://localhost/x', { method: 'PATCH', body: JSON.stringify(body) }), { params: { id: 'camp1' } })
+  const to = { placeId: 'l1', x: 10, y: 20 }
+
+  it('lets an admin move a place, and nobody else', async () => {
+    expect((await patch(to)).status).toBe(403)
+    expect(movePlace).not.toHaveBeenCalled()
+    vi.mocked(getCampaignMembership).mockResolvedValue({ role: 'ADMIN' } as any)
+    vi.mocked(movePlace).mockResolvedValueOnce(true)
+    expect((await patch(to)).status).toBe(200)
+    expect(movePlace).toHaveBeenCalledWith('camp1', 'l1', { x: 10, y: 20 })
+    vi.mocked(movePlace).mockResolvedValueOnce(false)
+    expect((await patch(to)).status).toBe(404)
+    expect((await patch({ placeId: 'l1', x: 'a' })).status).toBe(400)
   })
 })

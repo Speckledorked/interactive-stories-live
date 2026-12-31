@@ -11,6 +11,7 @@ import { detectApiBase, fetchWikiMaps, type WikiMap } from '@/lib/lore/mediaWiki
 import { deriveResourceSlots } from '../resourceSlots'
 import { arrange, chartedOn, roadsBetween } from './geography'
 import type { Spot } from './layout'
+import { namedOn, placeOnPicture, readNames, type Picture } from './picture'
 
 /** How many places a map should have for there to be something to look at. */
 const FULL = { lore: 22, invented: 8 }
@@ -89,7 +90,7 @@ function asSketch(spots: Map<string, Spot>): Map<string, Spot> {
  */
 export async function chartWorld(campaignId: string, mode: ChartMode): Promise<Charted | null> {
   const [campaign, places, factions, loreCount] = await Promise.all([
-    prisma.campaign.findUnique({ where: { id: campaignId }, select: { title: true, description: true, universe: true, mapSeas: true } }),
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { title: true, description: true, universe: true, mapSeas: true, mapPicture: true } }),
     prisma.location.findMany({
       where: { campaignId }, select: { id: true, name: true, description: true, locationType: true, mapX: true, mapY: true, landmass: true, region: true }, orderBy: { id: 'asc' },
     }),
@@ -98,7 +99,9 @@ export async function chartWorld(campaignId: string, mode: ChartMode): Promise<C
   ])
   if (!campaign) return null
   // There is nothing real to fit new places into on a map that was made up.
-  const extend = mode === 'extend' && campaign.mapSeas !== null
+  // One an admin brought a picture for is theirs: places on it stay put.
+  const picture: Picture | null = campaign.mapPicture ? { ...campaign.mapPicture, names: readNames(campaign.mapPicture.names) } : null
+  const extend = picture !== null || (mode === 'extend' && campaign.mapSeas !== null)
   const fixed = new Map<string, Spot>(extend ? places.flatMap((p) => (p.mapX !== null && p.mapY !== null ? [[p.id, { x: p.mapX, y: p.mapY }] as const] : [])) : [])
   if (extend && fixed.size === places.length) return null
 
@@ -116,7 +119,7 @@ export async function chartWorld(campaignId: string, mode: ChartMode): Promise<C
     factions: factions.map((f) => f.name), pages, more,
   })
   if (!drawn) return null
-  return prisma.$transaction((tx) => save(tx, { campaignId, drawn, maps, places, factions, fixed, held }), { timeout: 30_000 })
+  return prisma.$transaction((tx) => save(tx, { campaignId, drawn, maps, places, factions, fixed, held, picture }), { timeout: 30_000 })
 }
 
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0]
@@ -128,9 +131,10 @@ interface Findings {
   factions: Array<{ id: string; name: string }>
   fixed: Map<string, Spot>
   held: Map<string, Spot>
+  picture: Picture | null
 }
 
-async function save(tx: Tx, { campaignId, drawn, maps, places, factions, fixed, held }: Findings): Promise<Charted> {
+async function save(tx: Tx, { campaignId, drawn, maps, places, factions, fixed, held, picture }: Findings): Promise<Charted> {
   const names = new Set(places.map((p) => p.name.toLowerCase()))
   const added: Array<{ id: string; name: string; region: string | null }> = []
   for (const place of drawn.added.filter((a: AddedPlace) => !names.has(a.name.toLowerCase()))) {
@@ -155,10 +159,15 @@ async function save(tx: Tx, { campaignId, drawn, maps, places, factions, fixed, 
   for (const [id, p] of said) if (p.x !== null && p.y !== null) sketch.set(id, { x: p.x, y: p.y })
   for (const [id, s] of held) sketch.set(id, s)
   const charted = chartedOn(all, maps)
-  const { spots, carry } = arrange({
+  const { spots: arranged, carry } = arrange({
     ids: all.map((p) => p.id), sketch, charted, fixed,
     bearings: [...said].flatMap(([from, p]) => p.bearings.flatMap(({ is, of }) => { const to = idOf.get(of.toLowerCase()); return to ? [{ from, is, of: to }] : [] })),
     regionOf: new Map(all.map((p) => [p.id, said.get(p.id)?.region ?? p.region])),
+  })
+
+  const spots = !picture ? arranged : placeOnPicture({
+    ids: all.map((p) => p.id), old: arranged, picture, regionOf: new Map(all.map((p) => [p.id, said.get(p.id)?.region ?? p.region])),
+    pins: new Map(all.flatMap((p) => { const at = fixed.get(p.id) ?? namedOn(picture, p.name); return at ? [[p.id, at] as const] : [] })),
   })
 
   for (const { id } of all) {
@@ -171,7 +180,7 @@ async function save(tx: Tx, { campaignId, drawn, maps, places, factions, fixed, 
     })
   }
   if (fixed.size === 0) {
-    await tx.campaign.update({ where: { id: campaignId }, data: { mapSeas: drawn.seas.map((s) => ({ name: s.name, ...carry(s) })) } })
+    await tx.campaign.update({ where: { id: campaignId }, data: { mapSeas: picture ? [] : drawn.seas.map((s) => ({ name: s.name, ...carry(s) })) } })
     await tx.locationAdjacency.deleteMany({ where: { campaignId } })
   }
   const roads = roadsBetween(all.map((p) => ({ id: p.id, ...spots.get(p.id)! })))

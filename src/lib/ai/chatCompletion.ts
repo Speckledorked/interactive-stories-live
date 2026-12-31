@@ -26,6 +26,8 @@ export interface ChatCompletionRequest {
   model: string
   systemPrompt: string
   userPrompt: string
+  /** A picture for the model to look at, ahead of the prompt. */
+  image?: { data: string; contentType: string }
   temperature: number
   maxTokens: number
   /** Sets response_format: { type: 'json_object' } when true. Omit for a plain-text completion. */
@@ -56,7 +58,15 @@ export async function callChatCompletion(request: ChatCompletionRequest): Promis
       model: request.model,
       messages: [
         { role: 'system', content: request.systemPrompt },
-        { role: 'user', content: request.userPrompt },
+        {
+          role: 'user',
+          content: request.image
+            ? [
+                { type: 'image_url', image_url: { url: `data:${request.image.contentType};base64,${request.image.data}` } },
+                { type: 'text', text: request.userPrompt },
+              ]
+            : request.userPrompt,
+        },
       ],
       temperature: request.temperature,
       max_tokens: request.maxTokens,

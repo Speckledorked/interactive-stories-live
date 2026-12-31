@@ -44,6 +44,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'your-own-map',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Bring your own map',
+    body: [
+      'An admin can now use a map picture of their own, from a book, a wiki or their own hand. It is at the bottom of the Maps tab.',
+      'Places named on the picture are put where it has them. The rest go on by estimate, and any place can be moved. Roads, and how long journeys take, follow from where things are.',
+      'Players see only the parts of the picture their own characters know. The rest is covered, names and all.',
+      'When the story reaches somewhere new that the picture names, it goes where the picture has it.',
+    ],
+  },
+  {
     id: 'your-worlds-own-attributes',
     version: '1.4',
     date: '2026-12-31',

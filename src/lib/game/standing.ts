@@ -73,6 +73,11 @@ export async function applyStandingChanges(
   changes: StandingChange[],
   log: string[] = []
 ): Promise<string[]> {
+  // A faction this same scene spoke for directly is never also moved by
+  // hearsay: the scene's own verdict wins.
+  const namedInScene = new Set(
+    changes.map((c) => c.faction_name?.trim().toLowerCase()).filter((n): n is string => !!n)
+  )
   for (const change of changes) {
     const name = change.faction_name?.trim()
     if (!name || !Number.isFinite(change.delta) || change.delta === 0) continue
@@ -100,6 +105,98 @@ export async function applyStandingChanges(
       update: { value: after },
     })
     log.push(`${characterName} is now ${standingLabel(after)} ${faction.name} (${change.reason})`)
+    log.push(
+      ...(await rippleStanding(db, campaignId, { id: characterId, name: characterName }, faction, before, after, namedInScene))
+    )
+  }
+  return log
+}
+
+// ---------------------------------------------------------------------------
+// Taking sides
+// ---------------------------------------------------------------------------
+
+/** Below this a character is known to a faction, not identified with it, so
+ *  nobody else has a side to react to. */
+export const TAKING_SIDES_THRESHOLD = 2
+
+/** The furthest reputation alone can carry a third party's view. Being
+ *  trusted, or hunted, has to be earned with them directly. */
+export const HEARSAY_STANDING_LIMIT = 1
+
+/**
+ * Pure: how a third faction's view moves when a character's standing with
+ * another faction shifts from `before` to `after`. Allies of that faction
+ * follow it; rivals go the other way.
+ *
+ * Only a step AWAY from neutral, into visible allegiance or enmity, counts.
+ * Drifting back toward neutral is not taking a side. Returns 0 for no
+ * change.
+ */
+export function decideStandingRipple(
+  before: number,
+  after: number,
+  tie: 'ALLY' | 'RIVAL',
+  thirdPartyValue: number
+): number {
+  if (Math.abs(after) < TAKING_SIDES_THRESHOLD || Math.abs(after) <= Math.abs(before)) return 0
+  const direction = Math.sign(after) * (tie === 'ALLY' ? 1 : -1)
+  // Hearsay stops at the limit, but a friend can still lose a step of a
+  // friendship they earned: that is what playing both sides costs.
+  if (direction > 0 ? thirdPartyValue >= HEARSAY_STANDING_LIMIT : thirdPartyValue <= -HEARSAY_STANDING_LIMIT) return 0
+  return direction
+}
+
+/** The delegates rippleStanding needs, so questFailure's narrower client fits. */
+export interface StandingRippleDb {
+  factionTie: { findMany: (args: any) => Promise<any[]> }
+  factionStanding: {
+    findUnique: (args: any) => Promise<{ value: number } | null>
+    upsert: (args: any) => Promise<unknown>
+  }
+}
+
+/**
+ * Tell a faction's allies and rivals whose side a character is on. One hop
+ * only: a ripple never sets off another, or one good deed would redraw the
+ * whole map.
+ */
+export async function rippleStanding(
+  db: StandingRippleDb,
+  campaignId: string,
+  character: { id: string; name: string },
+  faction: { id: string; name: string },
+  before: number,
+  after: number,
+  exemptNames: ReadonlySet<string> = new Set()
+): Promise<string[]> {
+  if (Math.abs(after) < TAKING_SIDES_THRESHOLD || Math.abs(after) <= Math.abs(before)) return []
+
+  const side = { select: { id: true, name: true, isActive: true } }
+  const ties = await db.factionTie.findMany({
+    where: { campaignId, OR: [{ factionAId: faction.id }, { factionBId: faction.id }] },
+    select: { type: true, factionA: side, factionB: side },
+  })
+
+  const log: string[] = []
+  for (const tie of ties) {
+    const other = tie.factionA.id === faction.id ? tie.factionB : tie.factionA
+    if (!other.isActive || exemptNames.has(other.name.toLowerCase())) continue
+
+    const key = { characterId_factionId: { characterId: character.id, factionId: other.id } }
+    const current = (await db.factionStanding.findUnique({ where: key }))?.value ?? 0
+    const step = decideStandingRipple(before, after, tie.type, current)
+    if (step === 0) continue
+
+    const next = Math.max(STANDING_MIN, Math.min(STANDING_MAX, current + step))
+    await db.factionStanding.upsert({
+      where: key,
+      create: { campaignId, characterId: character.id, factionId: other.id, value: next },
+      update: { value: next },
+    })
+    log.push(
+      `${character.name} is now ${standingLabel(next)} ${other.name} (${tie.type === 'ALLY' ? 'an ally' : 'a rival'} of ${faction.name})`
+    )
   }
   return log
 }

@@ -44,6 +44,17 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'the-world-takes-sides',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'The world takes sides, and so do you',
+    body: [
+      'Helping one faction used to change nothing with its enemies. Now, once it is plain whose side you are on, word gets around: their allies warm to you and their rivals cool. Make a real enemy and the people who hate them start to look at you differently too.',
+      'Quests notice the world as well. If the person who asked for a job dies, someone in their faction may take it over. If nobody is left who can, the reward they promised goes with them, and it is up to you whether the job is still worth doing.',
+      'And a quest about a war will tell you when that war is over.',
+    ],
+  },
+  {
     id: 'the-story-stops-where-you-would-answer',
     version: '1.4',
     date: '2026-12-31',

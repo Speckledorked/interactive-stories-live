@@ -318,6 +318,7 @@ const FIELD_LINES: Record<string, { kind: WorldEventKind; texts: Array<(name: st
   },
   currentTicks: { kind: 'thread', texts: [(n) => `The thread on ${n} moved closer to striking.`] },
   status: { kind: 'power', texts: [(n) => `${n}'s standing changed.`] },
+  giver: { kind: 'thread', texts: [(n) => `Whoever first asked for ${n} is gone.`] },
   goal: { kind: 'people', texts: [(n) => `${n} is pursuing something new.`] },
 }
 

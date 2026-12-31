@@ -36,7 +36,7 @@
 // The -3..+3 track bounds live in standing.ts, which owns the track. #413:
 // they were duplicated here, so a widening there would silently not apply
 // to quest failure — the one place that pushes standing DOWN hardest.
-import { STANDING_MIN, STANDING_MAX } from '@/lib/game/standing'
+import { STANDING_MIN, STANDING_MAX, rippleStanding, type StandingRippleDb } from '@/lib/game/standing'
 
 /** The two ways a quest ends badly. COMPLETED is handled by questRewards. */
 export type QuestFailureStatus = 'FAILED' | 'ABANDONED'
@@ -110,6 +110,7 @@ interface Db {
     findMany: (args: unknown) => Promise<Array<{ id: string; name: string; relationships: unknown }>>
     update: (args: unknown) => Promise<unknown>
   }
+  factionTie: StandingRippleDb['factionTie']
   factionStanding: {
     findUnique: (args: unknown) => Promise<{ value: number } | null>
     upsert: (args: unknown) => Promise<unknown>
@@ -172,6 +173,11 @@ export async function applyQuestFailureCost(
         update: { value: next },
       })
       log.push(`${character.name} standing ${current} → ${next} — ${cost.reason}`)
+      log.push(
+        ...(await rippleStanding(
+          db, campaignId, character, { id: quest.givenByFactionId, name: 'the quest-giver' }, current, next
+        ))
+      )
     }
   }
 

@@ -476,6 +476,8 @@ export interface AIGMRequest {
       // raw stress number.
       evolution_eligible?: boolean
     }>
+    /** Who is not to be written as living, and who here knows (lib/ai/theDead.ts). */
+    the_dead?: string[]
     npcs: Array<{
       id: string
       name: string
@@ -1190,7 +1192,7 @@ These already have one, so choose somebody else: ${secretsWanted.alreadyAbout.jo
 
   const userPrompt = `World State Summary:
 ${JSON.stringify(worldSummary, null, 2)}
-
+${worldSummary.the_dead?.length ? 'Nobody in the_dead is alive, so write nobody there as acting. Where no player character has heard, do not mention the death.\n' : ''}
 Clocks about to complete or recently advanced:
 ${JSON.stringify(clocksAboutToComplete, null, 2)}
 ${goalCompletionNote}${ambitionNote}${secretsNote}

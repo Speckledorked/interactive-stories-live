@@ -8,6 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+vi.mock('../theDead', () => ({ theDead: vi.fn(async () => []) }))
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     worldMeta: { findUnique: vi.fn() },
@@ -70,7 +71,7 @@ function character(id: string, name: string) {
 function npc(id: string, name: string) {
   return {
     id, campaignId: 'camp1', name, description: null, goals: null, relationship: null,
-    importance: 5, factionId: null, factionRole: null, socialTies: null, isDiscovered: true,
+    importance: 5, factionId: null, factionRole: null, socialTies: null, isDiscovered: true, isAlive: true,
     currentLocation: null, locationId: null, gmNotes: null, threat: null, impulses: [], moves: [],
   }
 }

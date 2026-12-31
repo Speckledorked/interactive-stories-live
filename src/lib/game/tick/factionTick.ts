@@ -703,6 +703,11 @@ export async function tickFactions(ctx: TickContext): Promise<TickHandlerResult>
       const rivalId = findRivalId(relationships)
       const absorber = rivalId ? await ctx.db.faction.findUnique({ where: { id: rivalId } }) : null
 
+      // Read before anybody is moved: this is who it fell around.
+      const [led] = await ctx.db.nPC.findMany({
+        where: { factionId: faction.id, isAlive: true, factionRole: 'LEADER' }, select: { id: true }, orderBy: { id: 'asc' }, take: 1,
+      })
+
       let successorName: string | null = null
 
       if (absorber?.isActive) {
@@ -846,7 +851,7 @@ export async function tickFactions(ctx: TickContext): Promise<TickHandlerResult>
           : `${faction.name} collapses under its own instability; ${successorName} rises from the wreckage`,
         significant: true,
         importance: 'MAJOR',
-        relatedIds: absorber?.isActive ? [absorber.id] : [],
+        relatedIds: [...(absorber?.isActive ? [absorber.id] : []), ...(led ? [led.id] : [])],
         // A losing war is what makes a shaken faction fall sooner.
         causes: [fell('faction.stability', [faction.id]), ...(warLosingPressure ? [warOver(faction.id)] : [])],
       })

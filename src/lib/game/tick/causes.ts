@@ -187,6 +187,8 @@ export const EVENT_CAUSES: Record<string, CauseRule> = {
     : [],
   // related: the faction they have come to lead, then the leaders it lost.
   'npc.factionRole': (_c, [, ...lost]) => [died(lost)],
+  // A death in the world always names its event. This is for the rest.
+  'npc.isAlive': (c) => [{ type: ['faction.battle', 'faction.challengeSettled', 'faction.collapsed'], involves: [c.entityId], within: 1 }],
   'npc.jointScheme': (c, related) => [
     { type: 'npc.relationship', involves: [c.entityId, ...related], newValue: ['ALLY'] },
   ],

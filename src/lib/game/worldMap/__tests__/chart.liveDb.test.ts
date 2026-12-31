@@ -18,7 +18,7 @@ import { chartWorld } from '../chart'
 import { worldMapFor } from '../view'
 
 const describeIfDb = process.env.RUN_DB_TESTS === '1' ? describe : describe.skip
-const place = (name: string, x: number, y: number, over: object = {}) => ({ name, x, y, landmass: 'Weald', region: 'North', terrain: 'forest' as const, bearings: [], ...over })
+const place = (name: string, x: number, y: number, over: object = {}) => ({ name, x, y, world: null, landmass: 'Weald', region: 'North', terrain: 'forest' as const, bearings: [], ...over })
 
 describeIfDb('chartWorld (real database)', () => {
   let campaignId: string
@@ -84,6 +84,25 @@ describeIfDb('chartWorld (real database)', () => {
     expect(after.Fen.mapX).not.toBeNull()
     expect(await prisma.locationAdjacency.count({ where: { campaignId, OR: [{ locationAId: after.Fen.id }, { locationBId: after.Fen.id }] } })).toBeGreaterThan(0)
     expect((await prisma.campaign.findUnique({ where: { id: campaignId } }))!.mapSeas).toHaveLength(1)
+  })
+
+  it('gives a place on another world a map of its own', async () => {
+    for (const name of ['Perth', 'Leeds']) await prisma.location.create({ data: { campaignId, name, isDiscovered: true } })
+    vi.mocked(sketchGeography).mockResolvedValue({
+      places: [place('Valehold', 50, 50), place('Mill', 50, 80), place('Perth', 10, 90, { world: 'Earth' }), place('Leeds', 20, 10, { world: 'Earth' })], added: [], seas: [],
+    })
+    expect(await chartWorld(campaignId, 'redraw')).toMatchObject({ placed: 4 })
+    const at = await spots()
+    expect([at.Perth.world, at.Leeds.world, at.Mill.world]).toEqual(['Earth', 'Earth', null])
+    expect(at.Leeds.mapY!).toBeLessThan(at.Perth.mapY!)
+    const roads = await prisma.locationAdjacency.findMany({ where: { campaignId } })
+    const earth = [at.Perth.id, at.Leeds.id]
+    expect(roads.map((r) => earth.includes(r.locationAId) === earth.includes(r.locationBId))).toEqual([true, true])
+    // Redrawing this world leaves that one alone.
+    await chartWorld(campaignId, 'redraw')
+    expect((await spots()).Perth).toMatchObject({ world: 'Earth', mapX: at.Perth.mapX })
+    expect(await prisma.locationAdjacency.count({ where: { campaignId } })).toBe(2)
+    expect(vi.mocked(sketchGeography).mock.calls[1][0]).toMatchObject({ worlds: ['Earth'], places: [{ name: expect.any(String) }, { name: expect.any(String) }] })
   })
 
   it('changes nothing at all when the geography cannot be read', async () => {

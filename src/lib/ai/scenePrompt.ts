@@ -421,6 +421,7 @@ TIME PASSAGE:
 - Travel between places takes what HOW FAR IT IS says. Never arrive early: when a character reaches another place, time_passage covers the whole road, and the prose lets that time pass. If it really was quicker (a ship, a train, a spell, most of the road covered earlier), say so in time_passage.quicker_because; otherwise the clock is moved on for you. Moving around inside a town is minutes.
 - What a place is like RIGHT NOW is under KNOWN LOCATIONS. Ruins look ruined, emptied streets are empty, and where trade is cut off shelves are bare and what is left costs more. Show it to whoever is there, and never describe a place as it was before.
 - A place marked KNOWN TO is news to anybody else: they cannot name it, find it or say how it stands until somebody tells them. Name it aloud in scene_text when they are told, and they know it from then on.
+- Somebody from another world knows that world the way anybody would and has never heard of this one; somebody from here has never heard of theirs. Neither recognizes the other's places, customs or names for things until they are explained.
 - REQUIRED on every response — time_passage.hours or time_passage.days must always be present, even when the answer is 0. A response missing it fails validation and gets bounced back to you for correction.
 - Examples: {"days": 0, "hours": 0, "description": "Mere moments"} | {"days": 1, "hours": 6, "description": "A day and a half"}
 </mechanics>`
@@ -684,6 +685,7 @@ REGISTER LOCATIONS: Whenever the characters visit or you describe a named place,
 - is_new: true for the first time a location is named in the story
 - description: sensory details — what it looks, sounds, smells like
 - location_type: pick one of: town, city, dungeon, wilderness, inn, tavern, building, ruin, forest, road, sea, other
+- world: only when the place is on another world or plane than the one the party is on as the scene opens; the name of that world
 - For already-known locations, use gm_notes_append to record how it changed (fire damage, new guards, etc.)
 - Good example: {"name": "The Hollow Bridge", "is_new": true, "description": "A crumbling stone arch over a black river. Moss covers every surface. Something moves in the water below.", "location_type": "wilderness"}
 
@@ -845,6 +847,7 @@ function buildCharactersSection(characters: WorldSummary['characters']): string 
       }
       parts.push(`Systems this character knows exist: ${cap.knownDomains.length > 0 ? cap.knownDomains.join(', ') : 'NONE — they are ignorant of this world’s systems'}${c.origin_familiarity ? ` (origin: ${c.origin_familiarity.toLowerCase()})` : ''}`)
     }
+    if (c.homeland) parts.push(`From: ${c.homeland}`)
 
     // Structured declarative knowledge (#173/#174) — distinct from
     // capabilities above (system existence + proficiency). Confirmed facts

@@ -279,6 +279,7 @@ export interface AIGMResponse {
       is_new?: boolean       // true when registering a location for the first time
       description?: string   // what this place looks, feels, smells like
       location_type?: string // town, dungeon, wilderness, inn, building, etc.
+      world?: string         // only when it is on another world than the party's
       gm_notes_append?: string
     }>
     // Corruption bargains narrated this scene — persisted so the
@@ -430,6 +431,7 @@ export interface AIGMRequest {
       // Knowledge-relative sheet (see lib/game/capabilities.ts): what this
       // character knows exists and can do — qualitative bands only.
       origin_familiarity?: string
+      homeland?: string
       capabilities?: {
         known: Array<{ name: string; domain: string; band: string; description: string | null }>
         glimpsed: Array<{ domain: string; hint: string | null }>

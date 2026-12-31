@@ -50,7 +50,9 @@ interface Box { x: number; y: number; w: number; h: number }
 const ZOOM = { in: 1.5, most: 5 }
 
 export function WorldMap({ campaignId }: { campaignId: string }) {
-  const [view, setView] = useState<WorldMapView | null>(null)
+  const [whole, setView] = useState<WorldMapView | null>(null)
+  // Undefined until they choose: then it is wherever their character is.
+  const [chosen, setWorld] = useState<string | null | undefined>(undefined)
   const [failed, setFailed] = useState(false)
   const [everything, setEverything] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
@@ -59,6 +61,10 @@ export function WorldMap({ campaignId }: { campaignId: string }) {
   const [redraw, setRedraw] = useState<{ busy: boolean; says: string | null; failed?: boolean }>({ busy: false, says: null })
 
   const [moving, setMoving] = useState<{ id: string; to: Spot } | null>(null)
+
+  const worlds = whole ? worldsIn(whole) : []
+  const world = chosen !== undefined && worlds.includes(chosen) ? chosen : whole?.places.find((p) => p.known === 'NOW' && !whole.lifted)?.world ?? worlds[0] ?? null
+  const view = useMemo(() => whole && onWorld(whole, world), [whole, world])
 
   const query = everything ? '?everything=1' : ''
   const url = `/api/campaigns/${campaignId}/world-map${query}`
@@ -127,6 +133,21 @@ export function WorldMap({ campaignId }: { campaignId: string }) {
         </p>
       ) : (
         <>
+          {worlds.length > 1 && (
+            <div role="group" aria-label="Which world" className="mt-4 flex flex-wrap gap-2">
+              {worlds.map((w) => (
+                <button
+                  key={w ?? ''} type="button" aria-pressed={w === world}
+                  onClick={() => { setSelected(null); setMoving(null); setKind(null); setWorld(w) }}
+                  className={`min-h-[44px] rounded-lg border px-4 text-sm font-medium transition-colors ${
+                    w === world ? 'border-myth-accent bg-myth-accent/10 text-myth-ink' : 'border-myth-border text-myth-ink-muted hover:border-myth-border-strong'
+                  }`}
+                >
+                  {w ?? 'The world of this story'}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <Finder view={view} onFind={(id) => { setKind(null); setSelected(id) }} />
             {kinds.length > 1 && (
@@ -143,7 +164,7 @@ export function WorldMap({ campaignId }: { campaignId: string }) {
             )}
           </div>
           <div role="group" aria-label="What to show" className="mt-2 flex flex-wrap gap-2">
-            {LAYERS.filter((l) => l.key !== 'ground' || !view.picture).map(({ key, label, icon: Icon }) => (
+            {LAYERS.filter((l) => (l.key === 'ground' ? !view.picture : !world)).map(({ key, label, icon: Icon }) => (
               <button
                 key={key}
                 type="button"
@@ -162,7 +183,7 @@ export function WorldMap({ campaignId }: { campaignId: string }) {
           </div>
           <div className="mt-3 grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
             <Chart
-              view={view} shown={shown} kind={kind} selected={selected} onSelect={setSelected} backdrop={backdrop}
+              key={world ?? ''} view={view} shown={shown} kind={kind} selected={selected} onSelect={setSelected} backdrop={backdrop}
               moving={moving} onMove={(to) => setMoving((m) => m && { ...m, to })}
             />
             <div className="min-w-0" aria-live="polite">
@@ -191,8 +212,8 @@ export function WorldMap({ campaignId }: { campaignId: string }) {
               Show the whole world as it really is, including what your character does not know
             </label>
           )}
-          {view.mayRedraw && <PictureTools campaignId={campaignId} view={view} query={query} onChange={(next) => { setSelected(null); setMoving(null); setView(next) }} />}
-          {view.mayRedraw && !view.picture && (
+          {view.mayRedraw && !world && <PictureTools campaignId={campaignId} view={view} query={query} onChange={(next) => { setSelected(null); setMoving(null); setView(next) }} />}
+          {view.mayRedraw && !world && !view.picture && (
             <div className="mt-4 rounded-lg border border-myth-border bg-myth-surface p-4 text-sm">
               <p className="text-myth-ink">{view.charted ? 'Something in the wrong place?' : 'This map was laid out from the roads alone.'}</p>
               <p className="mt-1 text-myth-ink-muted">
@@ -209,6 +230,25 @@ export function WorldMap({ campaignId }: { campaignId: string }) {
       )}
     </section>
   )
+}
+
+/** The worlds they know anything of, the story's own first. */
+function worldsIn(view: WorldMapView): Array<string | null> {
+  return [...new Set(view.places.map((p) => p.world))].sort((a, b) => (a ?? '').localeCompare(b ?? ''))
+}
+
+/** The part of what they know that is on one world. Powers, wars and seas are all the story's own. */
+function onWorld(view: WorldMapView, world: string | null): WorldMapView {
+  const places = view.places.filter((p) => p.world === world)
+  if (places.length === view.places.length) return view
+  const there = new Set(places.map((p) => p.id))
+  return {
+    ...view, places,
+    roads: view.roads.filter((r) => there.has(r.a) && there.has(r.b)),
+    trade: view.trade.filter((t) => t.through.every((id) => there.has(id))),
+    armies: view.armies.filter((a) => there.has(a.at)),
+    ...(world ? { picture: null, seas: [], wars: [], factions: [] } : {}),
+  }
 }
 
 /** The map picture as this viewer may see it, asked for again only when that changes. */
@@ -712,10 +752,12 @@ function PlaceCard({ campaignId, view, place, onClose, onMove }: { campaignId: s
         {[place.type?.replace(/_/g, ' '), [place.region, place.landmass].filter((n, i, all) => n && all.indexOf(n) === i).join(', ')].filter(Boolean).join(' in ')}
       </p>
       {place.about && <p className="mt-3 text-myth-ink-muted">{place.about.length > 280 ? `${place.about.slice(0, 280).trimEnd()}…` : place.about}</p>}
-      <p className="mt-3 flex gap-2.5 text-myth-ink">
-        {place.holderId && <Swatch view={view} id={place.holderId} />}
-        <span>{holder ? `Held by ${holder}` : 'Held by nobody you know of'}</span>
-      </p>
+      {!place.world && (
+        <p className="mt-3 flex gap-2.5 text-myth-ink">
+          {place.holderId && <Swatch view={view} id={place.holderId} />}
+          <span>{holder ? `Held by ${holder}` : 'Held by nobody you know of'}</span>
+        </p>
+      )}
       {place.contested && (
         <p className="mt-1 text-myth-danger">
           {war ? `Being fought over in ${war.name}` : 'Its hold on this place is disputed'}

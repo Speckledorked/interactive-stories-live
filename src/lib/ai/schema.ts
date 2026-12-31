@@ -552,6 +552,7 @@ export const LocationChangesSchema = z.object({
   description: z.string().max(MEDIUM_TEXT).optional(),   // what this place looks like / feels like
   location_type: z.string().max(SHORT_TEXT).optional(), // town, dungeon, wilderness, inn, building, etc.
   gm_notes_append: z.string().max(LONG_TEXT).optional(),
+  world: z.string().max(SHORT_TEXT).optional(), // only on another world than the party's
   // Corruption gate (#83). min = only the marked may pass; max = the
   // marked are turned away. Both omitted (the default) means ungated.
   // Bounded 0-5 to match the corruption track.

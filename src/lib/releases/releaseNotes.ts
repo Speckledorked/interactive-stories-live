@@ -44,6 +44,19 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'where-they-are-from',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Where they are from decides the map they start with',
+    body: [
+      'A local now starts out knowing the country around their home well, and the rest of the world\'s towns by name. A newcomer knows the towns by name. An outsider knows nothing of this world at all.',
+      'An outsider has their own world instead. Somebody from Earth starts with a map of Earth, which you can switch to in the Maps tab. Nobody born here knows any of it until it is spoken of in a scene.',
+      'There is a new question when you make a character: where are they from?',
+      'People keeping company still tell each other about places, now a few at a time instead of all at once.',
+      'Characters already playing keep the map they have. To give an outsider among them their own world, an admin can press "Update this world".',
+    ],
+  },
+  {
     id: 'your-own-map',
     version: '1.4',
     date: '2026-12-31',

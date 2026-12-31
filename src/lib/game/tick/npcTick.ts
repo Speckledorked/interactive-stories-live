@@ -292,7 +292,7 @@ export async function tickNpcs(ctx: TickContext): Promise<TickHandlerResult> {
       // war zones for their work commute (see NpcLocationGraph), and
       // ownerFactionId so locations owned by a faction fighting an
       // ESCALATING war can slow goal progress even when uncontested.
-      select: { id: true, name: true, isContested: true, ownerFactionId: true },
+      select: { id: true, name: true, isContested: true, ownerFactionId: true, world: true },
     }),
     // #108: optional input to decideNpcTick's "work" pick — falls back to
     // the pre-#108 hash rotation when this is empty or doesn't cover a
@@ -309,7 +309,9 @@ export async function tickNpcs(ctx: TickContext): Promise<TickHandlerResult> {
     }),
   ])
 
-  const discoveredLocationNames = locations.map((l) => l.name)
+  // Nobody goes about their day on two worlds at once.
+  const worldOf = new Map(locations.map((l) => [l.name, l.world ?? null]))
+  const namesOn = (world: string | null) => locations.filter((l) => (l.world ?? null) === world).map((l) => l.name)
   // The tick only ever moves an NPC to a name drawn from this same
   // `locations` fetch, so the id is always known here — keeps
   // NPC.locationId in sync with currentLocation the moment the tick moves
@@ -330,7 +332,7 @@ export async function tickNpcs(ctx: TickContext): Promise<TickHandlerResult> {
     // collapsed" (the latter halves goal progress; the former is
     // untouched). The flavor note still only names living factions.
     const factionContext = npc.faction ? { name: npc.faction.name, goal: npc.faction.goal, isActive: npc.faction.isActive } : null
-    const decision = decideNpcTick(npc, ctx.turnNumber, discoveredLocationNames, factionContext, locationGraph, ctx.totalElapsedGameHours)
+    const decision = decideNpcTick(npc, ctx.turnNumber, namesOn(worldOf.get(npc.currentLocation ?? '') ?? null), factionContext, locationGraph, ctx.totalElapsedGameHours)
 
     const updateData: { currentPlan: string; currentLocation?: string; locationId?: string; goalProgress: number } = {
       currentPlan: decision.currentPlan,

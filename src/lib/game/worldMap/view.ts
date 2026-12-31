@@ -37,6 +37,8 @@ export interface MapPlace {
   size: number
   stormy: WeatherCondition | null
   about: string | null
+  /** The world it is on, when that is not the story's own. Each has its own map. */
+  world: string | null
   landmass: string | null
   region: string | null
   terrain: string | null
@@ -92,6 +94,19 @@ const SEA_IN_SIGHT = 450
 
 /** Put any place that is not on the map yet onto it, for good. */
 async function drawMissing(
+  campaignId: string, places: Array<Parameters<typeof drawOneWorld>[1][number] & { world: string | null }>, edges: AdjacencyEdge[], picture: Picture | null
+): Promise<boolean> {
+  let roadsChanged = false
+  for (const world of new Set(places.map((p) => p.world))) {
+    const there = places.filter((p) => p.world === world)
+    const ids = new Set(there.map((p) => p.id))
+    // A map picture is of the story's own world.
+    if (await drawOneWorld(campaignId, there, edges.filter((e) => ids.has(e.locationAId) && ids.has(e.locationBId)), world ? null : picture)) roadsChanged = true
+  }
+  return roadsChanged
+}
+
+async function drawOneWorld(
   campaignId: string, places: Array<{ id: string; mapX: number | null; mapY: number | null; landmass: string | null; region: string | null; name: string }>, edges: AdjacencyEdge[], picture: Picture | null
 ): Promise<boolean> {
   let roadsChanged = false
@@ -139,7 +154,7 @@ export async function worldMapFor(campaignId: string, { userId, role, everything
     prisma.location.findMany({
       where: { campaignId },
       select: {
-        id: true, name: true, locationType: true, description: true, landmass: true, region: true, terrain: true, mapX: true, mapY: true, ownerFactionId: true, isContested: true,
+        id: true, name: true, locationType: true, description: true, world: true, landmass: true, region: true, terrain: true, mapX: true, mapY: true, ownerFactionId: true, isContested: true,
         conditionScore: true, population: true, weather: true, weatherSeverity: true,
       },
       orderBy: { id: 'asc' },
@@ -256,17 +271,17 @@ export async function worldMapFor(campaignId: string, { userId, role, everything
       ]),
     },
     seas: ((campaign?.mapSeas ?? []) as unknown as WorldMapView['seas'])
-      .filter((s) => places.some((p) => known.has(p.id) && Math.hypot(p.mapX! - s.x, p.mapY! - s.y) < SEA_IN_SIGHT)),
+      .filter((s) => places.some((p) => !p.world && known.has(p.id) && Math.hypot(p.mapX! - s.x, p.mapY! - s.y) < SEA_IN_SIGHT)),
     places: places.filter((p) => known.has(p.id)).map((p) => ({
       id: p.id, name: p.name, type: p.locationType, x: p.mapX!, y: p.mapY!,
       holderId: p.ownerFactionId && powers.has(p.ownerFactionId) ? p.ownerFactionId : null,
       contested: p.isContested, condition: deriveConditionTags(p.conditionScore, false)[0],
       size: !p.population ? 1 : share(p.population) > 0.8 ? 3 : share(p.population) > 0.4 ? 2 : 1,
-      about: p.description, landmass: p.landmass, region: p.region, terrain: p.terrain,
+      about: p.description, world: p.world, landmass: p.landmass, region: p.region, terrain: p.terrain,
       stormy: stormy(p.id) ? p.weather : null,
       here: characters.filter((c) => c.locationId === p.id && (sees(p.id) || own.some((o) => o.id === c.id))).map((c) => c.name),
       known: sees(p.id) ? 'NOW' : beliefs?.get(p.id)?.asOfTurn == null ? 'NAMED' : beliefs.get(p.id)!.visited ? 'VISITED' : 'TOLD',
-      written: picture !== null && isWritten(picture, p.name, { x: p.mapX!, y: p.mapY! }),
+      written: picture !== null && !p.world && isWritten(picture, p.name, { x: p.mapX!, y: p.mapY! }),
     })),
     roads: edges.filter((e) => known.has(e.locationAId) && known.has(e.locationBId)).map((e) => ({ a: e.locationAId, b: e.locationBId })),
     trade, armies: hosts,

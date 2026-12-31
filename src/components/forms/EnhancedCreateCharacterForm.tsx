@@ -93,6 +93,7 @@ export default function EnhancedCreateCharacterForm({
     currentLocation: '',
     // How familiar the character is with this world's systems — seeds
     // their knowledge-relative sheet (what renders vs. stays hidden).
+    homeland: '',
     originFamiliarity: 'NATIVE' as 'NATIVE' | 'NEWCOMER' | 'OUTSIDER',
 
     // Stats & Moves
@@ -681,6 +682,26 @@ export default function EnhancedCreateCharacterForm({
               </Select>
               <p className="text-xs text-myth-ink-muted mt-1">
                 This shapes what appears on your character sheet. An outsider starts with a nearly blank sheet and discovers this world&apos;s powers, arts, and secrets through the story itself.
+              </p>
+            </div>
+
+            <div>
+              <label htmlFor="homeland" className="block text-sm font-medium text-myth-ink mb-1">
+                Where are they from?
+              </label>
+              <Input
+                id="homeland"
+                value={formData.homeland}
+                maxLength={120}
+                onChange={(e) => setFormData({ ...formData, homeland: e.target.value })}
+                placeholder={formData.originFamiliarity === 'OUTSIDER' ? 'Such as: Melbourne, Earth' : 'A town or region of this world'}
+              />
+              <p className="text-xs text-myth-ink-muted mt-1">
+                {formData.originFamiliarity === 'OUTSIDER'
+                  ? 'They start with a map of their own world and none of this one.'
+                  : formData.originFamiliarity === 'NATIVE'
+                  ? 'They know the country around it well, and the rest of the world by name. Left empty, it is wherever they start.'
+                  : 'They know the well-known places by name, and this one for themselves.'}
               </p>
             </div>
 

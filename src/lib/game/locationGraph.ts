@@ -107,7 +107,7 @@ function edgesFrom(fromId: string | null, places: Array<{ id: string; mapX: numb
  * transaction — every runtime location creator is in one of the two. */
 interface GraphDb {
   character: { findFirst(args: any): Promise<{ locationId: string | null } | null> }
-  location: { findMany(args: any): Promise<Array<{ id: string; mapX: number | null; mapY: number | null }>> }
+  location: { findMany(args: any): Promise<Array<{ id: string; mapX: number | null; mapY: number | null; world?: string | null }>> }
   locationAdjacency: { createMany(args: any): Promise<{ count: number }> }
 }
 
@@ -129,10 +129,13 @@ export async function attachLocationToGraph(
   newLocationId: string
 ): Promise<number> {
   try {
-    const locations = await db.location.findMany({
+    const everywhere = await db.location.findMany({
       where: { campaignId },
-      select: { id: true, mapX: true, mapY: true },
+      select: { id: true, mapX: true, mapY: true, world: true },
     })
+    // No road leads from one world to another.
+    const world = everywhere.find((l) => l.id === newLocationId)?.world ?? null
+    const locations = everywhere.filter((l) => (l.world ?? null) === world)
     // A place the story has just reached is a short way from where the story
     // was. That is somebody's old location: whoever has moved here is not
     // recorded as here until after the place exists.

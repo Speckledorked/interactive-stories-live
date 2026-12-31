@@ -3,18 +3,19 @@
 // Somebody knows a place by standing in it, by being told of it, by hearing
 // news of it, or because everybody has heard of it. What they know is what
 // was so when they last saw it or had word, and it stays that way until they
-// see it again or fresher word reaches them. People in the same place tell
-// each other what they know.
+// see it again or fresher word reaches them. Where somebody comes from decides
+// what they start with (`startingWith`). People keeping company tell each other
+// the news, and a little more of the country each turn.
 //
 // Location.isDiscovered is still the outer gate: a place the story has not
 // revealed is shown to nobody, whatever is written here.
 
-import type { Prisma, PrismaClient } from '@prisma/client'
+import type { OriginFamiliarity, Prisma, PrismaClient } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { isCampaignAdmin, type CampaignRole } from '@/lib/api/visibility'
 import { roadsFrom, standsAlone, type Ground } from './journeys'
 import { perceivedConditionScore } from './tick/migrationTick'
-import type { AdjacencyEdge } from './worldGraph'
+import { distancesFrom, type AdjacencyEdge } from './worldGraph'
 import { simTurn, type SimTurn } from './turnClock'
 
 type Db = PrismaClient | Prisma.TransactionClient
@@ -31,6 +32,8 @@ export interface Belief {
 export type Beliefs = Map<string, Belief>
 
 interface PlaceNow extends Ground {
+  region?: string | null
+  world?: string | null
   isDiscovered: boolean
   conditionScore: number
   population: number | null
@@ -60,6 +63,61 @@ export function placesNamedIn(text: string, places: Array<{ id: string; name: st
     return plain.length > 3 && said.includes(` ${plain} `)
   }).map((p) => p.id)
 }
+
+/** How far from home, in steps of road, somebody knows the country well. */
+const LOCAL = 3
+/** How many places somebody learns of from the company they keep in a turn. */
+const A_TURN_OF_TALK = 2
+
+/** Pure. Everywhere somebody might mean by where they say they are from: a
+ *  place by its name or part of it, or a whole region. */
+function fromThere(homeland: string | null, places: PlaceNow[]): string[] {
+  const said = homeland?.trim().toLowerCase()
+  if (!said || said.length < 4) return []
+  const named = placesNamedIn(said, places)
+  return named.length > 0 ? named : places.filter((p) => p.name.toLowerCase().includes(said) || p.region?.toLowerCase() === said).map((p) => p.id)
+}
+
+export interface Setter {
+  originFamiliarity: OriginFamiliarity
+  homeland: string | null
+  backstory: string | null
+  description: string | null
+  locationId: string | null
+}
+
+/**
+ * Pure. What somebody setting out already knows of the world the story is in.
+ * Somebody raised here knows their own part of the country well, and the rest
+ * of the towns by name. A newcomer knows the towns by name. An outsider knows
+ * nothing of it (their own world is `knowsFromHome`). Whoever they are, they
+ * know the places in their own past.
+ */
+export function startingWith(who: Setter, places: PlaceNow[], edges: AdjacencyEdge[], known: (p: PlaceNow, visited: boolean) => Belief, underWay: boolean): Beliefs {
+  const start: Beliefs = new Map()
+  const open = places.filter((p) => p.isDiscovered && !p.world)
+  const past = new Set([...fromThere(who.homeland, open), ...placesNamedIn(`${who.backstory ?? ''} ${who.description ?? ''}`, open)])
+  if (who.originFamiliarity !== 'OUTSIDER') for (const p of open) if (isCommonKnowledge(p)) start.set(p.id, BY_NAME)
+  if (who.originFamiliarity === 'NATIVE') {
+    // Raised where they say, or where their past is, or else where they are.
+    const said = fromThere(who.homeland, open)
+    for (const id of said.length > 0 ? said : past.size > 0 ? past : who.locationId ? [who.locationId] : []) {
+      const home = open.find((p) => p.id === id)
+      if (!home) continue
+      const far = distancesFrom(edges, roadsFrom(id, places, edges)?.at.id ?? id)
+      for (const p of open) {
+        const local = (far.get(p.id) ?? Infinity) <= LOCAL || (!!home.region && p.region === home.region)
+        // Once there is a story, what the party has dug up is theirs to tell.
+        if (local && (!underWay || isCommonKnowledge(p))) start.set(p.id, known(p, false))
+      }
+    }
+  }
+  for (const p of open) if (past.has(p.id)) start.set(p.id, known(p, true))
+  return start
+}
+
+/** Pure. What anybody from another world knows of it, wherever they are now. */
+export const knowsFromHome = (homeWorld: string | null, p: PlaceNow): boolean => !!homeWorld && p.world === homeWorld && isCommonKnowledge(p)
 
 export interface News {
   characterId: string
@@ -110,11 +168,11 @@ export async function learnPlaces(db: Db, campaignId: string, turn: SimTurn, sai
   const [characters, rows, edges, shut] = await Promise.all([
     db.character.findMany({
       where: { campaignId, isAlive: true }, orderBy: { id: 'asc' },
-      select: { id: true, locationId: true, placeKnowledge: { select: { locationId: true, ...COLUMNS } } },
+      select: { id: true, locationId: true, originFamiliarity: true, homeland: true, homeWorld: true, backstory: true, description: true, placeKnowledge: { select: { locationId: true, ...COLUMNS } } },
     }),
     db.location.findMany({
       where: { campaignId },
-      select: { id: true, name: true, locationType: true, isDiscovered: true, conditionScore: true, population: true, ownerFactionId: true, isContested: true },
+      select: { id: true, name: true, region: true, world: true, locationType: true, isDiscovered: true, conditionScore: true, population: true, ownerFactionId: true, isContested: true },
     }),
     db.locationAdjacency.findMany({ where: { campaignId }, select: { locationAId: true, locationBId: true, distance: true } }) as Promise<AdjacencyEdge[]>,
     db.supplyRoute.findMany({ where: { campaignId, isBlockaded: true }, orderBy: { id: 'asc' }, select: { id: true, fromLocationId: true, toLocationId: true } }),
@@ -132,11 +190,17 @@ export async function learnPlaces(db: Db, campaignId: string, turn: SimTurn, sai
   const newcomers = characters.filter((c) => c.placeKnowledge.length === 0)
   if (newcomers.length > 0) {
     // Before anything has been played there is nothing the party found that
-    // somebody setting out would not know.
+    // a local would not know.
     const underWay = (await db.scene.count({ where: { campaignId, sceneResolutionText: { not: null } } })) > 0
     for (const c of newcomers) {
-      for (const p of rows) if (underWay ? isCommonKnowledge(p) : p.isDiscovered) after.get(c.id)!.set(p.id, seenNow(p, false))
+      after.set(c.id, startingWith(c, rows, edges, seenNow, underWay))
     }
+  }
+
+  for (const c of characters) {
+    const mine = after.get(c.id)!
+    const past = `${c.homeland ?? ''} ${c.backstory ?? ''}`
+    for (const p of rows) if (!mine.has(p.id) && knowsFromHome(c.homeWorld, p)) mine.set(p.id, seenNow(p, placesNamedIn(past, [p]).length > 0))
   }
 
   const news = await db.eventWitness.findMany({
@@ -167,13 +231,25 @@ export async function learnPlaces(db: Db, campaignId: string, turn: SimTurn, sai
     if (ground && ground.id !== place.id) after.get(c.id)!.set(ground.id, seenNow(places.get(ground.id)!, true))
     together.set(place.id, [...(together.get(place.id) ?? []), c.id])
   }
-  for (const company of together.values()) {
-    if (company.length < 2) continue
-    const pooled: Beliefs = new Map()
-    for (const id of company) for (const [at, b] of after.get(id)!) pooled.set(at, fresher(pooled.get(at), b))
-    for (const id of company) for (const [at, b] of pooled) {
-      const own = after.get(id)!.get(at)
-      after.get(id)!.set(at, { ...b, visited: own?.visited ?? false })
+  // What each of them knew before they got talking, so that nothing goes round
+  // the whole company in one breath.
+  const told = new Map([...after].map(([id, known]) => [id, new Map(known)]))
+  for (const [place, company] of together) {
+    const far = company.length > 1 ? distancesFrom(edges, roadsFrom(place, rows, edges)?.at.id ?? place) : new Map<string, number>()
+    for (const id of company) {
+      const own = after.get(id)!
+      const pooled: Beliefs = new Map()
+      for (const other of company) if (other !== id) for (const [at, b] of told.get(other)!) pooled.set(at, fresher(pooled.get(at), b))
+      const fresh: string[] = []
+      for (const [at, b] of pooled) {
+        const mine = own.get(at)
+        if (mine) own.set(at, { ...fresher(mine, b), visited: mine.visited })
+        // Another world is not small talk. Somebody has to bring it up.
+        else if ((places.get(at)?.world ?? null) === (places.get(place)?.world ?? null)) fresh.push(at)
+      }
+      // Nearest first: people talk about where they are.
+      fresh.sort((a, b) => (far.get(a) ?? Infinity) - (far.get(b) ?? Infinity) || a.localeCompare(b))
+      if (!newcomers.some((c) => c.id === id)) for (const at of fresh.slice(0, A_TURN_OF_TALK)) own.set(at, { ...pooled.get(at)!, visited: false })
     }
   }
 

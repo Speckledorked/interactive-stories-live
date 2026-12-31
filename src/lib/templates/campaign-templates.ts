@@ -559,7 +559,8 @@ export async function createLocationsForCampaign(
  */
 export async function ensureDefaultAdjacency(campaignId: string, prisma: any): Promise<number> {
   const locations = await prisma.location.findMany({
-    where: { campaignId },
+    // Another world has its own roads (game/worldMap/otherWorld.ts).
+    where: { campaignId, world: null },
     // Stable order in, stable graph out — see buildDefaultAdjacency.
     orderBy: { id: 'asc' },
     select: { id: true, mapX: true, mapY: true },

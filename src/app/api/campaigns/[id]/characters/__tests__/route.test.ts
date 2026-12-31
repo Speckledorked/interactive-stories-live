@@ -25,6 +25,7 @@ vi.mock('@/lib/game/characterCreation', () => ({
   // cannot pass. Same instanceof requirement as the loadout error above.
   StartingLocationError: class StartingLocationError extends Error {},
 }))
+vi.mock('@/lib/game/homeWorld', () => ({ chartHome: vi.fn(async () => true) }))
 vi.mock('@/lib/prisma', () => ({
   prisma: { character: { findMany: vi.fn() } },
 }))
@@ -34,6 +35,7 @@ import { getCampaignMembership } from '@/lib/db/campaignAccess'
 import { isWorldSeeding } from '@/lib/lore/seedingGate'
 import { validateStats } from '@/lib/game/advancement'
 import { createCharacter } from '@/lib/game/characterCreation'
+import { chartHome } from '@/lib/game/homeWorld'
 import { prisma } from '@/lib/prisma'
 import { GET, POST } from '../route'
 
@@ -209,5 +211,22 @@ describe('POST — starting loadout refusals', () => {
     ;(createCharacter as any).mockRejectedValue(new Error('db down'))
     const response = await POST(postRequest({ name: 'Jason' }), { params: { id: 'camp1' } })
     expect(response.status).toBe(500)
+  })
+})
+
+describe('POST for somebody from another world', () => {
+  const made = async (originFamiliarity: string) => {
+    ;(createCharacter as any).mockResolvedValue({ id: 'c1', originFamiliarity })
+    return POST(postRequest({ name: 'Jason' }), { params: { id: 'camp1' } })
+  }
+  it('draws an outsider their own world, and nobody else', async () => {
+    expect((await made('NATIVE')).status).toBe(200)
+    expect(chartHome).not.toHaveBeenCalled()
+    expect((await made('OUTSIDER')).status).toBe(200)
+    expect(chartHome).toHaveBeenCalledWith('camp1', 'c1')
+  })
+  it('keeps the character when that fails', async () => {
+    ;(chartHome as any).mockRejectedValueOnce(new Error('down'))
+    expect((await made('OUTSIDER')).status).toBe(200)
   })
 })

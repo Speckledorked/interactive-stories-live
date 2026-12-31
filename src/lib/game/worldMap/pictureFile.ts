@@ -19,7 +19,7 @@ type Tx = Prisma.TransactionClient
 
 /** Roads follow the ground. Those of a place not on the map yet stay as they are. */
 async function remakeRoads(tx: Tx, campaignId: string): Promise<void> {
-  const placed = await tx.location.findMany({ where: { campaignId, mapX: { not: null }, mapY: { not: null } }, select: { id: true, mapX: true, mapY: true }, orderBy: { id: 'asc' } })
+  const placed = await tx.location.findMany({ where: { campaignId, world: null, mapX: { not: null }, mapY: { not: null } }, select: { id: true, mapX: true, mapY: true }, orderBy: { id: 'asc' } })
   const ids = placed.map((p) => p.id)
   await tx.locationAdjacency.deleteMany({ where: { campaignId, locationAId: { in: ids }, locationBId: { in: ids } } })
   const roads = roadsBetween(placed.map((p) => ({ id: p.id, x: p.mapX!, y: p.mapY! })))
@@ -51,7 +51,7 @@ export async function setPicture(campaignId: string, upload: Buffer): Promise<Pi
   if (Math.min(width, height) < 200) throw new BadPicture('That picture is too small to be a map.')
   if (Math.max(width, height) > Math.min(width, height) * 5) throw new BadPicture('That picture is too long and narrow to be a map.')
 
-  const places = await prisma.location.findMany({ where: { campaignId }, select: { id: true, name: true, region: true, mapX: true, mapY: true } })
+  const places = await prisma.location.findMany({ where: { campaignId, world: null }, select: { id: true, name: true, region: true, mapX: true, mapY: true } })
   const read = await readMapPicture(image, { width, height }, places.map((p) => p.name))
   const names = read ?? []
   const pinsFor = (scale: number) => new Map(places.flatMap((p) => { const at = namedOn({ width, height, scale, names }, p.name); return at ? [[p.id, at] as const] : [] }))
@@ -103,7 +103,7 @@ export async function movePlace(campaignId: string, locationId: string, to: Spot
     const picture = await tx.mapPicture.findUnique({ where: { campaignId } })
     if (!picture) return false
     const at = keepOn(picture, to)
-    const { count } = await tx.location.updateMany({ where: { id: locationId, campaignId }, data: { mapX: at.x, mapY: at.y } })
+    const { count } = await tx.location.updateMany({ where: { id: locationId, campaignId, world: null }, data: { mapX: at.x, mapY: at.y } })
     if (count > 0) await remakeRoads(tx, campaignId)
     return count > 0
   }, { timeout: 20_000 })
@@ -115,10 +115,12 @@ export async function pictureFor(campaignId: string, viewer: Viewer): Promise<Bu
   if (!row) return null
   const [view, image] = await Promise.all([worldMapFor(campaignId, viewer), fetchMapPicture(row.url)])
   if (view.lifted) return image
-  const known = new Set(view.places.map((p) => p.id))
-  const others = await prisma.location.findMany({ where: { campaignId, id: { notIn: [...known] }, mapX: { not: null }, mapY: { not: null } }, select: { mapX: true, mapY: true } })
+  // The picture is of the story's own world.
+  const places = view.places.filter((p) => !p.world)
+  const known = new Set(places.map((p) => p.id))
+  const others = await prisma.location.findMany({ where: { campaignId, world: null, id: { notIn: [...known] }, mapX: { not: null }, mapY: { not: null } }, select: { mapX: true, mapY: true } })
   const picture: Picture = { ...row, names: readNames(row.names) }
-  const shows = uncovered(picture, view.places, [...others.map((o) => ({ x: o.mapX!, y: o.mapY! })), ...hiddenNames(picture, view.places.map((p) => p.name))])
+  const shows = uncovered(picture, places, [...others.map((o) => ({ x: o.mapX!, y: o.mapY! })), ...hiddenNames(picture, places.map((p) => p.name))])
   // Black, as see-through as the ground is unknown, and the picture cut to it.
   const rgba = Buffer.alloc(shows.data.length * 4)
   shows.data.forEach((v, i) => { rgba[i * 4 + 3] = v })

@@ -3,6 +3,7 @@
 import { prisma } from '@/lib/prisma'
 import { isStockAbility } from '@/lib/templates/campaign-templates'
 import { attributesFromLore } from '../worldIdentity'
+import { strangers } from '../homeWorld'
 import { playStyleFor } from '../playStyles'
 import { UPDATE_STEPS, type UpdateStep, type UpdateStepKey } from './steps'
 
@@ -46,7 +47,7 @@ export const unpainted = (campaignId: string, statuses: string[], take: number) 
 ])
 
 export async function missingFrom(campaignId: string): Promise<{ missing: UpdateStepKey[]; prompt: boolean }> {
-  const [campaign, updates, wikis, lore, reseed, abilities, moves, origins, places, voiceless, [characters, npcs]] = await Promise.all([
+  const [campaign, updates, wikis, lore, reseed, abilities, moves, origins, places, voiceless, [characters, npcs], outsiders] = await Promise.all([
     prisma.campaign.findUnique({
       where: { id: campaignId },
       select: { playStyle: true, statLabels: true, worldRules: true, corruptionTheme: true, advancementTrack: true, harmTheme: true, mapSeas: true, heroImageUrl: true, heroImageStatus: true },
@@ -62,6 +63,7 @@ export async function missingFrom(campaignId: string): Promise<{ missing: Update
     prisma.location.count({ where: { campaignId } }),
     prisma.nPC.count({ where: { campaignId, isAlive: true, importance: { gte: NOTABLE }, voice: null } }),
     unpainted(campaignId, ['NONE'], 1),
+    prisma.character.count({ where: strangers(campaignId) }),
   ])
   if (!campaign) return { missing: [], prompt: false }
 
@@ -84,7 +86,7 @@ export async function missingFrom(campaignId: string): Promise<{ missing: Update
     // Naming the attributes can leave moves that speak of the old ones.
     moves: identity || playStyleFor(campaign.playStyle).moves.some((m) => !flavored.has(m.key)) || (!campaign.worldRules && !lastDone('moves')),
     origins: origins === 0 || (!lastDone('origins') && !(campaign.corruptionTheme && campaign.advancementTrack && campaign.harmTheme)),
-    map: revisit || (campaign.mapSeas === null && places > 0),
+    map: revisit || (campaign.mapSeas === null && places > 0) || outsiders > 0,
     voices: voiceless > 0,
     banner: !campaign.heroImageUrl && campaign.heroImageStatus !== 'PENDING',
     portraits: characters.length + npcs.length > 0,

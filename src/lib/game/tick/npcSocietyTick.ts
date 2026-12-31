@@ -172,7 +172,7 @@ export async function tickNpcSocialTies(ctx: TickContext): Promise<TickHandlerRe
       orderBy: [{ importance: 'desc' }, { id: 'asc' }],
       select: { id: true, name: true, factionId: true, threat: true, currentLocation: true },
     }),
-    ctx.db.location.findMany({ where: { campaignId: ctx.campaignId, isDiscovered: true }, select: { name: true } }),
+    ctx.db.location.findMany({ where: { campaignId: ctx.campaignId, isDiscovered: true, world: null }, select: { name: true } }),
   ])
   const sortedLocationNames = [...new Set(locations.map((l) => l.name))].sort()
 

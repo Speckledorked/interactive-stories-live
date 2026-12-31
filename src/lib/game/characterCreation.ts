@@ -48,6 +48,9 @@ export interface CreateCharacterBody {
   // Knowledge-relative sheet: how familiar this character is with the
   // universe's systems — drives capability discovery seeding.
   originFamiliarity?: 'NATIVE' | 'NEWCOMER' | 'OUTSIDER'
+  // Where they say they are from. A place here for a local; another world
+  // for an outsider (homeWorld.ts).
+  homeland?: string
   pronouns?: string
   description?: string
   appearance?: string
@@ -272,7 +275,7 @@ export async function createCharacter(campaignId: string, userId: string, body: 
   // alongside the free-text field (see #425 — Location
   // stored as free text alongside the FK) — same helper the AI write-back path
   // uses for a PC's reported movement.
-  const locationId = await resolveOrCreateLocationId(prisma, campaignId, body.currentLocation, true)
+  const locationId = await resolveOrCreateLocationId(prisma, campaignId, body.currentLocation, true, null)
 
   // Place a new character on the bottom rung of this world's ladder, when it
   // has one.
@@ -341,6 +344,7 @@ export async function createCharacter(campaignId: string, userId: string, body: 
         : {}),
       name: body.name,
       originFamiliarity,
+      homeland: typeof body.homeland === 'string' ? body.homeland.trim().slice(0, 120) || null : null,
       pronouns: body.pronouns,
       description: body.description,
       appearance: body.appearance,

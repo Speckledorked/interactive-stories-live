@@ -161,8 +161,11 @@ export function createDistanceResolver(
  */
 function propagationDelayFrom(
   distances: Map<string, number> | null,
-  witnessLocationId: string | null
+  witnessLocationId: string | null,
+  apart = false
 ): number {
+  // Word does not carry from one world to another.
+  if (apart) return Infinity
   if (!distances || !witnessLocationId) return FLAT_FALLBACK_DELAY_TURNS
   const distance = distances.get(witnessLocationId)
   if (distance === undefined) return FLAT_FALLBACK_DELAY_TURNS
@@ -227,13 +230,18 @@ export function createSocialDistanceResolver(
 export function npcPropagationDelay(
   physicalDistances: Map<string, number> | null,
   socialDistances: Map<string, number> | null,
-  npc: InformationSpreadNpcInput
+  npc: InformationSpreadNpcInput,
+  apart = false
 ): number {
-  const physical = propagationDelayFrom(physicalDistances, npc.locationId)
+  const physical = propagationDelayFrom(physicalDistances, npc.locationId, apart)
   const hops = socialDistances?.get(npc.npcId)
   if (hops === undefined) return physical
   return Math.min(physical, BASE_PROPAGATION_DELAY_TURNS + hops * TURNS_PER_SOCIAL_HOP)
 }
+
+/** Whether two places are on different worlds. No place given is the story's own. */
+const apartIn = (worldOf: ReadonlyMap<string, string> = new Map()) => (a: string | null, b: string | null) =>
+  (worldOf.get(a ?? '') ?? null) !== (worldOf.get(b ?? '') ?? null)
 
 /**
  * Pure — no DB access, safe to unit test directly. `coveredPairs` is every
@@ -257,6 +265,8 @@ export function decideInformationSpread(input: {
   /** #373: NPC social ties. Absent behaves exactly like an empty graph —
    * the physical channel alone, i.e. the pre-#373 behaviour. */
   npcTies?: TieEdge[]
+  /** Which world a place is on, where that is not the story's own. */
+  worldOf?: ReadonlyMap<string, string>
   /**
    * #445: memoized resolvers built by the caller, so the decision pass and
    * the write pass share ONE set of traversals.
@@ -276,6 +286,7 @@ export function decideInformationSpread(input: {
 }): InformationSpreadDecision[] {
   const { currentTurn, events, characters, npcs = [], coveredPairs, edges, npcTies = [] } = input
   const decisions: InformationSpreadDecision[] = []
+  const apart = apartIn(input.worldOf)
 
   const distancesFor = input.resolvers?.distancesFor ?? createDistanceResolver(edges)
   const socialDistancesFor = input.resolvers?.socialDistancesFor ?? createSocialDistanceResolver(npcTies, npcs)
@@ -287,7 +298,7 @@ export function decideInformationSpread(input: {
     for (const character of characters) {
       const pairKey = `${event.worldEventId}:${character.characterId}`
       if (coveredPairs.has(pairKey)) continue
-      const delay = propagationDelayFrom(distances, character.locationId)
+      const delay = propagationDelayFrom(distances, character.locationId, apart(event.originLocationId, character.locationId))
       if (age >= delay) {
         decisions.push({ worldEventId: event.worldEventId, characterId: character.characterId })
       }
@@ -295,7 +306,7 @@ export function decideInformationSpread(input: {
     for (const npc of npcs) {
       const pairKey = `${event.worldEventId}:npc:${npc.npcId}`
       if (coveredPairs.has(pairKey)) continue
-      const delay = npcPropagationDelay(distances, socialDistances, npc)
+      const delay = npcPropagationDelay(distances, socialDistances, npc, apart(event.originLocationId, npc.locationId))
       if (age >= delay) {
         decisions.push({ worldEventId: event.worldEventId, npcId: npc.npcId })
       }
@@ -373,7 +384,7 @@ export async function tickInformation(ctx: TickContext): Promise<TickHandlerResu
   })
   if (events.length === 0) return { changes: [] }
 
-  const [characters, npcs, npcTieRows] = await Promise.all([
+  const [characters, npcs, npcTieRows, elsewhere] = await Promise.all([
     ctx.db.character.findMany({
       where: { campaignId: ctx.campaignId, isAlive: true },
       select: { id: true, locationId: true },
@@ -389,7 +400,10 @@ export async function tickInformation(ctx: TickContext): Promise<TickHandlerResu
       where: { campaignId: ctx.campaignId },
       select: { npcAId: true, npcBId: true, type: true, since: true },
     }),
+    ctx.db.location.findMany({ where: { campaignId: ctx.campaignId, world: { not: null } }, select: { id: true, world: true } }),
   ])
+  const worldOf = new Map(elsewhere.map((l) => [l.id, l.world!]))
+  const apart = apartIn(worldOf)
   const npcTies = edgesFromNpcRows(npcTieRows)
   // Bug fixed alongside the NPC addition: this used to early-return on
   // characters.length === 0 alone, which would have silently skipped NPC
@@ -427,6 +441,7 @@ export async function tickInformation(ctx: TickContext): Promise<TickHandlerResu
     coveredPairs,
     edges,
     npcTies,
+    worldOf,
     resolvers,
   })
 
@@ -454,9 +469,10 @@ export async function tickInformation(ctx: TickContext): Promise<TickHandlerResu
           ? npcPropagationDelay(
               distancesForWrite(event.originLocationId),
               socialDistancesForWrite(event.originLocationId),
-              { npcId: d.npcId, locationId: witnessLocationId }
+              { npcId: d.npcId, locationId: witnessLocationId },
+              apart(event.originLocationId, witnessLocationId)
             )
-          : propagationDelayFrom(distancesForWrite(event.originLocationId), witnessLocationId)
+          : propagationDelayFrom(distancesForWrite(event.originLocationId), witnessLocationId, apart(event.originLocationId, witnessLocationId))
         const { distorted, flavor } = decideDistortion(d.worldEventId, witnessKey, ctx.turnNumber, delay)
         return {
           campaignId: ctx.campaignId,

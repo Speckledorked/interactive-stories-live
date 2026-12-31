@@ -17,6 +17,8 @@ export interface GeographyRequest {
   factions: string[]
   /** What the lore says of places, by the title of the page it is on. */
   pages: Array<{ title: string; content: string }>
+  /** Other worlds already known of, by name. */
+  worlds?: string[]
   /** How many more places to put on the map. */
   more: number
 }
@@ -25,6 +27,8 @@ export interface SketchedPlace {
   name: string
   x: number | null
   y: number | null
+  /** The other world it is on, if it is not on this one at all. */
+  world: string | null
   landmass: string | null
   region: string | null
   terrain: Terrain | null
@@ -44,7 +48,7 @@ const key = (name: string) => name.trim().toLowerCase()
 
 /** Pure. Drops whatever does not hold up: names nobody gave it, directions
  *  to nowhere, ground there is no such kind of. */
-export function readGeography(raw: unknown, request: Pick<GeographyRequest, 'places' | 'pages' | 'more' | 'factions'>): SketchedGeography | null {
+export function readGeography(raw: unknown, request: Pick<GeographyRequest, 'places' | 'pages' | 'more' | 'factions'> & { worlds?: string[]; title?: string }): SketchedGeography | null {
   const r = raw as { places?: unknown; seas?: unknown } | null
   if (!Array.isArray(r?.places)) return null
   const known = new Map(request.places.map((p) => [key(p.name), p.name]))
@@ -72,6 +76,7 @@ export function readGeography(raw: unknown, request: Pick<GeographyRequest, 'pla
       name,
       x: y === null ? null : x,
       y: x === null ? null : y,
+      world: worldNamed(text(row.world)),
       landmass: text(row.landmass),
       region: text(row.region),
       terrain: TERRAINS.find((t) => t === row.terrain) ?? null,
@@ -82,7 +87,13 @@ export function readGeography(raw: unknown, request: Pick<GeographyRequest, 'pla
       }),
     }
   }
-  const all = [...rows.values()]
+  const worldNamed = (said: string | null) =>
+    !said || key(said) === key(request.title ?? '') ? null : request.worlds?.find((w) => key(w) === key(said)) ?? said
+  const found = [...rows.values()]
+  // Everything on "another" world means that one is the story's own.
+  const elsewhere = found.filter((e) => worldNamed(text(e.row.world))).length
+  if (elsewhere * 2 >= found.length) for (const e of found) delete e.row.world
+  const all = found.filter((e) => !e.isNew || !e.row.world)
   return {
     places: all.filter((e) => !e.isNew).map(sketched),
     added: all.filter((e) => e.isNew).map((e) => ({
@@ -116,6 +127,7 @@ Return JSON:
     {
       "name": "exact name",
       "x": 0-100, "y": 0-100,
+      "world": "ONLY for a place on another world, planet or plane altogether from the one this story is set in: the name of that world",
       "landmass": "the continent, island or planet it is on",
       "region": "the part of that land it is in",
       "terrain": "one of: ${TERRAINS.join(' | ')}",
@@ -136,6 +148,7 @@ Return JSON:
       ? `Add up to ${request.more} more: the places that matter most in this world and are spread across it. Only places that have a page above, by the page's exact title. Places people live, rule or fight over, not whole continents, regions, seas or single rooms.`
       : `Add up to ${request.more} more that belong in this world and are spread across it, with names of their own.`}
 - If this is a world whose real map you know, put everything where that map has it. ${lore ? 'What the pages say comes first wherever they say something.' : ''}
+- Places on another world have a map to themselves: 0-100 of their own, by that world's real geography. Leave "world" out for every place on this one, and add no places on others.${request.worlds?.length ? ` Other worlds known of: ${request.worlds.join(', ')}.` : ''}
 - directions: ${lore ? 'only what the pages actually say or plainly mean ("on the northern border of", "a day east of"). Leave it empty where they say nothing.' : 'leave it empty.'}
 - landmass and region: use this world's own names, spelled the same way each time. Two places share a landmass only if you could walk between them. Leave region out if it has no name.
 - seas: named waters only, placed in open water. An empty list is fine.`

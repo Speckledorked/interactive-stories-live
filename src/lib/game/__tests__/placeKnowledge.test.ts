@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { asBelieved, fresher, hear, isCommonKnowledge, onlyKnown, placesNamedIn, type Belief, type Beliefs, type News } from '../placeKnowledge'
+import { asBelieved, fresher, hear, isCommonKnowledge, knowsFromHome, onlyKnown, placesNamedIn, startingWith, type Belief, type Beliefs, type News, type Setter } from '../placeKnowledge'
 
 const place = (id: string, over: object = {}) => ({ id, name: id, locationType: 'town', isDiscovered: true, conditionScore: 60, population: 400, ownerFactionId: 'ash' as string | null, isContested: false, ...over })
 const belief = (over: Partial<Belief> = {}): Belief => ({ asOfTurn: 5, visited: false, conditionScore: 60, population: 400, ownerFactionId: 'vale', isContested: false, shutRoutes: [], ...over })
@@ -52,5 +52,33 @@ describe('what a character knows of places', () => {
     expect(asBelieved(place('ford', { conditionScore: 2 }), null).conditionScore).toBe(2)
     expect(onlyKnown(null)).toEqual({})
     expect(onlyKnown(known)).toEqual({ id: { in: ['ford'] } })
+  })
+})
+
+describe('what somebody setting out knows', () => {
+  const all = [place('Ford', { region: 'The Vale' }), place('Mill', { region: 'The Vale' }), place('Gate'), place('Barrow', { locationType: 'ruin', ownerFactionId: null, population: null }), place('Melbourne', { world: 'Earth', ownerFactionId: null })]
+  const edges = [{ locationAId: 'Barrow', locationBId: 'Ford', distance: 2 }, { locationAId: 'Ford', locationBId: 'Gate', distance: 7 }]
+  const seen = (_: object, visited: boolean) => belief({ visited })
+  const start = (over: Partial<Setter>, underWay = false) =>
+    Object.fromEntries([...startingWith({ originFamiliarity: 'NATIVE', homeland: null, backstory: null, description: null, locationId: 'Gate', ...over }, all, edges, seen, underWay)]
+      .map(([id, b]) => [id, b.asOfTurn === null ? 'by name' : b.visited ? 'been there' : 'well']))
+
+  it('a local knows their own country, wherever the story finds them', () => {
+    expect(start({ homeland: 'Ford' })).toEqual({ Ford: 'been there', Mill: 'well', Barrow: 'well', Gate: 'by name' })
+    expect(start({ homeland: 'the vale' })).toMatchObject({ Ford: 'been there', Mill: 'been there', Gate: 'by name' })
+    expect(start({ backstory: 'Born in Ford.' })).toMatchObject({ Ford: 'been there', Barrow: 'well' })
+    expect(start({})).toEqual({ Gate: 'well', Ford: 'by name', Mill: 'by name' })
+  })
+  it('leaves what the party has dug up for them to tell', () => {
+    expect(start({ homeland: 'Ford' }, true)).not.toHaveProperty('Barrow')
+  })
+  it('a newcomer knows names, and an outsider only what is in their past', () => {
+    expect(start({ originFamiliarity: 'NEWCOMER' })).toEqual({ Ford: 'by name', Mill: 'by name', Gate: 'by name' })
+    expect(start({ originFamiliarity: 'OUTSIDER', homeland: 'Melbourne' })).toEqual({})
+    expect(start({ originFamiliarity: 'OUTSIDER', backstory: 'Once sheltered in Mill.' })).toEqual({ Mill: 'been there' })
+  })
+  it('only somebody from another world knows it', () => {
+    expect(all.filter((p) => knowsFromHome('Earth', p)).map((p) => p.id)).toEqual(['Melbourne'])
+    for (const home of [null, '']) expect(all.some((p) => knowsFromHome(home, p))).toBe(false)
   })
 })

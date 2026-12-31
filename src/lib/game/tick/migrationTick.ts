@@ -421,7 +421,7 @@ export function decideMigration(
 
 export async function tickMigration(ctx: TickContext): Promise<TickHandlerResult> {
   const locations = await ctx.db.location.findMany({
-    where: { campaignId: ctx.campaignId, isDiscovered: true },
+    where: { campaignId: ctx.campaignId, isDiscovered: true, world: null },
     select: { id: true, name: true, conditionScore: true, population: true, weather: true, weatherSeverity: true, ownerFactionId: true },
   })
 

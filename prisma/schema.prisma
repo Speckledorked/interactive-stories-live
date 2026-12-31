@@ -1256,6 +1256,11 @@ model Character {
   // Knowledge-relative sheet: how familiar this character is with the
   // universe's systems at creation (drives capability discovery seeding).
   originFamiliarity OriginFamiliarity @default(NATIVE)
+  // Where they say they are from, in the player's words, and the other world
+  // that turns out to be on (Location.world). Null homeWorld is not worked out
+  // yet; '' is nowhere but here. See lib/game/homeWorld.ts.
+  homeland          String?
+  homeWorld         String?
 
   // PbtA specific fields
   harm           Int   @default(0) // 0-6 harm track — DB CHECK Character_harm_range (Phase 1b)
@@ -1984,6 +1989,9 @@ model Location {
   name         String
   description  String?
   locationType String? // town, dungeon, wilderness, building, inn, etc.
+  // The world, planet or plane it is on, when that is not the one the story
+  // is set in. No roads, news or armies cross between worlds.
+  world        String?
   isDiscovered Boolean  @default(true) // false = exists in world but players haven't found it
   gmNotes      String?
   createdAt    DateTime @default(now())

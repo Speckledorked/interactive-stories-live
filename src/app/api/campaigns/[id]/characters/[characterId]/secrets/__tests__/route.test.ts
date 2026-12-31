@@ -5,6 +5,7 @@ vi.mock('@/lib/auth', () => ({ getUser: vi.fn() }))
 vi.mock('@/lib/db/campaignAccess', () => ({ getCampaignMembership: vi.fn() }))
 vi.mock('@/lib/game/secrets', () => ({ secretsForPlayer: vi.fn(async () => ({ mine: [], known: [], suspected: [] })) }))
 vi.mock('@/lib/game/lies', () => ({ liesCaughtBy: vi.fn(async () => [{ id: 'l1', liar: 'Rusk', claim: 'I was in the chapel.', how: null }]) }))
+vi.mock('@/lib/game/leverage', () => ({ holdsForPlayer: vi.fn(async () => []) }))
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     character: { findUnique: vi.fn() },

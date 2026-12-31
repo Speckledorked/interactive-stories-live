@@ -355,12 +355,15 @@ const PHRASINGS: Record<string, Phrasing> = {
  *  - faction.clockResolutionEffect: plumbing — the mechanical follow-on
  *    from a resolved clock, which surfaces as its own effects anyway.
  *  - npc.secretShared: that somebody confided at all is the secret.
+ *  - leverageUsed: only the two of them know (leverage.ts).
  */
 export const SILENT_TYPES = new Set([
   'faction.agendaContinued',
   'faction.beliefVector',
   'faction.clockResolutionEffect',
   'npc.secretShared',
+  'npc.leverageUsed',
+  'character.leverageUsed',
 ])
 
 /**

@@ -627,6 +627,7 @@ model Campaign {
   archetypes CampaignArchetype[]
   pledges    Pledge[]
   secrets    Secret[]
+  leverage   Leverage[]
   lies       Lie[]
 
   placeKnowledge PlaceKnowledge[]
@@ -991,6 +992,7 @@ model Secret {
   character Character?     @relation("SecretsAbout", fields: [characterId], references: [id], onDelete: Cascade)
   faction   Faction?       @relation(fields: [factionId], references: [id], onDelete: Cascade)
   knowers   SecretKnower[]
+  leverage  Leverage[]
   lies      Lie[]
 
   @@index([campaignId, exposedTurn])
@@ -1115,6 +1117,65 @@ enum LieKind {
   SLANDER // about a player character
   COVER // an innocent explanation for a clue to something they hide
   OTHER // told in a scene
+}
+
+enum LeverageWant {
+  COIN
+  LAW
+  OFFICE
+  TRUCE
+  SECRET
+  FAVOR
+}
+
+enum LeverageStatus {
+  PRESSED // asked, and waiting on an answer
+  GAVE_IN
+  DEFIED // refused, and whoever holds it has yet to act
+  CARRIED_OUT // refused, so they let it out
+  BACKED_DOWN // refused, and they thought better of it
+  LAPSED // it came out, or one of them died
+}
+
+// Somebody holding a secret over somebody else (game/leverage.ts). Between
+// the two of them: GM-grade to everybody else.
+model Leverage {
+  id         String @id @default(cuid())
+  campaignId String
+  secretId   String
+
+  // Exactly one of each pair.
+  holderNpcId       String?
+  holderCharacterId String?
+  targetNpcId       String?
+  targetCharacterId String?
+
+  want   LeverageWant
+  amount Int? // COIN, where a player's purse is on either end
+  law    FactionLawKind? // LAW only
+  repeal Boolean         @default(false)
+  terms  String? // in the words it was put in, from a scene
+
+  status      LeverageStatus @default(PRESSED)
+  turnPressed Int            @default(0) // SIMULATION turn
+  sceneRaised Int            @default(0) // WorldMeta.currentTurnNumber
+  turnSettled Int? // SIMULATION turn
+  toldAt      DateTime? // the player concerned has been told where it stands
+  createdAt   DateTime       @default(now())
+
+  campaign        Campaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  secret          Secret     @relation(fields: [secretId], references: [id], onDelete: Cascade)
+  holderNpc       NPC?       @relation("LeverageHeld", fields: [holderNpcId], references: [id], onDelete: Cascade)
+  holderCharacter Character? @relation("LeverageHeld", fields: [holderCharacterId], references: [id], onDelete: Cascade)
+  targetNpc       NPC?       @relation("LeverageOver", fields: [targetNpcId], references: [id], onDelete: Cascade)
+  targetCharacter Character? @relation("LeverageOver", fields: [targetCharacterId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId, status])
+  @@index([secretId])
+  @@index([holderNpcId])
+  @@index([holderCharacterId])
+  @@index([targetNpcId])
+  @@index([targetCharacterId])
 }
 
 model Lie {
@@ -1441,6 +1502,8 @@ model Character {
   liesAbout      Lie[]          @relation("LiesAbout")
   liesHeard      LieHearer[]
   secretsKnown   SecretKnower[] @relation("SecretsKnown")
+  leverageHeld   Leverage[]     @relation("LeverageHeld")
+  leverageOver   Leverage[]     @relation("LeverageOver")
 
   placeKnowledge PlaceKnowledge[]
 
@@ -1598,6 +1661,8 @@ model NPC {
   matters        FactionMatter[]
   liesHeard      LieHearer[]
   secretsKnown   SecretKnower[]  @relation("SecretsKnown")
+  leverageHeld   Leverage[]      @relation("LeverageHeld")
+  leverageOver   Leverage[]      @relation("LeverageOver")
 
   @@index([campaignId])
   @@index([factionId])

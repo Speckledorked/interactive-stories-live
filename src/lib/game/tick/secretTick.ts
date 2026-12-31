@@ -1,6 +1,7 @@
 // How a secret stops being one.
 //
-// Everybody who knows is a way for it to get out. Somebody loyal may confide
+// Everybody who knows is a way for it to get out, unless they are putting it
+// to better use (leverageTick.ts). Somebody loyal may confide
 // in a friend. A rival, or somebody who has come to hate the person it is
 // about, lets it out on purpose unless they are too afraid to. And once
 // enough people know, it is only a matter of time.
@@ -22,6 +23,8 @@ const TOO_MANY = 5
 const TOO_MANY_PCT = 12
 /** Turns after coming out that word of it is still followed. */
 const STILL_SPREADING = 40
+/** Turns somebody keeps quiet after an answer, whichever it was. */
+const BOUGHT_SILENCE = 20
 
 type Temper = 'loyal' | 'indifferent' | 'hostile'
 
@@ -43,6 +46,7 @@ export async function tickSecrets(ctx: TickContext): Promise<TickHandlerResult> 
       knowers: { where: { suspects: false } },
       character: { select: { relationships: true } },
       npc: { select: { factionId: true } },
+      leverage: { where: { holderNpcId: { not: null } }, select: { holderNpcId: true, status: true, turnSettled: true } },
     },
     orderBy: { id: 'asc' },
   })
@@ -78,6 +82,8 @@ export async function tickSecrets(ctx: TickContext): Promise<TickHandlerResult> 
     for (const { npcId } of secret.knowers) {
       const npc = npcId ? byId.get(npcId) : undefined
       if (!npc) continue
+      // Worth more to them kept, while they are waiting on it or were paid.
+      if (secret.leverage.some((l) => l.holderNpcId === npc.id && (l.turnSettled === null || turnNumber - l.turnSettled < BOUGHT_SILENCE))) continue
       const feeling = feelings[npc.id]
       if (secret.characterId && regard(feeling) >= STRONG_FEELING) continue
       const theirs = secret.npcId === npc.id

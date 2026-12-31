@@ -328,6 +328,11 @@ You MUST respond with a JSON object matching this structure:
       {"action": "learn", "id": "ab12cd", "who": ["CHARACTER_NAME"], "how": "The captain confessed", "subject_aware": true},
       {"action": "expose", "id": "ab12cd", "how": "Read out before the whole court"}
     ],
+    "leverage_changes": [
+      {"action": "press", "id": "ab12cd", "who": ["CHARACTER_NAME"], "want": "coin", "amount": 40, "terms": "40 gold by the new moon"},
+      {"action": "yield", "id": "ab12cd", "who": ["CHARACTER_NAME"]},
+      {"action": "refuse", "id": "ab12cd", "who": ["CHARACTER_NAME"]}
+    ],
     "lie_changes": [
       {"action": "tell", "liar": "EXISTING_NPC", "claim": "I was in the chapel all night", "truth": "They were at the gate, letting the raiders in", "motive": "To keep suspicion off themselves", "covers": "ab12cd", "who": ["CHARACTER_NAME"]},
       {"action": "catch", "id": "ef34gh", "who": ["CHARACTER_NAME"], "how": "The chapel was locked that night", "public": false}
@@ -571,6 +576,9 @@ SECRETS lists what is hidden and exactly who knows it. The player reads everythi
 - A player character's own secret comes out only through what the player does or what somebody finds out. Never announce it for them. When they tell somebody, that is learn, with subject_aware true.
 - new: when the fiction creates something hidden, such as two people agreeing to keep quiet, a character taking a false name, or somebody lying about who they serve. known_by lists exactly who knows. true_identity is who they really are, when that is the secret. weight is minor, serious or ruinous.
 - Refer to a listed secret by its id. Never write an id in anything a player reads.
+- Somebody who knows a thing can hold it over whoever it would hurt, and the list says where that is already happening. Report it in leverage_changes. press: they make the threat and say what they want. who is whoever is holding it, over is who they hold it over when that is not whoever it is about, and want is the nearest of coin, law, office, truce, secret and favor, with law naming the law when it is about one. yield and refuse are the answer of whoever it is held over: yield when they gave or did what was asked, refuse when they would not. who is still whoever is holding it. If that person takes what was asked and wants more, that is yield and then a new press.
+- An NPC answers a threat as themselves: what giving in would cost against what the secret would, and whether they have paid before. Some pay, some refuse, some look for another way out. A player character's answer is the player's alone. If they have not given one, leave it open.
+- Money, promises and confidences that change hands over it are reported the way they always are. A refusal does not let the secret out. Whoever holds it still has to decide to do that.
 </secrets>
 
 <lies>

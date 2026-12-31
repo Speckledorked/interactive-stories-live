@@ -639,6 +639,20 @@ export const SecretChangeSchema = z.object({
   subject_aware: z.boolean().optional(),
 })
 
+// A secret held over somebody (lib/game/leverage.ts).
+export const LeverageChangeSchema = z.object({
+  action: z.enum(['press', 'yield', 'refuse']),
+  id: z.string().max(SHORT_TEXT).optional(),
+  secret: z.string().max(MEDIUM_TEXT).optional(),
+  who: z.array(z.string().max(SHORT_TEXT)).optional(),
+  over: z.string().max(SHORT_TEXT).optional(),
+  want: z.enum(['coin', 'law', 'office', 'truce', 'secret', 'favor']).optional(),
+  terms: z.string().max(MEDIUM_TEXT).optional(),
+  // schema-number-exempt: clamped where it is applied (lib/game/leverage.ts).
+  amount: z.number().optional(),
+  law: z.nativeEnum(FactionLawKind).optional(),
+})
+
 // Who lied, and who noticed (lib/game/lies.ts).
 export const LieChangeSchema = z.object({
   action: z.enum(['tell', 'catch']),
@@ -665,6 +679,7 @@ export const WorldUpdatesSchema = z.object({
   quest_changes: z.array(QuestChangeSchema).optional(),
   bargain_offers: z.array(BargainOfferSchema).optional(),
   secret_changes: z.array(SecretChangeSchema).optional(),
+  leverage_changes: z.array(LeverageChangeSchema).optional(),
   lie_changes: z.array(LieChangeSchema).optional(),
   organic_advancement: z.array(OrganicAdvancementSchema).optional(),
   notes_for_gm: z.string().optional()

@@ -1,6 +1,7 @@
 import type { FactionLawKind } from '@prisma/client'
 import type { Answer } from '@/lib/game/laws'
 import type { SecretChange } from '@/lib/game/secrets'
+import type { LeverageChange } from '@/lib/game/leverage'
 import type { LieChange } from '@/lib/game/lies'
 import { openaiFetch } from '@/lib/ai/openaiCompat'
 // src/lib/ai/client.ts
@@ -288,6 +289,8 @@ export interface AIGMResponse {
     // at roll time). Only meaningful in campaigns with a corruption theme.
     // Who knows what (lib/game/secrets.ts).
     secret_changes?: SecretChange[]
+    // A secret held over somebody (lib/game/leverage.ts).
+    leverage_changes?: LeverageChange[]
     // Who lied, and who noticed (lib/game/lies.ts).
     lie_changes?: LieChange[]
     bargain_offers?: Array<{

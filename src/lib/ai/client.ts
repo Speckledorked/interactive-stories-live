@@ -3,6 +3,7 @@ import type { Answer } from '@/lib/game/laws'
 import type { SecretChange } from '@/lib/game/secrets'
 import type { LeverageChange } from '@/lib/game/leverage'
 import type { LieChange } from '@/lib/game/lies'
+import { OutOfCreditError, isCreditRefusal, noteCreditRefusal } from './providerCredit'
 import { openaiFetch } from '@/lib/ai/openaiCompat'
 // src/lib/ai/client.ts
 // OpenAI client wrapper
@@ -824,6 +825,11 @@ async function attemptAIGM(
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({ error: 'Unknown error' }))
+      // Nothing is wrong with the model, so this is not the breaker's to count.
+      if (isCreditRefusal(response.status, JSON.stringify(errorData))) {
+        noteCreditRefusal()
+        throw new OutOfCreditError()
+      }
       const error = new Error(`OpenAI API error: ${JSON.stringify(errorData)}`)
 
       // Record failure in circuit breaker
@@ -1027,6 +1033,7 @@ async function attemptAIGM(
     return { ...validatedResponse, _outcomeAdherence: adherence }
 
   } catch (error) {
+    if (error instanceof OutOfCreditError) throw error
     const responseTimeMs = Date.now() - startTime
     console.error('❌ AI GM call failed:', error)
 
@@ -1097,6 +1104,8 @@ export async function callAIGM(
       devLog(`✅ Served by ${model}`)
       return result
     } catch (error) {
+      // Every model is paid from the same account.
+      if (error instanceof OutOfCreditError) throw error
       console.error(`⚠️ Narration failed on ${model}:`, error)
       lastError = error
     }

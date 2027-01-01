@@ -4,6 +4,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/auth'
+import { isPlatformAdminEmail } from '@/lib/auth/platformAdmin'
 import { ErrorResponse } from '@/types/api'
 import { getUserBalance, getTransactionHistory, formatCurrency } from '@/lib/payment/service'
 import { handleRouteErrorWithDetails } from '@/lib/api/errors'
@@ -14,6 +15,7 @@ export const dynamic = 'force-dynamic'
 interface BalanceResponse {
   balance: number
   balanceFormatted: string
+  playsFree: boolean
   transactions: Array<{
     id: string
     type: string
@@ -41,6 +43,7 @@ export async function GET(request: NextRequest) {
     const response: BalanceResponse = {
       balance,
       balanceFormatted: formatCurrency(balance),
+      playsFree: isPlatformAdminEmail(user.email),
       transactions: transactions.map((t) => ({
         id: t.id,
         type: t.type,

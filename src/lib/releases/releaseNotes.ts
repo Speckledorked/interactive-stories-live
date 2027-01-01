@@ -49,6 +49,17 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'saved-turns',
+    version: '1.4',
+    date: '2027-01-01',
+    title: 'Your turn is kept when MythOS has to rest',
+    gist: 'If MythOS cannot answer right away, your turn is saved and answered by itself later.',
+    body: [
+      'Now and then MythOS has to rest. When that happens the story page says so, your turn is saved, and it is answered by itself once MythOS is back. Before, it gave up after a few tries and you had to send it again.',
+      'Starting or ending a scene while it rests tells you to try again later, and leaves your story exactly as it was.',
+    ],
+  },
+  {
     id: 'played-it-ourselves',
     version: '1.4',
     date: '2027-01-01',

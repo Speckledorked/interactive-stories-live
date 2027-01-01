@@ -4,6 +4,8 @@
 // env var allowlist rather than a schema-backed role, since there's no UI
 // need to grant this to anyone but the operator(s) running the deploy.
 
+import { prisma } from '@/lib/prisma'
+
 function allowlistFromEnv(): string[] {
   return (process.env.PLATFORM_ADMIN_EMAILS || '')
     .split(',')
@@ -16,4 +18,14 @@ export function isPlatformAdminEmail(email: string | undefined | null): boolean 
   const allowlist = allowlistFromEnv()
   if (allowlist.length === 0) return false
   return allowlist.includes(email.toLowerCase())
+}
+
+export async function platformAdminIds(): Promise<string[]> {
+  const allowlist = allowlistFromEnv()
+  if (allowlist.length === 0) return []
+  const admins = await prisma.user.findMany({
+    where: { OR: allowlist.map(email => ({ email: { equals: email, mode: 'insensitive' as const } })) },
+    select: { id: true },
+  })
+  return admins.map(a => a.id)
 }

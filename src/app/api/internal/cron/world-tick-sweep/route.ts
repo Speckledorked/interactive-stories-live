@@ -9,7 +9,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { pruneCampaignHistory, pruneGlobalTables } from '@/lib/game/retention'
 import { sweepWorldTurnsForAllCampaigns } from '@/lib/game/worldTurnSweep'
-import { sweepGloballyStuckResolutionJobs } from '@/lib/game/resolutionQueue'
+import { watchCredit } from '@/lib/payment/creditWatch'
+import { resumeSavedTurns, sweepGloballyStuckResolutionJobs } from '@/lib/game/resolutionQueue'
 import { TurnTracker } from '@/lib/notifications/turn-tracker'
 import { reportError } from '@/lib/monitoring'
 import { sweepWinBackEmails } from '@/lib/notifications/winBackSweep'
@@ -49,6 +50,10 @@ export async function GET(request: NextRequest) {
   // Bonus: this was also purely traffic-piggybacked before — a stuck
   // resolution job in a campaign nobody revisits could sit stuck forever.
   await sweepGloballyStuckResolutionJobs().catch(err => nonFatal('stuck-job-sweep', err))
+
+  // Neither throws.
+  await watchCredit()
+  await resumeSavedTurns()
 
   // Turn-tracker upkeep (#6/#52). Both functions were fully implemented
   // with zero callers, so the countdown the TurnTracker UI renders visibly

@@ -6,6 +6,8 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { getUser } from '@/lib/auth'
+import { creditLeft, forgetCredit, outOfCredit } from '@/lib/ai/providerCredit'
+import { resumeSavedTurns } from '@/lib/game/resolutionQueue'
 import { isPlatformAdminEmail } from '@/lib/auth/platformAdmin'
 import { prisma } from '@/lib/prisma'
 import { getFunnelCounts, getWorldCreationLeak, getCreationPathSplit, getMoneyFunnel, getSignupsByDay, getRetentionByCohortWeek, getUserCampaignListing, getCampaignCostSummary, getAICostByDay } from '@/lib/analytics/events'
@@ -45,5 +47,12 @@ export async function GET(request: NextRequest) {
     getMoneyFunnel(),
   ])
 
-  return NextResponse.json({ funnel, worldLeak, creationPaths, signupsByDay, retention, stuckResolutionJobs, stuckLoreJobs, users, campaignCosts, aiCostByDay, money })
+  // Looking here is usually what follows adding credit, so read it afresh and
+  // let anything that was waiting go through.
+  forgetCredit()
+  const aiCreditDollars = await creditLeft()
+  const aiResting = await outOfCredit()
+  await resumeSavedTurns()
+
+  return NextResponse.json({ aiCreditDollars, aiResting, funnel, worldLeak, creationPaths, signupsByDay, retention, stuckResolutionJobs, stuckLoreJobs, users, campaignCosts, aiCostByDay, money })
 }

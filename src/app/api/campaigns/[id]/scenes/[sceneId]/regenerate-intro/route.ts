@@ -6,6 +6,7 @@
 // human GM in this product, so redoing an opener is a table decision,
 // not a hosting duty.
 
+import { refuseWhileResting } from '@/lib/api/resting'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/auth'
 import { ErrorResponse } from '@/types/api'
@@ -77,6 +78,9 @@ export async function POST(
     // split-party/Character-Focused scene stays scoped to the same
     // characters; an open scene stays open).
     const characterIds = (scene.participants as any)?.characterIds as string[] | undefined
+
+    const resting = await refuseWhileResting('The opening you have is untouched.')
+    if (resting) return resting
 
     const newIntroText = await generateNewSceneIntro(campaignId, characterIds, sceneId)
 

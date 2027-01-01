@@ -17,6 +17,7 @@ import { ResolutionJobStatus } from '@prisma/client'
 import { reportError } from '@/lib/monitoring'
 import { alertStuckJobs } from '@/lib/jobs/stuckJobAlert'
 import { kickInternalWorker, internalJobSecret } from '@/lib/jobs/kickInternalWorker'
+import { OutOfCreditError, outOfCredit, creditLeft } from '@/lib/ai/providerCredit'
 import { classifyStaleJob as classifyStaleJobCore, runStaleJobRecovery } from '@/lib/jobs/staleJobRecovery'
 
 // Re-exported for the many call sites that already import this from here
@@ -31,6 +32,11 @@ export const RUNNING_STALE_MS = 6 * 60 * 1000
 // A PENDING job should be picked up within seconds of its kick; one this
 // old means the kick was lost (network blip, cold start failure).
 export const PENDING_STALE_MS = 45 * 1000
+
+// What lastError holds while a job is only waiting for AI credit. Shown on the
+// admin dashboard.
+export const SAVED_TURN = 'Saved until there is AI credit'
+const RESUME_BATCH = 10
 
 // Long enough that the request which saved the action has queued its own job.
 const UNANSWERED_MS = 15 * 1000
@@ -110,8 +116,62 @@ export async function answerWaitingActions(campaignId: string, waitingSinceMs = 
   }
 }
 
+/**
+ * Put a job back to wait for credit, without using up one of its attempts,
+ * and tell the players their turn is safe: the first time, and whenever they
+ * were just told it was being answered.
+ */
+async function saveTurn(
+  job: { id: string; campaignId: string; sceneId: string; lastError: string | null },
+  started: boolean
+): Promise<ProcessResult> {
+  await prisma.resolutionJob.update({
+    where: { id: job.id },
+    data: { status: 'PENDING', lastError: SAVED_TURN, attempts: { decrement: 1 } },
+  })
+  if (started || job.lastError !== SAVED_TURN) {
+    try {
+      const { default: PusherServer } = await import('@/lib/realtime/pusher-server')
+      const { campaignChannel } = await import('@/lib/realtime/channels')
+      await PusherServer()?.trigger(campaignChannel(job.campaignId), 'scene:turn-saved', { sceneId: job.sceneId })
+    } catch (error) {
+      console.error('Could not announce a saved turn (non-critical):', error)
+    }
+  }
+  return { status: 'saved' }
+}
+
+/** Whether any turn in this campaign is waiting for credit. */
+export async function hasSavedTurn(campaignId: string): Promise<boolean> {
+  const saved = await prisma.resolutionJob.findFirst({
+    where: { campaignId, status: 'PENDING', lastError: SAVED_TURN },
+    select: { id: true },
+  })
+  return saved !== null
+}
+
+/**
+ * Once there is credit again, answer every saved turn in every campaign,
+ * whether or not anyone is looking at it. Never throws.
+ */
+export async function resumeSavedTurns(): Promise<void> {
+  try {
+    const saved = await prisma.resolutionJob.findMany({
+      where: { status: 'PENDING', lastError: SAVED_TURN },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+      take: RESUME_BATCH,
+    })
+    if (saved.length === 0) return
+    if ((await creditLeft()) === null || (await outOfCredit())) return
+    await Promise.all(saved.map(({ id }) => kickJob(id)))
+  } catch (error) {
+    console.error('Could not resume saved turns (non-critical):', error)
+  }
+}
+
 export interface ProcessResult {
-  status: 'completed' | 'failed' | 'retry_scheduled' | 'skipped'
+  status: 'completed' | 'failed' | 'retry_scheduled' | 'skipped' | 'saved'
   error?: string
 }
 
@@ -149,6 +209,7 @@ export async function processResolutionJob(jobId: string): Promise<ProcessResult
   if (!job) return { status: 'skipped' }
 
   try {
+    if (await outOfCredit()) return await saveTurn(job, false)
     const { resolveScene } = await import('./sceneResolver')
     const { runWorldTurnIfDue } = await import('./worldTurn')
 
@@ -169,6 +230,7 @@ export async function processResolutionJob(jobId: string): Promise<ProcessResult
     await answerWaitingActions(job.campaignId)
     return { status: 'completed' }
   } catch (error) {
+    if (error instanceof OutOfCreditError) return await saveTurn(job, true)
     const message = error instanceof Error ? error.message : String(error)
     const retryable = job.attempts < MAX_ATTEMPTS
     await prisma.resolutionJob.update({

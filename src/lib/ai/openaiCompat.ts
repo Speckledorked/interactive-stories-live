@@ -22,6 +22,7 @@
 // what those do and, just as importantly, what they do not.
 
 import { isGatewayUrl, toGatewayPayload, unwrapJson } from './provider'
+import { hasTokenPass } from './providerCredit'
 import { withConcurrencyLimit, backoffDelayMs, isRetryableStatus, THROTTLE_LIMITS } from './openaiThrottle'
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -73,7 +74,7 @@ async function fetchWithBackoff(url: string, init: RequestInit): Promise<Respons
 async function gatewayFetch(url: string, init: RequestInit & { body: string }): Promise<Response> {
   const payload = JSON.parse(init.body)
   const jsonRequested = !!payload.response_format
-  const response = await fetchWithCompatRetry(url, { ...init, body: JSON.stringify(toGatewayPayload(payload)) })
+  const response = await fetchWithCompatRetry(url, { ...init, body: JSON.stringify(toGatewayPayload(payload, hasTokenPass())) })
   if (!response.ok) return response
 
   const data = await response.json()

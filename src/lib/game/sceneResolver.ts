@@ -7,6 +7,7 @@ import { randomUUID } from 'crypto'
 import { prisma } from '@/lib/prisma'
 import { truncateWithEllipsis, pluralize } from '@/lib/format'
 import { callAIGM } from '@/lib/ai/client'
+import { OutOfCreditError } from '@/lib/ai/providerCredit'
 import { formatInGameDate, type GeneratedCalendar } from './calendar'
 import { resolveLegacyCalendar } from './calendarBackfill'
 import { buildSceneResolutionRequest } from '@/lib/ai/worldState'
@@ -159,7 +160,10 @@ export async function resolveScene(campaignId: string, sceneId: string, forceRes
       message: error instanceof Error ? error.message : String(error),
       stack: error instanceof Error ? error.stack : undefined
     })
-    await reportError('scene-resolution-failed', error, { campaignId, sceneId })
+    // Being out of credit is a wait, not a failure: the queue keeps the turn
+    // and tells the players so (see saveTurn in resolutionQueue.ts).
+    const waiting = error instanceof OutOfCreditError
+    if (!waiting) await reportError('scene-resolution-failed', error, { campaignId, sceneId })
 
     // CRITICAL: Always revert scene status so it can be retried
     try {
@@ -184,7 +188,7 @@ export async function resolveScene(campaignId: string, sceneId: string, forceRes
 
     // Broadcast failure via Pusher so UI can show error
     try {
-      const pusher = PusherServer()
+      const pusher = waiting ? null : PusherServer()
       if (pusher) {
         await pusher.trigger(campaignChannel(campaignId), 'scene:resolution-failed', {
           sceneId,

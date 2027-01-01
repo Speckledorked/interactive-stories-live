@@ -39,6 +39,7 @@ const KIND_BY_TYPE: Record<NotificationType, NotificationKind> = {
   MENTION: 'messages',
   WHISPER_RECEIVED: 'messages',
   NOTE_SHARED: 'messages',
+  PLATFORM_ALERT: 'messages',
   FRIEND_REQUEST: 'people',
   CAMPAIGN_INVITE: 'people',
 }

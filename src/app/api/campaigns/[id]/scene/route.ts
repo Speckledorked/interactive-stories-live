@@ -47,9 +47,12 @@ export async function GET(
     // Opportunistic stale-job recovery: players staring at a stuck scene
     // refresh this route — that's the retry loop for lost/crashed
     // resolution jobs. Best-effort, never blocks the read.
+    let turnSaved = false
     try {
-      const { recoverStaleJobs } = await import('@/lib/game/resolutionQueue')
+      const { recoverStaleJobs, resumeSavedTurns, hasSavedTurn } = await import('@/lib/game/resolutionQueue')
       await recoverStaleJobs(campaignId)
+      await resumeSavedTurns()
+      turnSaved = await hasSavedTurn(campaignId)
     } catch (recoveryError) {
       console.error('Stale job recovery failed (non-critical):', recoveryError)
     }
@@ -150,7 +153,7 @@ export async function GET(
     }))
     const currentScene = scenes.length > 0 ? scenes[0] : null
 
-    return NextResponse.json({ scene: currentScene, scenes })
+    return NextResponse.json({ scene: currentScene, scenes, turnSaved })
   } catch (error) {
     return handleRouteError(error, 'Get scene error', 'Internal server error')
   }

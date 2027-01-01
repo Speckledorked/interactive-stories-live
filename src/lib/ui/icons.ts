@@ -132,6 +132,7 @@ export const NOTIFICATION_ICONS: Record<string, IconComponent> = {
   FRIEND_REQUEST: UserPlus,
   SAFETY_ALERT: Hand,
   CAMPAIGN_MILESTONE: Trophy,
+  PLATFORM_ALERT: Hand,
 }
 
 export const NOTIFICATION_FALLBACK_ICON: IconComponent = Bell

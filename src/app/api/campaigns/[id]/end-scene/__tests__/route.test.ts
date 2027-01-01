@@ -25,6 +25,12 @@ vi.mock('@/lib/game/resolutionBilling', () => ({
 vi.mock('@/lib/game/sceneResolver', () => ({ resolveScene: vi.fn() }))
 vi.mock('@/lib/game/worldTurn', () => ({ runWorldTurnIfDue: vi.fn() }))
 
+vi.mock('@/lib/ai/providerCredit', async (original) => ({
+  ...(await original<object>()),
+  outOfCredit: vi.fn().mockResolvedValue(false),
+}))
+
+import { OutOfCreditError, outOfCredit } from '@/lib/ai/providerCredit'
 import { requireAuth } from '@/lib/auth'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
 import { prisma } from '@/lib/prisma'
@@ -146,5 +152,17 @@ describe('POST', () => {
     db.scene.findUnique.mockRejectedValue(new Error('db down'))
     const response = await POST(req({ sceneId: 'scene1' }), { params: { id: 'camp1' } })
     expect(response.status).toBe(500)
+  })
+
+  it('leaves the scene open when there is no credit to end it, or it runs out partway', async () => {
+    db.scene.findUnique.mockResolvedValue({ id: 'scene1', campaignId: 'camp1', status: 'AWAITING_ACTIONS', playerActions: [{ id: 'a1' }] })
+    ;(outOfCredit as any).mockResolvedValueOnce(true)
+    expect((await POST(req({ sceneId: 'scene1' }), { params: { id: 'camp1' } })).status).toBe(503)
+    expect(resolveScene).not.toHaveBeenCalled()
+
+    ;(outOfCredit as any).mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    ;(resolveScene as any).mockRejectedValueOnce(new OutOfCreditError())
+    expect((await POST(req({ sceneId: 'scene1' }), { params: { id: 'camp1' } })).status).toBe(503)
+    expect(db.scene.update).not.toHaveBeenCalled()
   })
 })

@@ -76,6 +76,7 @@ describe('toGatewayPayload', () => {
 
   it('keeps the storyteller on a host that remembers the rules between turns', () => {
     expect(toGatewayPayload({ model: 'moonshotai/kimi-k3.1-pro' }).providerOptions.gateway.order[0]).toBe('baseten')
+    expect(toGatewayPayload({ model: 'moonshotai/kimi-k3.1-pro' }, true).providerOptions.gateway.order.slice(0, 2)).toEqual(['token-pass', 'baseten'])
   })
 })
 

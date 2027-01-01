@@ -18,6 +18,7 @@ vi.mock('@/lib/prisma', () => ({
 }))
 
 import { callAIGM } from '../client'
+import { OutOfCreditError, forgetCredit } from '../providerCredit'
 import type { AIGMRequest } from '../client'
 import { circuitBreakerManager } from '../circuit-breaker'
 import { AI_MODELS } from '../models'
@@ -130,6 +131,19 @@ describe('callAIGM — multi-model fallback (#116)', () => {
   // world-summary context) to server logs — a dangerous, dev-only switch.
   // A misconfigured/leaked production env value must not be able to
   // enable it, so this is gated on NODE_ENV in addition to the flag.
+  it('stops at the first refusal for want of credit, and holds it against no model', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false, status: 403, json: async () => ({ error: { type: 'customer_verification_required' } }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    for (let i = 0; i < 4; i++) {
+      await expect(callAIGM(makeRequest(), 'campaign-no-credit')).rejects.toBeInstanceOf(OutOfCreditError)
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+    expect(circuitBreakerManager.getBreaker('campaign-no-credit').canAttempt()).toBe(true)
+    forgetCredit()
+  })
+
   describe('debug mode logging (#287)', () => {
     let consoleLogSpy: ReturnType<typeof vi.spyOn>
 

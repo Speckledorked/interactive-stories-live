@@ -12,6 +12,7 @@ import { authenticatedFetch, isAuthenticated } from '@/lib/clientAuth'
 import { TavernPage } from '@/components/tavern/TavernPage'
 import { TavernHeader } from '@/components/tavern/TavernHeader'
 import { SectionHeader } from '@/components/ui/section-header'
+import { GiveCredit } from '@/components/admin/GiveCredit'
 import { HEADER_OFFSET } from '@/components/tavern/headerOffset'
 
 interface CohortMetric {
@@ -40,6 +41,8 @@ interface UserCampaignListingEntry {
   email: string
   name: string | null
   createdAt: string
+  balanceCents: number
+  playsFree: boolean
   campaigns: Array<{ id: string; title: string; createdAt: string }>
 }
 interface CampaignCostEntry {
@@ -56,6 +59,8 @@ interface CampaignCostSummary {
   topCampaigns: CampaignCostEntry[]
 }
 interface AnalyticsData {
+  aiCreditDollars: number | null
+  aiResting: boolean
   funnel: {
     signups: number
     campaignsCreated: number
@@ -158,6 +163,19 @@ export default function AnalyticsDashboardPage() {
 
         {data && (
           <div className="space-y-8">
+            <section>
+              <SectionHeader as="h2" title="AI credit" />
+              <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <StatTile
+                  label="Left in Vercel"
+                  value={data.aiCreditDollars === null ? 'Unknown' : `$${data.aiCreditDollars.toFixed(2)}`}
+                  sublabel={
+                    data.aiResting ? 'Turns are being saved until there is more' : undefined
+                  }
+                />
+              </div>
+            </section>
+
             {/* Funnel */}
             <section>
               <SectionHeader as="h2" title="Activation Funnel" />
@@ -351,6 +369,9 @@ export default function AnalyticsDashboardPage() {
                         <td className="px-3 py-2">
                           <p className="text-myth-ink">{u.name || u.email}</p>
                           {u.name && <p className="text-xs text-myth-ink-faint">{u.email}</p>}
+                          <div className="mt-1">
+                            <GiveCredit userId={u.userId} who={u.name || u.email} balanceCents={u.balanceCents} playsFree={u.playsFree} />
+                          </div>
                         </td>
                         <td className="px-3 py-2 text-xs text-myth-ink-faint whitespace-nowrap">
                           {new Date(u.createdAt).toLocaleDateString()}

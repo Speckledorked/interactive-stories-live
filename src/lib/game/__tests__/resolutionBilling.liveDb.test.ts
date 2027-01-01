@@ -5,9 +5,9 @@
 //
 //   RUN_DB_TESTS=1 npx vitest run resolutionBilling.liveDb
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
 import { PrismaClient } from '@prisma/client'
-import { chargeForSceneResolution } from '../resolutionBilling'
+import { chargeForSceneResolution, preflightPlayerAction, preflightSceneBilling } from '../resolutionBilling'
 import { addFunds } from '@/lib/payment/service'
 
 const describeIfDb = process.env.RUN_DB_TESTS === '1' ? describe : describe.skip
@@ -84,5 +84,30 @@ describeIfDb('chargeForSceneResolution — real database', () => {
       addFunds(userIds[0], 500, 'test top-up'),
     ])
     expect(await balanceOf(userIds[0])).toBe(585)
+  })
+
+  it('lets whoever runs the site play free, without charging anyone else for it', async () => {
+    vi.stubEnv('PLATFORM_ADMIN_EMAILS', `${stamp}-A@example.com`)
+    try {
+      const [owner, player] = userIds
+      await prisma.user.update({ where: { id: owner }, data: { balance: 0 } })
+      await newScene([owner])
+      await spend(10)
+      expect((await preflightPlayerAction(sceneId, owner)).ok).toBe(true)
+      expect((await preflightSceneBilling(sceneId)).ok).toBe(true)
+      await chargeForSceneResolution(campaignId, sceneId)
+
+      // Joining later pays half of what follows, and none of what came before.
+      await prisma.scene.update({ where: { id: sceneId }, data: { participants: { characterIds: [], userIds } } })
+      await spend(10)
+      await chargeForSceneResolution(campaignId, sceneId)
+      expect(await balanceOf(owner)).toBe(0)
+      expect(await balanceOf(player)).toBe(85)
+
+      await prisma.user.update({ where: { id: player }, data: { balance: 0 } })
+      expect((await preflightPlayerAction(sceneId, player)).ok).toBe(false)
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })

@@ -2,6 +2,8 @@
 // End a scene (marks it as RESOLVED)
 // POST /api/campaigns/:id/end-scene
 
+import { refuseWhileResting } from '@/lib/api/resting'
+import { OutOfCreditError } from '@/lib/ai/providerCredit'
 import { recordEvent } from '@/lib/analytics/events'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/auth'
@@ -91,6 +93,9 @@ export async function POST(
       )
     }
 
+    const resting = await refuseWhileResting('This scene will wait for you.')
+    if (resting) return resting
+
     // 3. If scene has actions, trigger AI resolution first
     if (scene.playerActions.length > 0) {
       console.log('🎬 Triggering final resolution before ending scene')
@@ -116,6 +121,9 @@ export async function POST(
         const { ran } = await runWorldTurnIfDue(campaignId)
         console.log(ran ? '✅ World turn complete' : '✅ World turn not due yet')
       } catch (error) {
+        // Ending now would throw away what the players just did.
+        const ranDry = error instanceof OutOfCreditError ? await refuseWhileResting('This scene will wait for you.') : null
+        if (ranDry) return ranDry
         console.error('❌ Final resolution failed:', error)
         // Continue to mark as RESOLVED even if resolution fails
         // The admin explicitly wants to end this scene

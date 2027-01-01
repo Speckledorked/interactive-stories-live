@@ -18,6 +18,7 @@
 // the arrival; WORLD_FAILED is the permanent failure, counted beside the
 // funnel rather than in it (see getWorldCreationLeak).
 
+import { isPlatformAdminEmail } from '@/lib/auth/platformAdmin'
 import { prisma } from '@/lib/prisma'
 import { AnalyticsEventType } from '@prisma/client'
 
@@ -352,6 +353,8 @@ export interface UserCampaignListingEntry {
   email: string
   name: string | null
   createdAt: Date
+  balanceCents: number
+  playsFree: boolean
   campaigns: Array<{ id: string; title: string; createdAt: Date }>
 }
 
@@ -374,6 +377,7 @@ export async function getUserCampaignListing(): Promise<UserCampaignListingEntry
       email: true,
       name: true,
       createdAt: true,
+      balance: true,
       campaignMemberships: {
         where: { role: 'ADMIN' },
         select: { campaign: { select: { id: true, title: true, createdAt: true } } },
@@ -386,6 +390,8 @@ export async function getUserCampaignListing(): Promise<UserCampaignListingEntry
     email: u.email,
     name: u.name,
     createdAt: u.createdAt,
+    balanceCents: u.balance,
+    playsFree: isPlatformAdminEmail(u.email),
     campaigns: u.campaignMemberships.map((m) => m.campaign),
   }))
 }

@@ -137,6 +137,8 @@ export default function QuickStartCharacterForm({
           archetypeId: card.id,
           originFamiliarity: loadout.originFamiliarity,
           stats: loadout.stats,
+          advancementTier: card.startingTier ?? undefined,
+          startingCapabilityIds: card.startingCapabilityIds,
           ...(loadout.equipment ? { equipment: loadout.equipment } : {}),
           ...(loadout.items
             ? {
@@ -206,6 +208,7 @@ export default function QuickStartCharacterForm({
             >
               <p className="text-sm font-semibold text-myth-ink">{card.name}</p>
               <p className="mt-1 text-sm leading-relaxed text-myth-ink-muted">{card.description}</p>
+              {card.startsAs && <p className="mt-1.5 text-xs italic text-myth-ink-muted">{card.startsAs}</p>}
             </button>
           )
         })}

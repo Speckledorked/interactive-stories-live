@@ -678,6 +678,11 @@ model CampaignArchetype {
   backstoryPrompts      String[]          @default([])
   // CampaignCapability keys to seed as GLIMPSED on top of familiarity seeding.
   glimpseCapabilityKeys String[]          @default([])
+  // The rank they begin with, as written: a rung's key or label, or "none".
+  // Null = written before cards said (see lib/game/cardStarts.ts).
+  startingTier           String?
+  // CampaignCapability keys they begin with already mastered.
+  startingCapabilityKeys String[]         @default([])
 
   createdAt DateTime @default(now())
 

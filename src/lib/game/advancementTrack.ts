@@ -200,6 +200,9 @@ export interface TierProgress {
  */
 export const UNPLACED_TIER_LABEL = 'Not yet ranked'
 
+/** Chosen on purpose, as against nothing having been chosen. Never stored on a character. */
+export const NO_RANK = 'none'
+
 /**
  * Where a character stands on the ladder.
  *
@@ -261,7 +264,7 @@ export function startingTierKey(
 }
 
 /** Whether a rung is a name for having no rank yet. */
-function isBeforeRanks(tier: AdvancementTier): boolean {
+export function isBeforeRanks(tier: AdvancementTier): boolean {
   return /\bun\w+ed\b|\b(no|not|non|normal|civilian|commoner|mundane|ordinary|powerless)\b/i.test(
     `${tier.key.replace(/[-_]/g, ' ')} ${tier.label}`
   )

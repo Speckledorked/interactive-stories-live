@@ -75,6 +75,8 @@ export async function fillWorldExtras(campaignId: string) {
         startingTie: (a.startingTie as object | null) || undefined,
         backstoryPrompts: a.backstoryPrompts,
         glimpseCapabilityKeys: a.glimpseCapabilityKeys,
+        startingTier: a.startingTier,
+        startingCapabilityKeys: a.startingCapabilityKeys,
       })),
     })
     archetypesCreated = created.count

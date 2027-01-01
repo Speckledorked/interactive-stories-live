@@ -38,6 +38,11 @@ export interface ArchetypeCard {
   } | null
   startingTie: { description?: string } | null
   backstoryPrompts: string[]
+  /** A rung's key, "none", or null where the world has no ranks. */
+  startingTier?: string | null
+  startingCapabilityIds?: string[]
+  /** The two above, in words. */
+  startsAs?: string | null
 }
 
 /** An item as the card describes it — no id yet. See the module doc. */

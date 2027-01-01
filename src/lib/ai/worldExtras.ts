@@ -25,6 +25,7 @@ import {
   type AdvancementTrackOutcome,
 } from '@/lib/game/advancementTrack'
 import { chatApiKey } from '@/lib/ai/provider'
+import { parseStart, START_RULES } from '@/lib/game/cardStarts'
 import { foldStats } from '@/lib/game/statLabels'
 
 // Not exported: only referenced structurally (via GeneratedArchetype.startingTie)
@@ -52,6 +53,9 @@ export interface GeneratedArchetype {
   startingTie: GeneratedArchetypeTie | null
   backstoryPrompts: string[]
   glimpseCapabilityKeys: string[]
+  /** See lib/game/cardStarts.ts. */
+  startingTier: string | null
+  startingCapabilityKeys: string[]
 }
 
 export interface GeneratedWorldExtras {
@@ -129,7 +133,9 @@ Produce four things as JSON:
       "starting_gear": {"weapon": "...", "armor": "...", "misc": "...", "items": [{"name": "...", "quantity": 1, "tags": ["..."]}]},
       "starting_tie": {"kind": "debt_owed_by_character | debt_owed_to_character | faction_standing", "counterparty_type": "npc | faction", "counterparty_name": "...", "description": "...", "standing_value": 1},
       "backstory_prompts": ["A question that helps the player write this archetype's backstory", "..."],
-      "glimpse_capability_keys": ["capability-key-from-the-list-above"]
+      "glimpse_capability_keys": ["capability-key-from-the-list-above"],
+      "starting_rank": "label of a tier from your advancement_track below, or none",
+      "starting_capability_keys": ["capability-key-from-the-list-above"]
     }
   ],
   "corruption_theme": {
@@ -178,6 +184,7 @@ Rules for archetypes:
 - suggested_stats: use the 5 keys cool/hard/hot/sharp/weird with integer values -2..+3, TOTAL must equal exactly +2, at most ONE stat may be +2 or higher
 - starting_tie: reference a REAL faction from the list above when counterparty_type is "faction"; invent a fitting named NPC otherwise. kind "faction_standing" uses standing_value between -2 and +2 (a disgraced origin can start negative)
 - glimpse_capability_keys: 0-3 keys, chosen ONLY from the capability list above, never secret ones
+${START_RULES}
 - backstory_prompts: 2-3 questions each
 
 Rules for advancement_track — read carefully:
@@ -306,6 +313,7 @@ Rules for locations:
           glimpseCapabilityKeys: Array.isArray(a.glimpse_capability_keys)
             ? a.glimpse_capability_keys.map(String).filter((k: string) => validCapabilityKeys.has(k)).slice(0, 3)
             : [],
+          ...parseStart({ ...a, starting_capability_keys: Array.isArray(a.starting_capability_keys) ? a.starting_capability_keys.filter((k: string) => validCapabilityKeys.has(k)) : [] }),
         })
       }
     }

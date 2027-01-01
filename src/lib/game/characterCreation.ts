@@ -15,7 +15,7 @@ import { decideSeedStates } from '@/lib/game/capabilities'
 import { getTemplate } from '@/lib/templates/campaign-templates'
 import { resolveOrCreateLocationId } from '@/lib/game/worldUpdaters/locations'
 import { ensureContactNpcStubs } from '@/lib/wiki/contactNpcStubs'
-import { parseAdvancementTrack, resolveTierKey, startingTierKey, type AdvancementTrack } from './advancementTrack'
+import { NO_RANK, parseAdvancementTrack, resolveTierKey, startingTierKey, type AdvancementTrack } from './advancementTrack'
 import { UNLOCK_STARTING_PROFICIENCY } from '@/lib/game/capabilities'
 import { checkCorruptionGate, describeRefusal, hasCorruptionGate } from './corruptionGates'
 import { hasCorruptionTheme, parseCorruptionTheme } from './corruption'
@@ -306,12 +306,13 @@ export async function createCharacter(campaignId: string, userId: string, body: 
     track,
     body.startingCapabilityIds
   )
-  const advancementTier =
-    resolveTierKey(track, body.advancementTier) ??
-    startingTierKey(track, {
-      outsider: originFamiliarity === 'OUTSIDER',
-      hasPowers: startingCapabilities.length > 0,
-    })
+  const advancementTier = body.advancementTier === NO_RANK
+    ? null
+    : resolveTierKey(track, body.advancementTier) ??
+      startingTierKey(track, {
+        outsider: originFamiliarity === 'OUTSIDER',
+        hasPowers: startingCapabilities.length > 0,
+      })
 
   // Promises are tracked on their own (lib/game/pledges.ts). A player writes
   // one line, so look in it for somebody the world already knows.

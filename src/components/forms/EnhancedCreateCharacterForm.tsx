@@ -9,7 +9,7 @@ import { authenticatedFetch } from '@/lib/clientAuth'
 import { foldStats, gatherStats, statLabelFor, StatKey } from '@/lib/game/statLabels'
 import { IconButton } from '@/components/ui/icon-button'
 import { archetypeLoadout, type ArchetypeCard } from '@/lib/game/archetypeLoadout'
-import { parseAdvancementTrack, startingTierKey, UNPLACED_TIER_LABEL } from '@/lib/game/advancementTrack'
+import { isBeforeRanks, NO_RANK, parseAdvancementTrack, startingTierKey, UNPLACED_TIER_LABEL } from '@/lib/game/advancementTrack'
 import { CONSEQUENCE_LABELS } from '@/lib/game/consequenceLabels'
 import { Textarea } from '@/components/ui/textarea'
 import { Select } from '@/components/ui/select'
@@ -275,6 +275,8 @@ export default function EnhancedCreateCharacterForm({
 
   const applyArchetype = (archetype: ArchetypeCard) => {
     setSelectedArchetypeId(archetype.id)
+    setStartingTierKeyChoice(archetype.startingTier ?? '')
+    setStartingCapabilityIds(archetype.startingCapabilityIds ?? [])
     const loadout = archetypeLoadout(archetype)
     setFormData(prev => ({
       ...prev,
@@ -303,6 +305,10 @@ export default function EnhancedCreateCharacterForm({
   }
 
   const clearArchetype = () => {
+    if (selectedArchetypeId) {
+      setStartingTierKeyChoice('')
+      setStartingCapabilityIds([])
+    }
     setSelectedArchetypeId(null)
   }
 
@@ -516,11 +522,11 @@ export default function EnhancedCreateCharacterForm({
   }
 
   // Matches what the server does when no rank is chosen.
-  const startsUnranked =
+  const usualTier =
     startingTierKey(track, {
       outsider: formData.originFamiliarity === 'OUTSIDER',
       hasPowers: startingCapabilityIds.length > 0,
-    }) === null
+    }) ?? NO_RANK
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
@@ -560,6 +566,7 @@ export default function EnhancedCreateCharacterForm({
                     >
                       <div className="font-medium text-myth-ink-muted mb-1">{archetype.name}</div>
                       <p className="text-xs text-myth-ink-faint">{archetype.description}</p>
+                      {archetype.startsAs && <p className="text-xs text-myth-ink-faint mt-2 italic">{archetype.startsAs}</p>}
                       {archetype.startingTie?.description && (
                         <p className="text-xs text-myth-ink-faint mt-2 italic">Starts with: {archetype.startingTie.description}</p>
                       )}
@@ -727,13 +734,15 @@ export default function EnhancedCreateCharacterForm({
                   <>
                     <Select
                       id="startingTier"
-                      value={startingTierKeyChoice}
+                      value={startingTierKeyChoice || usualTier}
                       onChange={(e) => setStartingTierKeyChoice(e.target.value)}
                     >
-                      {startsUnranked && <option value="">{UNPLACED_TIER_LABEL} — just starting out</option>}
-                      {track.tiers.map((tier, i) => (
-                        <option key={tier.key} value={i === 0 && !startsUnranked ? '' : tier.key}>
-                          {tier.label}{i === 0 && !startsUnranked ? ' — just starting out' : ''}{tier.description ? ` — ${tier.description}` : ''}
+                      {!isBeforeRanks(track.tiers[0]) && (
+                        <option value={NO_RANK}>{UNPLACED_TIER_LABEL}{usualTier === NO_RANK ? ' — just starting out' : ''}</option>
+                      )}
+                      {track.tiers.map((tier) => (
+                        <option key={tier.key} value={tier.key}>
+                          {tier.label}{tier.key === usualTier ? ' — just starting out' : ''}{tier.description ? ` — ${tier.description}` : ''}
                         </option>
                       ))}
                     </Select>

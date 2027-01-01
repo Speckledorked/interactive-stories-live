@@ -282,6 +282,8 @@ model User {
 
   campaignMemberships CampaignMembership[]
   characters          Character[]
+  deletedCharacters   DeletedCharacter[]    @relation("DeletedCharacterOwner")
+  charactersDeleted   DeletedCharacter[]    @relation("DeletedCharacterBy")
   playerActions       PlayerAction[]
   createInvites       CampaignInvite[]      @relation("InviteCreator")
   receivedInvites     CampaignInvite[]      @relation("InviteRecipient")
@@ -550,6 +552,7 @@ model Campaign {
 
   memberships      CampaignMembership[]
   characters       Character[]
+  deletedCharacters DeletedCharacter[]
   npcs             NPC[]
   factions         Faction[]
   // #373: social ties as edges rather than per-node JSON blobs.
@@ -1647,6 +1650,27 @@ model Character {
   @@index([campaignId])
   @@index([userId])
   @@index([locationId])
+}
+
+// A character somebody deleted, whole, until it can no longer be put back.
+// Not a flag on Character: some sixty places read that table, and one that
+// forgot to look at the flag would bring a deleted character back into play.
+// See lib/game/deletedCharacters.ts.
+model DeletedCharacter {
+  id          String   @id // the character's own id, kept for when it returns
+  campaignId  String
+  userId      String
+  deletedById String?
+  name        String
+  contents    Json // every row that went with it: { rows, links }
+  deletedAt   DateTime @default(now())
+
+  campaign  Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  user      User     @relation("DeletedCharacterOwner", fields: [userId], references: [id], onDelete: Cascade)
+  deletedBy User?    @relation("DeletedCharacterBy", fields: [deletedById], references: [id], onDelete: SetNull)
+
+  @@index([campaignId, deletedAt])
+  @@index([deletedAt])
 }
 
 //

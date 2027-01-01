@@ -164,6 +164,17 @@
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.06);
 }
 
+/* Shade between artwork and the text on it: dark enough everywhere that text
+ * reads over the brightest sky, heaviest on the left where the text is, so the
+ * art still shows on the right. Written in plain colours, not the theme's: an
+ * extension that recolours pages drops a shade built from variables, and the
+ * text was then lying on the bare picture. */
+.art-shade {
+  background:
+    linear-gradient(to right, rgba(11, 9, 16, 0.62), rgba(11, 9, 16, 0.1)),
+    linear-gradient(to top, rgba(11, 9, 16, 0.8), rgba(11, 9, 16, 0.5));
+}
+
 /* Dark-mode ambient vignette for TavernBackground's myth variant — a
  * subtle depth cue in place of a flat single-color fill. No-op in light
  * mode (warm parchment is already the intended flat look there). */

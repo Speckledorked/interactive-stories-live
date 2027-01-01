@@ -248,9 +248,23 @@ export function tierProgress(track: AdvancementTrack | null, tierKey: string | n
  * are on it. Seeding at creation is a real fact; inferring it at render time
  * for an arbitrary character is not.
  */
-export function startingTierKey(track: AdvancementTrack | null): string | null {
+export function startingTierKey(
+  track: AdvancementTrack | null,
+  who: { outsider?: boolean; hasPowers?: boolean } = {}
+): string | null {
   if (!track || track.tiers.length === 0) return null
+  // Somebody from another world has not earned a rank in this one. Some ladders
+  // open on a real rank ("Iron") and not on having none ("Unranked"), and there
+  // an outsider starts below the ladder, unless they arrive with powers chosen.
+  if (who.outsider && !who.hasPowers && !isBeforeRanks(track.tiers[0])) return null
   return track.tiers[0].key
+}
+
+/** Whether a rung is a name for having no rank yet. */
+function isBeforeRanks(tier: AdvancementTier): boolean {
+  return /\bun\w+ed\b|\b(no|not|non|normal|civilian|commoner|mundane|ordinary|powerless)\b/i.test(
+    `${tier.key.replace(/[-_]/g, ' ')} ${tier.label}`
+  )
 }
 
 /**

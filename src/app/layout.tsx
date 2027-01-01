@@ -37,6 +37,9 @@ export const metadata: Metadata = {
     title: 'MythOS',
     description: 'The world remembers.',
   },
+  // Dark Reader stands down when it sees this. There is a dark theme here, and
+  // recolouring it a second time drops every translucent shade on the page.
+  other: { 'darkreader-lock': 'true' },
 }
 
 export const viewport: Viewport = {

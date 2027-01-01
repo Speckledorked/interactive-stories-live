@@ -49,6 +49,28 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'outsiders-start-unranked',
+    version: '1.4',
+    date: '2027-01-01',
+    title: 'Outsiders start without a rank',
+    gist: 'A new character from another world now starts unranked and earns their first rank in the story.',
+    body: [
+      'In worlds with ranks, a new character from outside used to begin on the lowest one, as if they had already earned it. Now they begin with none.',
+      'You can still choose a rank when you build a character in detail.',
+    ],
+  },
+  {
+    id: 'readable-over-art',
+    version: '1.4',
+    date: '2027-01-01',
+    title: 'Campaign cards are easier to read',
+    gist: 'Titles and text over campaign art are now easy to read, in light and dark.',
+    body: [
+      'The text on campaign cards, and the banner above them, now has proper shading behind it, so it reads over bright pictures.',
+      'If you use the Dark Reader extension, it now leaves MythOS alone. MythOS has its own dark look, which you can choose in Settings.',
+    ],
+  },
+  {
     id: 'proper-entrances',
     version: '1.4',
     date: '2027-01-01',

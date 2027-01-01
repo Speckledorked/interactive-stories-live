@@ -718,3 +718,12 @@ describe('a turn is told once', () => {
     expect(prompt).not.toMatch(/immediate outcome|WHAT HAPPENED \(the outcome\)/i)
   })
 })
+
+describe('what a character says of themselves', () => {
+  it('is a claim, and what their sheet says is the truth', () => {
+    const prompt = buildSystemPrompt(makeRequest())
+    expect(prompt).toContain('<claims>')
+    expect(prompt).toContain('Saying it does not make it so')
+    expect(prompt).toMatch(/What is true of them is what their own lines say: Background/)
+  })
+})

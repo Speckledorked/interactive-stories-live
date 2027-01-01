@@ -361,6 +361,11 @@ export default function EnhancedCreateCharacterForm({
       const data = await response.json()
 
       if (!response.ok) {
+        // What they have filled in stays, to change or to keep as their own.
+        if (data.cardTaken) {
+          setArchetypes((cards) => cards.filter((c) => c.id !== selectedArchetypeId))
+          setSelectedArchetypeId(null)
+        }
         throw new Error(data.error || 'Failed to create character')
       }
 

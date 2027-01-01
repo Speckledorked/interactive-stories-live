@@ -158,6 +158,11 @@ export default function QuickStartCharacterForm({
 
       if (!response.ok) {
         const data = await response.json().catch(() => null)
+        if (data?.cardTaken) {
+          setArchetypes((cards) => cards.filter((c) => c.id !== card.id))
+          setChosenId(null)
+          if (archetypes.length === 1) onUnavailable()
+        }
         throw new Error(data?.error || 'That character could not be created.')
       }
 
@@ -167,7 +172,7 @@ export default function QuickStartCharacterForm({
       setError(err instanceof Error ? err.message : 'That character could not be created.')
       setSubmitting(false)
     }
-  }, [archetypes, chosenId, name, campaignId, onSuccess, router])
+  }, [archetypes, chosenId, name, campaignId, onSuccess, onUnavailable, router])
 
   if (loading) return <SpinnerBlock />
   if (archetypes.length === 0) return null

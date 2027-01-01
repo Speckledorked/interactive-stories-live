@@ -49,6 +49,17 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'one-of-each',
+    version: '1.4',
+    date: '2027-01-01',
+    title: 'No two players get the same ready-made character',
+    gist: 'Once somebody begins as a ready-made character, it is theirs, and a new one is written in its place.',
+    body: [
+      'Everyone in a campaign used to pick from the same few, so two players could end up with the same stats and gear under different names.',
+      'Now a ready-made character goes to whoever picks it first. A new and different one appears for the next player a little later.',
+    ],
+  },
+  {
     id: 'starts-that-fit',
     version: '1.4',
     date: '2027-01-01',

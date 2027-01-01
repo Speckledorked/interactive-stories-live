@@ -93,6 +93,97 @@ interface FactionForExtras {
   description: string
 }
 
+export const ARCHETYPE_SHAPE = `{
+      "name": "Evocative in-world archetype name",
+      "description": "1-2 sentence pitch a new player reads on a card",
+      "origin_familiarity": "NATIVE | NEWCOMER | OUTSIDER",
+      "suggested_stats": {"cool": 0, "hard": 0, "hot": 0, "sharp": 0, "weird": 0},
+      "starting_gear": {"weapon": "...", "armor": "...", "misc": "...", "items": [{"name": "...", "quantity": 1, "tags": ["..."]}]},
+      "starting_tie": {"kind": "debt_owed_by_character | debt_owed_to_character | faction_standing", "counterparty_type": "npc | faction", "counterparty_name": "...", "description": "...", "standing_value": 1},
+      "backstory_prompts": ["A question that helps the player write this archetype's backstory", "..."],
+      "glimpse_capability_keys": ["capability-key-from-the-list-above"],
+      "starting_rank": "label of a rank from this world's ladder, or none",
+      "starting_capability_keys": ["capability-key-from-the-list-above"]
+    }`
+
+export const ARCHETYPE_RULES = `- suggested_stats: use the 5 keys cool/hard/hot/sharp/weird with integer values -2..+3, TOTAL must equal exactly +2, at most ONE stat may be +2 or higher
+- starting_tie: reference a REAL faction from the list above when counterparty_type is "faction"; invent a fitting named NPC otherwise. kind "faction_standing" uses standing_value between -2 and +2 (a disgraced origin can start negative)
+- glimpse_capability_keys: 0-3 keys, chosen ONLY from the capability list above, never secret ones
+${START_RULES}
+- backstory_prompts: 2-3 questions each`
+
+/** One archetype as a model gave it, held to the rules. Null when it is not one. */
+export function readArchetype(
+  a: any,
+  validCapabilityKeys: Set<string>,
+  /** Lower case. */
+  factionNames: Set<string>,
+  statLabels?: GeneratedStatLabels
+): GeneratedArchetype | null {
+  if (!a?.name || !a?.description) return null
+
+  // Stats must be a legal PbtA array or we drop them (the card still
+  // works — the wizard just keeps its defaults).
+  let suggestedStats: Record<string, number> | null = null
+  if (a.suggested_stats && typeof a.suggested_stats === 'object') {
+    const candidate: Record<string, number> = {}
+    for (const key of ['cool', 'hard', 'hot', 'sharp', 'weird']) {
+      candidate[key] = Number(a.suggested_stats[key]) || 0
+    }
+    if (validateStats(candidate).valid) suggestedStats = foldStats(candidate, statLabels, true)
+  }
+
+  let startingTie: GeneratedArchetypeTie | null = null
+  const tie = a.starting_tie
+  if (
+    tie?.kind && tie?.counterparty_name && tie?.description &&
+    ['debt_owed_by_character', 'debt_owed_to_character', 'faction_standing'].includes(tie.kind) &&
+    ['npc', 'faction'].includes(tie.counterparty_type)
+  ) {
+    // A faction tie must point at a real faction — an invented one
+    // would seed a Debt/standing against nothing.
+    if (tie.counterparty_type !== 'faction' || factionNames.has(String(tie.counterparty_name).toLowerCase())) {
+      startingTie = {
+        kind: tie.kind,
+        counterparty_type: tie.counterparty_type,
+        counterparty_name: String(tie.counterparty_name),
+        description: String(tie.description),
+        ...(tie.kind === 'faction_standing'
+          ? { standing_value: Math.max(-2, Math.min(2, Number(tie.standing_value) || 1)) }
+          : {}),
+      }
+    }
+  }
+
+  return {
+    name: String(a.name),
+    description: String(a.description),
+    originFamiliarity: ['NATIVE', 'NEWCOMER', 'OUTSIDER'].includes(a.origin_familiarity)
+      ? a.origin_familiarity : 'NATIVE',
+    suggestedStats,
+    startingGear: a.starting_gear && typeof a.starting_gear === 'object' ? {
+      weapon: a.starting_gear.weapon ? String(a.starting_gear.weapon) : undefined,
+      armor: a.starting_gear.armor ? String(a.starting_gear.armor) : undefined,
+      misc: a.starting_gear.misc ? String(a.starting_gear.misc) : undefined,
+      items: Array.isArray(a.starting_gear.items)
+        ? a.starting_gear.items
+            .filter((i: any) => i?.name)
+            .map((i: any) => ({
+              name: String(i.name),
+              quantity: Math.max(1, Number(i.quantity) || 1),
+              tags: Array.isArray(i.tags) ? i.tags.map(String) : [],
+            }))
+        : undefined,
+    } : null,
+    startingTie,
+    backstoryPrompts: Array.isArray(a.backstory_prompts) ? a.backstory_prompts.map(String).slice(0, 4) : [],
+    glimpseCapabilityKeys: Array.isArray(a.glimpse_capability_keys)
+      ? a.glimpse_capability_keys.map(String).filter((k: string) => validCapabilityKeys.has(k)).slice(0, 3)
+      : [],
+    ...parseStart({ ...a, starting_capability_keys: Array.isArray(a.starting_capability_keys) ? a.starting_capability_keys.filter((k: string) => validCapabilityKeys.has(k)) : [] }),
+  }
+}
+
 export async function generateWorldExtras(
   campaignTitle: string,
   campaignDescription: string,
@@ -125,18 +216,7 @@ Produce four things as JSON:
 
 {
   "archetypes": [
-    {
-      "name": "Evocative in-world archetype name",
-      "description": "1-2 sentence pitch a new player reads on a card",
-      "origin_familiarity": "NATIVE | NEWCOMER | OUTSIDER",
-      "suggested_stats": {"cool": 0, "hard": 0, "hot": 0, "sharp": 0, "weird": 0},
-      "starting_gear": {"weapon": "...", "armor": "...", "misc": "...", "items": [{"name": "...", "quantity": 1, "tags": ["..."]}]},
-      "starting_tie": {"kind": "debt_owed_by_character | debt_owed_to_character | faction_standing", "counterparty_type": "npc | faction", "counterparty_name": "...", "description": "...", "standing_value": 1},
-      "backstory_prompts": ["A question that helps the player write this archetype's backstory", "..."],
-      "glimpse_capability_keys": ["capability-key-from-the-list-above"],
-      "starting_rank": "label of a tier from your advancement_track below, or none",
-      "starting_capability_keys": ["capability-key-from-the-list-above"]
-    }
+    ${ARCHETYPE_SHAPE}
   ],
   "corruption_theme": {
     "name": "What this universe calls its power-at-a-cost",
@@ -181,11 +261,7 @@ Produce four things as JSON:
 
 Rules for archetypes:
 - Exactly 4 archetypes, each a genuinely different way to enter this world (vary origin_familiarity across them — include at least one OUTSIDER-style entry if the universe supports newcomers)
-- suggested_stats: use the 5 keys cool/hard/hot/sharp/weird with integer values -2..+3, TOTAL must equal exactly +2, at most ONE stat may be +2 or higher
-- starting_tie: reference a REAL faction from the list above when counterparty_type is "faction"; invent a fitting named NPC otherwise. kind "faction_standing" uses standing_value between -2 and +2 (a disgraced origin can start negative)
-- glimpse_capability_keys: 0-3 keys, chosen ONLY from the capability list above, never secret ones
-${START_RULES}
-- backstory_prompts: 2-3 questions each
+${ARCHETYPE_RULES}
 
 Rules for advancement_track — read carefully:
 - tiers is this universe's RANK LADDER in ascending order, lowest first, and the lowest rung must be the state a brand-new character is in (e.g. "unranked", "civilian", "unawakened"). Only include a ladder the fiction actually has an explicit name for
@@ -253,68 +329,8 @@ Rules for locations:
     const archetypes: GeneratedArchetype[] = []
     if (Array.isArray(raw.archetypes)) {
       for (const a of raw.archetypes.slice(0, 5)) {
-        if (!a?.name || !a?.description) continue
-
-        // Stats must be a legal PbtA array or we drop them (the card still
-        // works — the wizard just keeps its defaults).
-        let suggestedStats: Record<string, number> | null = null
-        if (a.suggested_stats && typeof a.suggested_stats === 'object') {
-          const candidate: Record<string, number> = {}
-          for (const key of ['cool', 'hard', 'hot', 'sharp', 'weird']) {
-            candidate[key] = Number(a.suggested_stats[key]) || 0
-          }
-          if (validateStats(candidate).valid) suggestedStats = foldStats(candidate, statLabels, true)
-        }
-
-        let startingTie: GeneratedArchetypeTie | null = null
-        const tie = a.starting_tie
-        if (
-          tie?.kind && tie?.counterparty_name && tie?.description &&
-          ['debt_owed_by_character', 'debt_owed_to_character', 'faction_standing'].includes(tie.kind) &&
-          ['npc', 'faction'].includes(tie.counterparty_type)
-        ) {
-          // A faction tie must point at a real faction — an invented one
-          // would seed a Debt/standing against nothing.
-          if (tie.counterparty_type !== 'faction' || factionNames.has(String(tie.counterparty_name).toLowerCase())) {
-            startingTie = {
-              kind: tie.kind,
-              counterparty_type: tie.counterparty_type,
-              counterparty_name: String(tie.counterparty_name),
-              description: String(tie.description),
-              ...(tie.kind === 'faction_standing'
-                ? { standing_value: Math.max(-2, Math.min(2, Number(tie.standing_value) || 1)) }
-                : {}),
-            }
-          }
-        }
-
-        archetypes.push({
-          name: String(a.name),
-          description: String(a.description),
-          originFamiliarity: ['NATIVE', 'NEWCOMER', 'OUTSIDER'].includes(a.origin_familiarity)
-            ? a.origin_familiarity : 'NATIVE',
-          suggestedStats,
-          startingGear: a.starting_gear && typeof a.starting_gear === 'object' ? {
-            weapon: a.starting_gear.weapon ? String(a.starting_gear.weapon) : undefined,
-            armor: a.starting_gear.armor ? String(a.starting_gear.armor) : undefined,
-            misc: a.starting_gear.misc ? String(a.starting_gear.misc) : undefined,
-            items: Array.isArray(a.starting_gear.items)
-              ? a.starting_gear.items
-                  .filter((i: any) => i?.name)
-                  .map((i: any) => ({
-                    name: String(i.name),
-                    quantity: Math.max(1, Number(i.quantity) || 1),
-                    tags: Array.isArray(i.tags) ? i.tags.map(String) : [],
-                  }))
-              : undefined,
-          } : null,
-          startingTie,
-          backstoryPrompts: Array.isArray(a.backstory_prompts) ? a.backstory_prompts.map(String).slice(0, 4) : [],
-          glimpseCapabilityKeys: Array.isArray(a.glimpse_capability_keys)
-            ? a.glimpse_capability_keys.map(String).filter((k: string) => validCapabilityKeys.has(k)).slice(0, 3)
-            : [],
-          ...parseStart({ ...a, starting_capability_keys: Array.isArray(a.starting_capability_keys) ? a.starting_capability_keys.filter((k: string) => validCapabilityKeys.has(k)) : [] }),
-        })
+        const archetype = readArchetype(a, validCapabilityKeys, factionNames, statLabels)
+        if (archetype) archetypes.push(archetype)
       }
     }
 

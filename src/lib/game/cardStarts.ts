@@ -101,7 +101,7 @@ const SYSTEM = 'You place characters fairly in the world of a tabletop roleplayi
 export async function placeCards(campaignId: string): Promise<number | null> {
   const [campaign, cards] = await Promise.all([
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { universe: true, advancementTrack: true } }),
-    prisma.campaignArchetype.findMany({ where: { campaignId, startingTier: null }, select: { id: true, name: true, description: true, originFamiliarity: true } }),
+    prisma.campaignArchetype.findMany({ where: { campaignId, startingTier: null, takenAt: null }, select: { id: true, name: true, description: true, originFamiliarity: true } }),
   ])
   const track = parseAdvancementTrack(campaign?.advancementTrack)
   if (!track || track.tiers.length === 0 || cards.length === 0) return 0

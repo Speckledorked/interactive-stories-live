@@ -16,6 +16,7 @@ import { getTemplate } from '@/lib/templates/campaign-templates'
 import { resolveOrCreateLocationId } from '@/lib/game/worldUpdaters/locations'
 import { ensureContactNpcStubs } from '@/lib/wiki/contactNpcStubs'
 import { NO_RANK, parseAdvancementTrack, resolveTierKey, startingTierKey, type AdvancementTrack } from './advancementTrack'
+import { giveBackCard, takeCard } from './takenCards'
 import { UNLOCK_STARTING_PROFICIENCY } from '@/lib/game/capabilities'
 import { checkCorruptionGate, describeRefusal, hasCorruptionGate } from './corruptionGates'
 import { hasCorruptionTheme, parseCorruptionTheme } from './corruption'
@@ -330,6 +331,10 @@ export async function createCharacter(campaignId: string, userId: string, body: 
       .filter((x) => x.name.length > 2 && text.toLowerCase().includes(x.name.toLowerCase()))
       .sort((a, b) => b.name.length - a.name.length)[0]
 
+  // Last, so that nothing above can refuse a character whose card is gone.
+  const cardId = typeof body.archetypeId === 'string' && body.archetypeId ? body.archetypeId : null
+  const took = cardId !== null && (await takeCard(campaignId, cardId))
+
   const character = await prisma.character.create({
     data: {
       campaignId,
@@ -370,6 +375,9 @@ export async function createCharacter(campaignId: string, userId: string, body: 
       // empty rather than being stamped with a rank that does not exist.
       advancementTier,
     },
+  }).catch(async (error) => {
+    if (took && cardId) await giveBackCard(cardId).catch(console.error)
+    throw error
   })
 
   // Established-character loadout: capabilities the player declared as part

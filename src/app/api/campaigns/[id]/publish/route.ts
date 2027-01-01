@@ -112,7 +112,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
         select: { name: true, description: true, category: true, maxTicks: true, consequence: true },
         orderBy: { name: 'asc' },
       }),
-      prisma.campaignArchetype.findMany({ where: { campaignId }, orderBy: { name: 'asc' } }),
+      prisma.campaignArchetype.findMany({ where: { campaignId, takenAt: null }, orderBy: { name: 'asc' } }),
       prisma.move.findMany({ where: { campaignId }, orderBy: { name: 'asc' } }),
       prisma.nPC.findMany({
         where: { campaignId, isAlive: true },

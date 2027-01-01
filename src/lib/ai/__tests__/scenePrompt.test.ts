@@ -343,6 +343,23 @@ describe('buildUserPrompt — character harm/conditions/knowledge visibility (#1
     } as unknown as AIGMRequest
   }
 
+  it('says what a character wields, wears, carries and can spend', () => {
+    const prompt = buildUserPrompt(makeRequest({
+      equipment: { weapon: 'Improvised blade', armor: '', misc: 'Cracked phone' },
+      inventory: { items: [{ id: 'r1', name: 'Rations', quantity: 2 }] }, resources: { gold: 12 },
+    }))
+    expect(prompt).toContain('Weapon: Improvised blade. Wearing: ordinary clothes. Also has: Cracked phone.')
+    expect(prompt).toContain('Carrying: Rations x2 [id r1]')
+    expect(prompt).toContain('Money: 12')
+  })
+
+  it('says so when they have nothing', () => {
+    const prompt = buildUserPrompt(makeRequest({}))
+    expect(prompt).toContain('Weapon: none.')
+    expect(prompt).toContain('Carrying: nothing else')
+    expect(prompt).toContain('Money: none')
+  })
+
   it('renders current harm status when a character is hurt', () => {
     const prompt = buildUserPrompt(makeRequest({ harm: 4 }))
     expect(prompt).toMatch(/Harm: 4\/6 \(Impaired\)/)

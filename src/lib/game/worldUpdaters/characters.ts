@@ -51,6 +51,7 @@ import { checkCorruptionGate, hasCorruptionGate, describeRefusal } from '../corr
 import { checkConditionGate, describeConditionRefusal } from '../conditionGates'
 import { applyConditionTemplate, stabilizeCharacter } from '../harm'
 import { applyGrantBudget, rarityPoints } from '../itemValue'
+import { itemIndex, settleLosses, SLOTS } from '../possessions'
 import { clampGoldDelta, applyGoldDelta, spendGold } from '../economy'
 import { normalizeConsequenceList, addRecord, retireAt } from '../consequenceRecords'
 import { appendBoundedProse, MAX_CHARACTER_DESCRIPTION_CHARS } from '../textAppend'
@@ -931,10 +932,17 @@ export async function applyCharacterChanges(
       console.log(`  🧠 ${character.name} personality changed: ${personalityChange.description}`)
     }
 
+    // What was lost this turn, from either place it can be written.
+    const slotsLost: string[] = []
+    const itemsGone: string[] = []
+
     // Process equipment changes
     if (pcChange.changes.equipment_changes) {
-      const currentEquipment: any = (character.equipment as any) || {}
+      const currentEquipment: any = { ...((character.equipment as any) || {}) }
       const equipChange = pcChange.changes.equipment_changes
+      for (const slot of SLOTS) {
+        if (equipChange[slot]?.action === 'remove' && currentEquipment[slot]) slotsLost.push(currentEquipment[slot])
+      }
 
       if (equipChange.weapon) applyEquipmentSlotChange(currentEquipment, 'weapon', equipChange.weapon, character.name, '⚔️')
       if (equipChange.armor) applyEquipmentSlotChange(currentEquipment, 'armor', equipChange.armor, character.name, '🛡️')
@@ -987,11 +995,12 @@ export async function applyCharacterChanges(
       // Remove items
       if (invChange.items_remove) {
         for (const itemIdOrName of invChange.items_remove) {
-          const indexToRemove = currentInventory.items.findIndex((item: any) =>
-            item.id === itemIdOrName || item.name.toLowerCase() === itemIdOrName.toLowerCase()
-          )
+          const indexToRemove = itemIndex(currentInventory.items, itemIdOrName)
+          // Something wielded need not be listed as carried as well.
+          if (indexToRemove === -1) itemsGone.push(itemIdOrName)
           if (indexToRemove !== -1) {
             const removedItem = currentInventory.items[indexToRemove]
+            itemsGone.push(removedItem.name)
             currentInventory.items.splice(indexToRemove, 1)
             console.log(`  📦 ${character.name} lost ${removedItem.name}`)
 
@@ -1014,7 +1023,8 @@ export async function applyCharacterChanges(
       // Modify item quantities
       if (invChange.items_modify) {
         for (const modify of invChange.items_modify) {
-          const item = currentInventory.items.find((item: any) => item.id === modify.id)
+          const at = itemIndex(currentInventory.items, modify.id)
+          const item = currentInventory.items[at]
           if (item) {
             // A negative delta is "used" — apply as many units' worth of
             // 'heal' effect as were actually consumed (e.g. drinking 2
@@ -1035,8 +1045,8 @@ export async function applyCharacterChanges(
 
             // Remove item if quantity reaches 0 or below
             if (item.quantity <= 0) {
-              const index = currentInventory.items.findIndex((i: any) => i.id === modify.id)
-              currentInventory.items.splice(index, 1)
+              currentInventory.items.splice(at, 1)
+              itemsGone.push(item.name)
               console.log(`  📦 ${character.name} ran out of ${item.name}`)
             }
           }
@@ -1044,6 +1054,19 @@ export async function applyCharacterChanges(
       }
 
       updateData.inventory = currentInventory
+    }
+
+    // Put away in a bag, or drawn from one: moved, not lost.
+    const named = (names: Array<string | undefined>, name: string) => names.some((n) => n?.trim().toLowerCase() === name.trim().toLowerCase())
+    const bagged = (pcChange.changes.inventory_changes?.items_add ?? []).map((i) => i.name)
+    const drawn = SLOTS.map((slot) => pcChange.changes.equipment_changes?.[slot]).filter((c) => c && c.action !== 'remove').map((c) => c!.value)
+    const lost = slotsLost.filter((name) => !named(bagged, name))
+    const gone = itemsGone.filter((name) => !named(drawn, name))
+    if (lost.length > 0 || gone.length > 0) {
+      const carried: any = updateData.inventory ?? character.inventory
+      const settled = settleLosses((updateData.equipment ?? character.equipment ?? {}) as any, carried?.items ?? [], lost, gone)
+      updateData.equipment = settled.equipment as Prisma.InputJsonObject
+      if (carried) updateData.inventory = { ...carried, items: settled.items } as unknown as Prisma.InputJsonObject
     }
 
     // Process resource changes

@@ -16,6 +16,7 @@
 // nothing about this exchange, this roll or this scene's history goes in it.
 // scenePrompt.test.ts holds it to that.
 
+import { describePossessions } from '@/lib/game/possessions'
 import { DEPARTED_RULE } from '@/lib/game/present'
 import { LAWS, LAW_KINDS } from '@/lib/game/laws'
 import { NO_PERSONIFICATION_RULE } from './proseRules'
@@ -451,6 +452,15 @@ APPEARANCE: Use for permanent changes (lost limbs, scars, mutations, transformat
 
 PERSONALITY: Use for trauma, development, or dramatic events
 - Example: "Paranoid and suspicious after the betrayal" (append=true)
+
+POSSESSIONS: each character's Weapon, Wearing, Carrying and Money lines are ALL they have as the exchange begins. Hold the story to them.
+- When a player uses something that is not there, they do not have it. Say so inside the story in a line (a hand closing on an empty belt) and let them act with what they do have or what is in reach. Never hand it to them because they wrote it, and never stop the story to correct them
+- Small things anybody would have, or that plainly lie about the place, need no entry. A weapon, a tool, a key, a potion, money or anything that would settle the matter does
+- What they use matters to how it goes: a makeshift blade is not a soldier's sword, and no armor is no armor. Show it, without numbers
+- Whenever something is lost, taken, broken, given away, thrown and not picked up, left behind or used up, report it in the SAME response: equipment_changes "remove" for what was worn or wielded, inventory_changes for what was carried. Something picked up, bought or handed over is reported the same way. Between two player characters, report both sides
+- Putting a thing away or setting it down within reach is not losing it. Swapping weapons is "replace", and the old one goes into items_add if they keep it
+- Money is the number the engine calls gold. Call it whatever money is called here. Nobody can pay more than they have: if the price is higher, the sale does not happen, and the seller, a bargain or going without is the scene
+- Show what they have when it matters. Do not list it back to them
 
 EQUIPMENT: Track significant narrative items (lucky sword, ancestral armor)
 - "add": Found/received | "remove": Lost/destroyed | "replace": Upgraded
@@ -928,6 +938,9 @@ function buildCharactersSection(characters: WorldSummary['characters']): string 
       parts.push(`Systems this character knows exist: ${cap.knownDomains.length > 0 ? cap.knownDomains.join(', ') : 'NONE — they are ignorant of this world’s systems'}${c.origin_familiarity ? ` (origin: ${c.origin_familiarity.toLowerCase()})` : ''}`)
     }
     if (c.homeland) parts.push(`From: ${c.homeland}`)
+
+    // See POSSESSIONS in <character_changes>.
+    parts.push(...describePossessions(c))
 
     // Structured declarative knowledge (#173/#174) — distinct from
     // capabilities above (system existence + proficiency). Confirmed facts

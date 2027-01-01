@@ -478,6 +478,10 @@ export interface AIGMRequest {
       // perk/move arc budget make a perk/move evolution offer eligible
       // this scene — see advancement.ts's isEvolutionEligible. Never the
       // raw stress number.
+      // What they have on them, as stored. See lib/game/possessions.ts.
+      equipment?: unknown
+      inventory?: unknown
+      resources?: unknown
       evolution_eligible?: boolean
     }>
     /** Who is not to be written as living, and who here knows (lib/ai/theDead.ts). */

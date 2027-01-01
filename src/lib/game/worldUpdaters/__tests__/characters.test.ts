@@ -714,6 +714,40 @@ describe('applyCharacterChanges — appearance, personality, equipment', () => {
 })
 
 describe('applyCharacterChanges — inventory', () => {
+  const sheetAfter = async (had: object, changes: object) => {
+    await applyCharacterChanges(tx as any, 'camp1', 1, [{ character_name_or_id: 'char1', changes } as PcChange], [character(had)], npcRoster, noTheme, noTrack, true)
+    const { equipment, inventory } = tx.character.update.mock.calls[0][0].data
+    return { weapon: equipment?.weapon, items: inventory?.items.map((i: any) => `${i.name} x${i.quantity}`) }
+  }
+  const knife = { id: 'k', name: 'Knife', quantity: 1, tags: [] }
+
+  it('takes a lost weapon off both the hand and the bag, whichever was reported', async () => {
+    const had = { equipment: { weapon: 'Knife' }, inventory: { items: [{ ...knife }] } }
+    expect(await sheetAfter(had, { equipment_changes: { weapon: { action: 'remove', value: 'the knife' } } })).toEqual({ weapon: '', items: [] })
+    tx.character.update.mockClear()
+    expect(await sheetAfter({ ...had, inventory: { items: [{ ...knife }] } }, { inventory_changes: { items_remove: ['k'] } })).toEqual({ weapon: '', items: [] })
+  })
+
+  it('empties the hand when something only wielded is reported gone from the bag', async () => {
+    expect((await sheetAfter({ equipment: { weapon: 'Knife' }, inventory: null }, { inventory_changes: { items_remove: ['knife'] } })).weapon).toBe('')
+  })
+
+  it('does not lose a thing that was only put away or drawn', async () => {
+    expect(await sheetAfter(
+      { equipment: { weapon: 'Knife' }, inventory: { items: [] } },
+      { equipment_changes: { weapon: { action: 'remove', value: 'Knife' } }, inventory_changes: { items_add: [knife] } },
+    )).toEqual({ weapon: '', items: ['Knife x1'] })
+    tx.character.update.mockClear()
+    expect(await sheetAfter(
+      { equipment: { weapon: '' }, inventory: { items: [{ ...knife }] } },
+      { equipment_changes: { weapon: { action: 'add', value: 'Knife' } }, inventory_changes: { items_remove: ['k'] } },
+    )).toEqual({ weapon: 'Knife', items: [] })
+  })
+
+  it('throws one of several and keeps the rest, by name as well as by id', async () => {
+    expect((await sheetAfter({ inventory: { items: [{ ...knife, quantity: 3 }] } }, { inventory_changes: { items_modify: [{ id: 'knife', quantity_delta: -1 }] } })).items).toEqual(['Knife x2'])
+  })
+
   it('stacks a newly-added item onto an existing one by id', async () => {
     const roster = [character({ inventory: { items: [{ id: 'p1', name: 'Healing Potion', quantity: 1 }] } })]
     await applyCharacterChanges(tx as any, 'camp1', 1, [

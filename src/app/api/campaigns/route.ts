@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
   try {
     const user = await requireAuth(request)
     const body = await request.json()
-    const { title, description, universe, aiSystemPrompt, initialWorldSeed, templateId, loreImport, playStyle } = body
+    const { title, description, universe, aiSystemPrompt, initialWorldSeed, templateId, loreImport, playStyle, openingQuest } = body
 
     if (!title) {
       return NextResponse.json<ErrorResponse>(
@@ -143,6 +143,7 @@ export async function POST(request: NextRequest) {
       templateId: template ? template.id : null,
       validatedLore,
       ...(playStyle ? { playStyle } : {}),
+      ...(openingQuest === false ? { openingQuest } : {}),
     })
 
     // Recorded at the point of intent rather than completion, deliberately:

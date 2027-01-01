@@ -49,6 +49,19 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'opening-quest',
+    version: '1.4',
+    date: '2027-01-01',
+    title: 'A first quest that shows you around',
+    gist: 'New worlds open with somebody asking you a small favor. Doing it teaches you how the world works.',
+    body: [
+      'Playing in a world you do not know? Your first scene now opens with somebody who lives there asking for your help.',
+      'The job is small and close by, and it takes you past the things worth knowing: how power works there, who is in charge, what people are afraid of. Nobody stops to lecture you.',
+      'It is a quest like any other. It is on your Quests page, whoever asked will pay you or owe you, and you can say no.',
+      'Already know the world? Untick it when you create one. For a world nobody has played yet, whoever runs it can turn it off in Admin.',
+    ],
+  },
+  {
     id: 'scenes-are-kept',
     version: '1.4',
     date: '2027-01-01',

@@ -16,6 +16,7 @@ import { activeTexts } from '@/lib/game/consequenceRecords'
 import { loadAbsenceJournal } from '@/lib/game/absenceJournalQuery'
 import { describeJournalEntry } from '@/lib/game/absenceJournal'
 import { chatApiKey } from '@/lib/ai/provider'
+import { openOpeningQuest } from '@/lib/game/openingQuest'
 
 /**
  * #445: how many durable-record lines the opener is given.
@@ -249,6 +250,7 @@ export async function generateNewSceneIntro(campaignId: string, characterIds?: s
   // situation, so in-medias-res works there. Only the opener needs a
   // (brief) establishing beat before the hook.
   const isFirstScene = !lastScene
+  const openingQuest = isFirstScene ? await openOpeningQuest(campaignId) : null
 
   // Everything above this point is written singular ("the character") —
   // fine for a solo opener, but with more than one PC it left the AI with
@@ -285,7 +287,13 @@ export async function generateNewSceneIntro(campaignId: string, characterIds?: s
 - "Your character feels/thinks/remembers" - stay external and immersive
 
 **APPROACH:**
-Start with the character somewhere concrete and grounded - their location if one is known, otherwise a place that fits their concept and the universe. Let the reader settle into that place for a beat. Then let the hook arrive: a stranger approaches, something goes wrong, a choice presents itself. If they have enemies or goals, let those color what "wrong" or "urgent" looks like. Setup, then stakes - not stakes with no setup.${multiCharacterGuidance}
+Start with the character somewhere concrete and grounded - their location if one is known, otherwise a place that fits their concept and the universe. Let the reader settle into that place for a beat. Then let the hook arrive: a stranger approaches, something goes wrong, a choice presents itself. If they have enemies or goals, let those color what "wrong" or "urgent" looks like. Setup, then stakes - not stakes with no setup.${multiCharacterGuidance}${openingQuest ? `
+
+**THE HOOK IS THIS REQUEST:**
+${openingQuest.givenBy} needs help. ${openingQuest.description}
+What they want: ${openingQuest.objective}
+- ${openingQuest.givenBy} arrives, or is already here, and starts to ask. End before the character answers: whether to help is the player's choice
+- The player may know nothing about this world. Make it plain from context who ${openingQuest.givenBy} is, and what any unfamiliar name or word means, without stopping to explain` : ''}
 
 Example: Instead of opening on a mid-swing sword fight, write "The tavern's back room smells of tallow and spilled ale. Three days he's waited at this table, and now the door creaks open" - then let the hook follow.`
     : `**TONE & STYLE:**

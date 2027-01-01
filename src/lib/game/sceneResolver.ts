@@ -931,6 +931,11 @@ export async function createNewScene(campaignId: string, characterIds?: string[]
   // Chosen before the row exists so the opening's AI cost is recorded
   // against this scene and billed with its first turn.
   const sceneId = randomUUID()
+  if (nextSceneNumber === 1) {
+    const { prepareOpeningQuest } = await import('./openingQuest')
+    await prepareOpeningQuest(campaignId, characterIds, sceneId)
+      .catch((error) => console.error('⚠️  Opening quest failed (non-critical):', error))
+  }
   console.log('🤖 Generating scene intro...')
   const sceneIntro = await generateNewSceneIntro(campaignId, characterIds, sceneId)
 

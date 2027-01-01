@@ -26,6 +26,10 @@ export async function PATCH(
       return NextResponse.json({ error: 'Unknown play style' }, { status: 400 })
     }
 
+    if (body.openingQuest !== undefined && typeof body.openingQuest !== 'boolean') {
+      return NextResponse.json({ error: 'openingQuest must be true or false' }, { status: 400 })
+    }
+
     // Update AI settings
     const contentModerationLevel = body.contentModerationLevel === 'strict' ? 'strict' : 'standard'
     const campaign = await prisma.campaign.update({
@@ -35,6 +39,7 @@ export async function PATCH(
         initialWorldSeed: body.initialWorldSeed,
         contentModerationLevel,
         playStyle: body.playStyle,
+        openingQuest: body.openingQuest,
       },
       select: {
         id: true,
@@ -42,6 +47,7 @@ export async function PATCH(
         initialWorldSeed: true,
         contentModerationLevel: true,
         playStyle: true,
+        openingQuest: true,
       },
     })
 

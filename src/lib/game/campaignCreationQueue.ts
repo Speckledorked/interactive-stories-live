@@ -51,6 +51,7 @@ export interface CampaignCreationInput {
   templateId: string | null
   validatedLore: ValidatedLoreImport | null
   playStyle?: PlayStyleKey
+  openingQuest?: boolean
 }
 
 export type CreationStage = 'QUEUED' | 'WORLD' | 'DETAILS' | 'SEEDING' | 'DONE'
@@ -144,6 +145,7 @@ export async function processCampaignCreationJob(jobId: string): Promise<Process
       template: input.templateId ? getTemplate(input.templateId) ?? null : null,
       validatedLore: input.validatedLore,
       playStyle: input.playStyle,
+      openingQuest: input.openingQuest,
       userId: job.userId,
       onStage: async (stage) => {
         await prisma.campaignCreationJob.update({ where: { id: jobId }, data: { stage } })

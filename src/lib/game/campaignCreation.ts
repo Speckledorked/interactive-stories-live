@@ -81,6 +81,8 @@ export interface CreateCampaignInput {
   userId: string
   /** The creator's own choice. Absent means use the one that suits the world. */
   playStyle?: PlayStyleKey
+  /** Absent means yes. */
+  openingQuest?: boolean
   /**
    * #493: called as each phase begins, so the creation job can record which
    * one is running and the modal can say something truer than "Building
@@ -260,6 +262,7 @@ export async function createCampaign(input: CreateCampaignInput) {
         aiSystemPrompt: resolvedSystemPrompt,
         initialWorldSeed: resolvedWorldSeed,
         playStyle: playStyle.key,
+        openingQuest: input.openingQuest,
         ...(preGenerated?.seas ? { mapSeas: preGenerated.seas as Prisma.InputJsonValue } : {}),
         worldName: preGenerated?.worldName,
         statLabels: (generatedStatLabels as object | undefined) || undefined,

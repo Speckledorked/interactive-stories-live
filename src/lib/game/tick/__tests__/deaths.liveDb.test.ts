@@ -55,8 +55,13 @@ describeIfDb('deaths in the world (real database)', { timeout: 40_000 }, () => {
     }])
     return {
       campaignId, hero, ash, thorn, marek, vess, ford, inn, ctx, battle,
-      /** Fight until somebody falls, or for as long as asked. */
-      fight: async (from: number, turns = 120): Promise<{ changes: WorldChange[]; turn: number }> => {
+      /**
+       * Fight until somebody falls, or for as long as asked. Somebody close to
+       * a player dies at half the odds, and the roll hangs on ids that differ
+       * every run: 120 battles spared Marek about once in 1,700 runs. 500
+       * never will.
+       */
+      fight: async (from: number, turns = 500): Promise<{ changes: WorldChange[]; turn: number }> => {
         for (let turn = from; turn < from + turns; turn++) {
           await battle(turn - 1)
           const { changes } = await tickDeaths(ctx(turn))

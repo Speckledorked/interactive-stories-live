@@ -137,12 +137,12 @@ export default function CampaignsPage() {
             proven pattern exactly rather than a bespoke side-by-side
             layout, so the text is always sized by content, never pushed
             out of view by the art. */}
-        <div className="relative overflow-hidden rounded-lg border border-myth-border bg-myth-surface">
+        <div data-theme={backdropUrl ? 'dark' : undefined} className="relative overflow-hidden rounded-lg border border-myth-border bg-myth-surface">
           {backdropUrl && (
             <>
               {/* eslint-disable-next-line @next/next/no-img-element -- no next/image remote-host config exists yet; matches CampaignHero.tsx's convention. */}
               <img src={backdropUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
-              <div className="absolute inset-0 bg-gradient-to-t from-myth-canvas via-myth-canvas/75 to-myth-canvas/20" />
+              <div className="art-shade absolute inset-0" />
             </>
           )}
           <div className={`relative flex flex-wrap items-start justify-between gap-4 px-6 ${backdropUrl ? 'py-10 sm:py-14' : 'py-8'}`}>

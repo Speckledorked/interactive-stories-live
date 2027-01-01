@@ -69,6 +69,19 @@ describe('resolveTierKey keeps the ladder closed', () => {
 })
 
 describe('startingTierKey', () => {
+  it('leaves an outsider unranked when the ladder opens on a real rank', () => {
+    const ranks = parseAdvancementTrack({ tiers: [{ key: 'iron', label: 'Iron Rank' }, { key: 'bronze', label: 'Bronze Rank' }], slotGroups: [] })
+    expect(startingTierKey(ranks, { outsider: true })).toBeNull()
+    expect(startingTierKey(ranks, { outsider: true, hasPowers: true })).toBe('iron')
+    expect(startingTierKey(ranks)).toBe('iron')
+  })
+
+  it('puts an outsider on a first rung that means having no rank', () => {
+    expect(startingTierKey(LADDER, { outsider: true })).toBe('normal')
+    const un = parseAdvancementTrack({ tiers: [{ key: 'a', label: 'Unawakened' }, { key: 'b', label: 'Adept' }], slotGroups: [] })
+    expect(startingTierKey(un, { outsider: true })).toBe('a')
+  })
+
   it('is the lowest rung', () => {
     expect(startingTierKey(LADDER)).toBe('normal')
   })

@@ -9,7 +9,7 @@ import { authenticatedFetch } from '@/lib/clientAuth'
 import { foldStats, gatherStats, statLabelFor, StatKey } from '@/lib/game/statLabels'
 import { IconButton } from '@/components/ui/icon-button'
 import { archetypeLoadout, type ArchetypeCard } from '@/lib/game/archetypeLoadout'
-import { parseAdvancementTrack } from '@/lib/game/advancementTrack'
+import { parseAdvancementTrack, startingTierKey, UNPLACED_TIER_LABEL } from '@/lib/game/advancementTrack'
 import { CONSEQUENCE_LABELS } from '@/lib/game/consequenceLabels'
 import { Textarea } from '@/components/ui/textarea'
 import { Select } from '@/components/ui/select'
@@ -515,6 +515,13 @@ export default function EnhancedCreateCharacterForm({
     }))
   }
 
+  // Matches what the server does when no rank is chosen.
+  const startsUnranked =
+    startingTierKey(track, {
+      outsider: formData.originFamiliarity === 'OUTSIDER',
+      hasPowers: startingCapabilityIds.length > 0,
+    }) === null
+
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       {error && (
@@ -723,9 +730,10 @@ export default function EnhancedCreateCharacterForm({
                       value={startingTierKeyChoice}
                       onChange={(e) => setStartingTierKeyChoice(e.target.value)}
                     >
+                      {startsUnranked && <option value="">{UNPLACED_TIER_LABEL} — just starting out</option>}
                       {track.tiers.map((tier, i) => (
-                        <option key={tier.key} value={i === 0 ? '' : tier.key}>
-                          {tier.label}{i === 0 ? ' — just starting out' : ''}{tier.description ? ` — ${tier.description}` : ''}
+                        <option key={tier.key} value={i === 0 && !startsUnranked ? '' : tier.key}>
+                          {tier.label}{i === 0 && !startsUnranked ? ' — just starting out' : ''}{tier.description ? ` — ${tier.description}` : ''}
                         </option>
                       ))}
                     </Select>

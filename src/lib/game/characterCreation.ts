@@ -296,10 +296,9 @@ export async function createCharacter(campaignId: string, userId: string, body: 
     select: { advancementTrack: true },
   })
   const track = parseAdvancementTrack(campaignTrack?.advancementTrack)
-  // A claimed rung resolves against the declared ladder or falls back to the
-  // bottom — never stored raw, never invented. Ladderless campaigns stay null.
-  const advancementTier = resolveTierKey(track, body.advancementTier) ?? startingTierKey(track)
-
+  // A claimed rung resolves against the declared ladder or falls back to where
+  // a beginner stands — never stored raw, never invented. Ladderless campaigns
+  // stay null, and so does an outsider nobody has ranked yet.
   // Validate the starting-capability selection BEFORE creating anything, so a
   // rejected loadout leaves no half-made character behind.
   const startingCapabilities = await resolveStartingCapabilities(
@@ -307,6 +306,12 @@ export async function createCharacter(campaignId: string, userId: string, body: 
     track,
     body.startingCapabilityIds
   )
+  const advancementTier =
+    resolveTierKey(track, body.advancementTier) ??
+    startingTierKey(track, {
+      outsider: originFamiliarity === 'OUTSIDER',
+      hasPowers: startingCapabilities.length > 0,
+    })
 
   // Promises are tracked on their own (lib/game/pledges.ts). A player writes
   // one line, so look in it for somebody the world already knows.

@@ -63,6 +63,8 @@ export function CampaignChronicleCard({
 
   return (
     <div
+      // Text on artwork is light on dark in both themes, like CampaignHero.
+      data-theme={hasImage ? 'dark' : undefined}
       onClick={onEnter}
       role="button"
       tabIndex={0}
@@ -84,11 +86,11 @@ export function CampaignChronicleCard({
         <>
           {/* eslint-disable-next-line @next/next/no-img-element -- no next/image remote-host config exists yet; matches CampaignHero.tsx's convention. */}
           <img src={heroImageUrl!} alt="" className="absolute inset-0 h-full w-full object-cover" />
-          <div className="absolute inset-0 bg-gradient-to-t from-myth-canvas via-myth-canvas/75 to-myth-canvas/10" />
+          <div className="art-shade absolute inset-0" />
         </>
       ) : (
-        <div aria-hidden className="pointer-events-none absolute -right-6 top-1/2 -translate-y-1/2">
-          <BannerIcon className="h-28 w-28 text-myth-ink-faint/15" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-5 -right-6 opacity-[0.12]">
+          <BannerIcon className="h-28 w-28 text-myth-ink-faint" />
         </div>
       )}
 

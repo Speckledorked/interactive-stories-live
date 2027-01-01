@@ -16,7 +16,7 @@
 // include this directory).
 
 import { describe, it, expect } from 'vitest'
-import { RELEASE_NOTES, latestReleaseNotes, releaseNotesByDay } from '../releaseNotes'
+import { RELEASE_NOTES, latestReleaseNotes, releaseNotesByDay, gistOf } from '../releaseNotes'
 
 describe('release notes registry', () => {
   it('has entries at all', () => {
@@ -74,5 +74,11 @@ describe('releaseNotesByDay', () => {
   it('emits each day once, newest first', () => {
     const days = releaseNotesByDay().map((d) => d.date)
     expect(days).toEqual([...new Set(days)].sort().reverse())
+  })
+})
+
+describe('gistOf', () => {
+  it('is short enough for a panel', () => {
+    for (const note of RELEASE_NOTES) expect(gistOf(note).length, note.id).toBeLessThanOrEqual(180)
   })
 })

@@ -34,6 +34,8 @@ export interface ReleaseNote {
   /** ISO YYYY-MM-DD. The day it is shown under; ordering comes from array position. */
   date: string
   title: string
+  /** One short line for the what's-new panel. Defaults to the first sentence of the body. */
+  gist?: string
   body: string[]
 }
 
@@ -41,6 +43,9 @@ export interface ReleaseNote {
  * Newest first. Order here IS the order shown — deliberately not sorted by
  * date at render time, because two things that shipped the same day still
  * have a most-important one, and only a person can say which.
+ *
+ * A new entry goes at the very top. People are shown what sits above the last
+ * one they saw, so anything slipped in lower down is never announced.
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
@@ -48,6 +53,7 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     version: '1.4',
     date: '2027-01-01',
     title: 'People ask for your help',
+    gist: 'When a road closes, a town burns or a friend dies, somebody you know of may come asking for help.',
     body: [
       'When the world goes wrong for somebody you know of, they may ask you to do something about it: a road that has closed, a town in ruins, people fleeing, a war they did not start, a friend who died, stores that have run out.',
       'Your Quests page shows who is asking, what for, and what happened to make them ask. Open the reason to follow it back.',
@@ -60,9 +66,11 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     id: 'shorter-updates',
     version: '1.4',
     date: '2027-01-01',
-    title: 'A shorter updates page',
+    title: 'Catch up at a glance',
+    gist: 'This panel: what changed while you were gone, once, in short.',
     body: [
-      'Updates are now one a day. Open a day for its changes, and a change to read about it.',
+      'When you open the game after something has changed, a short panel tells you what. You see it once, on whichever device you open first.',
+      'The updates page is shorter too: one update a day. Open a day for its changes, and a change to read about it.',
     ],
   },
   {
@@ -70,6 +78,7 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     version: '1.4',
     date: '2026-12-31',
     title: 'Shortages cost you',
+    gist: 'Closed roads, fighting and empty stores now make things scarce, and scarce things cost more.',
     body: [
       'What a place is short of now comes from what is happening to it: the roads its goods come in by, the damage it has taken, fighting, the weather, and how the stores of whoever holds it are doing.',
       'Shortages reach your purse. If the mine town is under siege, iron costs more at the end of its road, and the smith will tell you why. When things get bad enough there is none to buy at any ordinary stall, and you will have to find another way. What you carry of it is worth more too.',
@@ -132,6 +141,7 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     version: '1.4',
     date: '2026-12-31',
     title: 'Laws you can feel',
+    gist: 'Curfews, dues, closed borders and calls to arms now shape the place you are in, and breaking them costs you.',
     body: [
       'The law where you are standing now shows. Under martial law there are patrols and a curfew. Under heavy dues there are collectors at the gate. Behind closed borders, strangers get questions.',
       'You can break the law, but it is harder with its keepers about, and being caught costs you with whoever made it. Leaders and people they trust are let past.',
@@ -144,6 +154,7 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     version: '1.4',
     date: '2026-12-31',
     title: 'Secrets can be used against people',
+    gist: 'Somebody who knows a damaging secret can now use it against its owner, and so can you.',
     body: [
       'Somebody who knows a damaging secret no longer only keeps it or spreads it. They can hold it over whoever it would hurt, for money, a law, their seat, peace, or another secret.',
       'You can do it too, in a scene. And somebody can do it to you: you will hear what they want, and you answer in a scene. Saying nothing counts as a no.',
@@ -156,6 +167,7 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     version: '1.4',
     date: '2026-12-31',
     title: 'What leaders hear shapes everything',
+    gist: 'Leaders now act on what they have heard, true or not, in more than just war.',
     body: [
       'Leaders already went to war on what they had heard. Now they do everything else on it too, true or not.',
       'Spread word that somebody is falling apart and their allies may drop them, refuse to lend to them, or turn on them. Spread word that they are thriving and an enemy may leave them alone, or a stranger may make friends.',
@@ -167,6 +179,7 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     version: '1.4',
     date: '2026-12-31',
     title: 'Write to the faction you lead',
+    gist: 'Lead a faction from afar: write to your people, and wait for the letter to arrive.',
     body: [
       'Away from your people? Write them a letter on your faction\'s page, in your own words. Lay down a law, answer somebody, move the army, or just ask how things are.',
       'It takes as long as the road does. Somebody opens it, does what they can, and writes back as themselves, so a loyal steward and a resentful captain will not answer alike.',
@@ -213,6 +226,7 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     version: '1.4',
     date: '2026-12-31',
     title: 'The ground matters, and armies meet on it',
+    gist: 'Mountains, swamp and snow slow armies down, and armies that meet on the road now fight.',
     body: [
       'Mountains, swamp and snow are slow to cross. Journeys, marches, news and trade all take longer over rough ground, and bad weather closes the high and wild roads first.',
       'Whoever holds a hill fort or a mountain pass is harder to drive out of it.',
@@ -403,6 +417,7 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     version: '1.4',
     date: '2026-12-31',
     title: 'Your word now costs something',
+    gist: 'Promises are now made to somebody, and keeping or breaking one changes how they see you.',
     body: [
       'A promise your character makes is now made to somebody. Their sheet shows who it was given to, when it is due on this world\'s calendar, and how the old ones ended.',
       'Keep it and that person trusts you more. Break it and they hold it against you, and so may the people they answer to. An oath weighs more than something said in passing.',
@@ -471,6 +486,7 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     version: '1.4',
     date: '2026-12-31',
     title: 'The world takes sides, and so do you',
+    gist: 'Helping one faction now costs you something with its enemies.',
     body: [
       'Helping one faction used to change nothing with its enemies. Now, once it is plain whose side you are on, word gets around: their allies warm to you and their rivals cool. Make a real enemy and the people who hate them start to look at you differently too.',
       'Quests notice the world as well. If the person who asked for a job dies, someone in their faction may take it over. If nobody is left who can, the reward they promised goes with them, and it is up to you whether the job is still worth doing.',
@@ -482,6 +498,7 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     version: '1.4',
     date: '2026-12-31',
     title: 'Towns can come back',
+    gist: 'A town wrecked by war can now be rebuilt.',
     body: [
       'A town wrecked by war is no longer finished. Whoever holds it will pay to rebuild it once the fighting stops, as long as they are in decent shape themselves.',
       'When it is fit to live in again, the people who fled start coming home, and that includes the ones you know by name.',
@@ -493,6 +510,7 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     version: '1.4',
     date: '2026-12-31',
     title: 'Rumors start wars, and grudges outlive them',
+    gist: 'Rumors can start wars now, and the grudges outlive them.',
     body: [
       'Leaders now act on what they have heard, whether or not it is true. If word reaches one that a rival is falling apart, that may be all the encouragement they need. You can be the one who starts the talk.',
       'Friendships and grudges between people have a life of their own too. Two leaders who once fought will not rush into an alliance because it suits their factions this week, and two who are friends will put up with more from each other.',
@@ -860,4 +878,18 @@ export function releaseNotesByDay(): { version: string; date: string; notes: Rel
     else days.push({ version: note.version, date: note.date, notes: [note] })
   }
   return days
+}
+
+/** The one line a note is announced with. */
+export const gistOf = (note: ReleaseNote): string => note.gist ?? note.body[0].split(/(?<=[.!?])\s/)[0]
+
+/**
+ * What somebody has not been shown yet, newest first. An account with no
+ * record is shown what came after the day it was made.
+ */
+export function notesSince(lastSeen: string | null, joined: Date): readonly ReleaseNote[] {
+  const at = lastSeen === null ? -1 : RELEASE_NOTES.findIndex((n) => n.id === lastSeen)
+  if (at >= 0) return RELEASE_NOTES.slice(0, at)
+  const day = joined.toISOString().slice(0, 10)
+  return RELEASE_NOTES.filter((n) => n.date > day)
 }

@@ -10,7 +10,7 @@ import { PaymentNotice } from '@/components/PaymentNotice'
 import { TopUpPicker } from '@/components/TopUpPicker'
 import { authenticatedFetch, isAuthenticated, getUser, setLastCampaignId } from '@/lib/clientAuth'
 import { pusherClient } from '@/lib/pusher'
-import { pluralize, truncateWithEllipsis } from '@/lib/format'
+import { truncateWithEllipsis } from '@/lib/format'
 import { acceptsPlayerActions } from '@/lib/game/sceneLifecycle'
 import type { MapData } from '@/lib/maps/map-service'
 import AILoadingState from '@/components/scene/AILoadingState'
@@ -49,6 +49,7 @@ import { Timeline, TimelineItem } from '@/components/ui/timeline'
 import { UI_ICONS } from '@/lib/ui/icons'
 import { HEADER_OFFSET_SUBROW } from '@/components/tavern/headerOffset'
 import { TOUCH_HEIGHT } from '@/components/ui/styles'
+import { freeCharacters, groupsByPlace, inWords, stillToAct, whereEverybodyIs, type PartyMember } from '@/lib/game/party'
 import { campaignChannel } from '@/lib/realtime/channels'
 
 // Whether `characterId` may act in `scene` — participants is null for a
@@ -111,6 +112,18 @@ const SUGGESTION_ICONS: Record<ActionSuggestion['kind'], React.ComponentType<{ c
   observe: Eye,
 }
 
+// Typed so a field read off the wrong level fails to compile; this was `any`
+// holding the whole response, and half the page quietly read undefined.
+interface StoryCampaign {
+  title: string
+  characters?: PartyMember[]
+  locations?: { id: string; name: string }[]
+  clocks?: any[]
+  timeline?: any[]
+  worldMeta?: { currentInGameDate?: string | null } | null
+  sceneImageGenerationEnabled?: boolean
+}
+
 const SAVED_TURN_CHECK_MS = 60_000
 
 export default function StoryPage() {
@@ -118,7 +131,8 @@ export default function StoryPage() {
   const params = useParams()
   const campaignId = params.id as string
 
-  const [campaign, setCampaign] = useState<any>(null)
+  const [campaign, setCampaign] = useState<StoryCampaign | null>(null)
+  const [userRole, setUserRole] = useState<string | null>(null)
   const [activeScenes, setActiveScenes] = useState<any[]>([])
   const [resolvedScenes, setResolvedScenes] = useState<any[]>([])
   const [userCharacters, setUserCharacters] = useState<any[]>([])
@@ -186,7 +200,7 @@ export default function StoryPage() {
   const [turnSaved, setTurnSaved] = useState(false)
 
   const user = getUser()
-  const isAdmin = campaign?.userRole === 'ADMIN'
+  const isAdmin = userRole === 'ADMIN'
 
   // The scene(s) the viewer's selected character can actually act in.
   // Picking activeScenes[0] unconditionally (the old behavior) broke down
@@ -202,34 +216,11 @@ export default function StoryPage() {
   // otherwise just the one they've got.
   const currentScene = availableScenes.find(s => s.id === activeSceneId) ?? availableScenes[0] ?? null
 
-  // Split-party detection: living characters not already tied up in an
-  // active scene, grouped by currentLocation. A character with no
-  // location set is excluded from auto-grouping entirely — there's
-  // nothing to cluster them by, so they're left for the table to place
-  // manually via the existing Character-Focused option. 2+ groups means
-  // the party is genuinely split; the location engine never routes this
-  // automatically (see help copy) — a player has to explicitly choose it.
-  const locationGroups = useMemo(() => {
-    const busyIds = new Set(
-      activeScenes.flatMap(scene => (scene.participants as any)?.characterIds || [])
-    )
-    // Grouped by the stable locationId when a character has one resolved,
-    // falling back to the trimmed currentLocation string otherwise — two
-    // characters whose location text merely differs in casing/wording
-    // ("the Docks" vs "The Docks District") but share the same resolved
-    // Location row are still recognized as being in the same place. See
-    // #425 — Location stored as free text alongside the FK.
-    const groups = new Map<string, { label: string; characters: any[] }>()
-    for (const c of campaign?.characters || []) {
-      if (c.isAlive === false || busyIds.has(c.id)) continue
-      const loc = (c.currentLocation || '').trim()
-      if (!loc) continue
-      const key = c.locationId || loc
-      if (!groups.has(key)) groups.set(key, { label: loc, characters: [] })
-      groups.get(key)!.characters.push(c)
-    }
-    return groups
-  }, [activeScenes, campaign])
+  // Two or more groups means the party is apart. Nothing splits it on its
+  // own: the table chooses to.
+  const party = useMemo(() => campaign?.characters ?? [], [campaign])
+  const free = useMemo(() => freeCharacters(party, activeScenes), [party, activeScenes])
+  const placeGroups = useMemo(() => groupsByPlace(free), [free])
 
   // Command palette context
   const { setContext, registerAction } = useCommandPalette()
@@ -253,7 +244,8 @@ export default function StoryPage() {
         // Nobody plays them any more, so no scene or turn order can need them.
         campData.campaign.characters = campData.campaign.characters.filter((c: any) => !c.away)
       }
-      setCampaign(campData)
+      setCampaign(campData.campaign)
+      setUserRole(campData.userRole)
       setLastCampaignId(campaignId)
 
       // Load active scenes
@@ -370,7 +362,7 @@ export default function StoryPage() {
     if (!currentScene?.id) return
     setEnablingTurnOrder(true)
     try {
-      const participants = (campaign?.campaign?.characters || [])
+      const participants = (campaign?.characters || [])
         .filter((c: any) => c.isAlive !== false)
         .map((c: any) => ({ userId: c.userId, characterId: c.id, name: c.name }))
 
@@ -807,33 +799,37 @@ export default function StoryPage() {
     }
   }
 
-  // One scene per location group — each group is disjoint by construction
-  // (locationGroups already excludes anyone already in an active scene),
-  // so these calls never conflict with each other or with start-scene's
-  // own overlap check.
+  // One scene per place. The groups never overlap, so these cannot conflict
+  // with each other or with start-scene's own check.
   const handleStartSplitPartyScenes = async () => {
     setError('')
     setSuccess('')
     setStartingScene(true)
     try {
-      for (const { characters } of locationGroups.values()) {
+      for (const { characters } of placeGroups) {
         const response = await authenticatedFetch(
           `/api/campaigns/${campaignId}/start-scene`,
           {
             method: 'POST',
-            body: JSON.stringify({ characterIds: characters.map((c: any) => c.id) })
+            body: JSON.stringify({ characterIds: characters.map((c) => c.id) })
           }
         )
         if (!response.ok) {
           const data = await response.json()
-          throw new Error(data.error || 'Failed to start a split scene')
+          if (response.status === 402) {
+            setInsufficientFundsDetails(data.details || 'You need to add funds to start a scene.')
+            setShowInsufficientFunds(true)
+            return
+          }
+          throw new Error(data.error || 'Failed to start a scene')
         }
       }
-      setSuccess(`Started ${locationGroups.size} scenes, one per location.`)
-      await loadData()
+      setSuccess('Each place now has its own scene.')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to start split scenes')
+      setError(err instanceof Error ? err.message : 'Failed to start the scenes')
     } finally {
+      // Even when one fails: the ones before it have started.
+      await loadData()
       setStartingScene(false)
     }
   }
@@ -848,15 +844,6 @@ export default function StoryPage() {
       return
     }
     handleStartNewScene(selectedSceneCharacters)
-  }
-
-  const handleFullPartyScene = () => {
-    const allCharacterIds = campaign?.characters?.map((c: any) => c.id) || []
-    if (allCharacterIds.length === 0) {
-      setError('No characters available')
-      return
-    }
-    handleStartNewScene(allCharacterIds)
   }
 
   const toggleCharacterSelection = (characterId: string) => {
@@ -1087,7 +1074,7 @@ export default function StoryPage() {
     <TavernPage>
       <TavernHeader
         backHref={`/campaigns/${campaignId}`}
-        title={campaign?.campaign?.title || 'Story'}
+        title={campaign?.title || 'Story'}
         campaignId={campaignId}
         isAdmin={isAdmin}
         subrow={
@@ -1143,25 +1130,22 @@ export default function StoryPage() {
             </div>
           )}
 
-          {/* Split party — shown to every player (there is no human GM;
-              anyone can start scenes), independent of whichever character
-              is selected: the party can be split even when the viewer's
-              own character already has a scene to look at. */}
-          {locationGroups.size >= 2 && (
-            <div className="rounded-lg border border-myth-warn/30 bg-myth-warn/10 p-5">
-              <h3 className="font-display text-myth-ink mb-1">Your party is split</h3>
-              <p className="text-sm text-myth-ink-muted mb-3">
-                {Array.from(locationGroups.values())
-                  .map(({ label, characters }) => `${characters.map((c: any) => c.name).join(', ')} at ${label}`)
-                  .join(' · ')}
+          {/* The party is apart. Shown to every player, whoever they have
+              selected: anyone can start scenes. Not before the first scene,
+              which is what brings them together. */}
+          {placeGroups.length >= 2 && resolvedScenes.length > 0 && (
+            <div className="border-l-2 border-myth-border-strong py-1 pl-4">
+              <p className="text-sm italic text-myth-ink-muted">
+                {whereEverybodyIs(placeGroups, campaign?.locations ?? [], user?.id)}
               </p>
-              <Button
-                variant="secondary"
+              <button
+                type="button"
                 onClick={handleStartSplitPartyScenes}
                 disabled={startingScene}
+                className={`${TOUCH_HEIGHT} text-sm text-myth-accent underline-offset-4 hover:underline disabled:opacity-50`}
               >
-                {startingScene ? 'Starting…' : `Start ${locationGroups.size} scenes, one per location`}
-              </Button>
+                {startingScene ? 'Opening the scenes…' : 'Follow each of them in a scene of their own'}
+              </button>
             </div>
           )}
 
@@ -1187,7 +1171,7 @@ export default function StoryPage() {
                   {selectedCharacterId && !canParticipateInScene(scene, selectedCharacterId, availableScenes) && (
                     <Lock className="h-3.5 w-3.5 flex-shrink-0 opacity-60" />
                   )}
-                  {sceneTabLabel(scene, campaign?.characters || [])}
+                  {sceneTabLabel(scene, party)}
                 </button>
               ))}
             </div>
@@ -1655,35 +1639,24 @@ export default function StoryPage() {
                       Only force-resolve (a rescue tool for a lost
                       auto-resolve) stays host-only. */}
                   {acceptsPlayerActions(scene) && (() => {
-                    const participants = scene.participants as any
-                    const hasDefinedParticipants = participants?.scoped === true
-                    const submittedUserIds = new Set((scene.playerActions || []).map((a: any) => a.userId))
-                    // An open scene has no explicit roster, so its "whole
-                    // party" is every living character in the campaign —
-                    // same rule the backend uses to decide when to
-                    // auto-resolve (see scene/route.ts).
-                    const participantUserIds = hasDefinedParticipants
-                      ? (participants?.userIds || [])
-                      : [...new Set((campaign?.characters || []).filter((c: any) => c.isAlive !== false).map((c: any) => c.userId))]
-                    const allParticipantsSubmitted = participantUserIds.length > 0 && participantUserIds.every((uid: string) => submittedUserIds.has(uid))
+                    const waiting = stillToAct(scene, party)
+                    const allParticipantsSubmitted = waiting.length === 0 && (scene.playerActions || []).length > 0
 
                     return (
                       <div className={`rounded-lg border p-5 ${allParticipantsSubmitted ? 'bg-myth-good/10 border-myth-good/30' : 'bg-myth-info/10 border-myth-info/30'}`}>
                         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
                           <div className="flex-1">
-                            <p className={`text-sm font-medium mb-1 ${allParticipantsSubmitted ? 'text-myth-good' : 'text-myth-info'}`}>
-                              Scene Controls
-                            </p>
-                            <p className="text-myth-ink-muted text-xs mb-2">
-                              {(scene.playerActions || []).length} action(s) submitted. Current exchange: {scene.currentExchange ?? 0}
-                            </p>
                             {allParticipantsSubmitted ? (
-                              <p className="text-myth-good text-xs mb-1">
-                                Everyone has submitted — resolution starts on its own.
+                              <p className="text-myth-good text-sm">
+                                Everyone has acted. The story moves on by itself.
+                              </p>
+                            ) : waiting.length === 0 ? (
+                              <p className="text-myth-ink-muted text-sm">
+                                Nobody here is able to act. End the scene to go on.
                               </p>
                             ) : (
-                              <p className="text-myth-ink-faint text-xs">
-                                <Hourglass className="mr-1 inline h-3 w-3 align-[-0.1em]" />Waiting for {participantUserIds.length - submittedUserIds.size} more player(s). The scene resolves automatically when everyone has acted.
+                              <p className="text-myth-ink-muted text-sm">
+                                <Hourglass className="mr-1 inline h-3 w-3 align-[-0.1em]" />Waiting on {inWords(waiting.map((c) => c.name))}. The story moves on once everyone has acted.
                               </p>
                             )}
                           </div>
@@ -1791,12 +1764,12 @@ export default function StoryPage() {
                         )}
                       </Button>
 
-                      {resolvedScenes.length > 0 && campaign?.characters?.length > 0 && (
+                      {resolvedScenes.length > 0 && free.length > 1 && (
                         <Button
                           variant="ghost" size="sm" className="w-full"
                           onClick={() => setShowSceneOptions(true)}
                         >
-                          More scene options…
+                          Choose who the next scene follows
                         </Button>
                       )}
 
@@ -1807,12 +1780,12 @@ export default function StoryPage() {
                       )}
                     </>
                   ) : (
-                    <div className="bg-myth-surface-sunken rounded-lg border border-myth-border p-6 space-y-4">
+                    <div className="bg-myth-surface-sunken rounded-lg border border-myth-border p-6">
                       <div className="flex items-center justify-between mb-4">
-                        <h3 className="font-display text-myth-ink text-lg">Scene Creation Options</h3>
+                        <h3 className="font-display text-myth-ink text-lg">Who does the next scene follow?</h3>
                         <IconButton
                           icon={X}
-                          label="Close scene creation options"
+                          label="Close"
                           size="sm"
                           onClick={() => {
                             setShowSceneOptions(false)
@@ -1821,55 +1794,9 @@ export default function StoryPage() {
                         />
                       </div>
 
-                      {/* Option 1: Continue Story */}
-                      <div className="space-y-2">
-                        <Button
-                          variant="primary" fullWidth
-                          onClick={handleContinueStory}
-                          disabled={startingScene}
-                        >
-                          {startingScene ? 'Generating…' : 'Continue Story Naturally'}
-                        </Button>
-                        <p className="text-xs text-myth-ink-faint">
-                          MythOS chooses the next scene based on story flow and character goals
-                        </p>
-                      </div>
-
-                      <div className="border-t border-myth-border my-4"></div>
-
-                      {/* Option 2: Full Party Scene */}
-                      {campaign?.characters?.length > 1 && (
-                        <>
-                          <div className="space-y-2">
-                            <Button
-                              variant="secondary" fullWidth
-                              onClick={handleFullPartyScene}
-                              disabled={startingScene}
-                            >
-                              {startingScene ? 'Generating…' : 'Full Party Scene'}
-                            </Button>
-                            <p className="text-xs text-myth-ink-faint">
-                              Create a scene with all {campaign.characters.length} characters
-                            </p>
-                          </div>
-
-                          <div className="border-t border-myth-border my-4"></div>
-                        </>
-                      )}
-
-                      {/* Option 3: Character-Focused Scene */}
                       <div className="space-y-3">
-                        <div className="flex items-center justify-between">
-                          <label className="font-display text-myth-ink text-sm">
-                            Character-Focused Scene
-                          </label>
-                          <span className="text-xs text-myth-ink-faint">
-                            {selectedSceneCharacters.length} selected
-                          </span>
-                        </div>
-
                         <div className="grid grid-cols-1 gap-2 max-h-60 overflow-y-auto">
-                          {campaign?.characters?.map((character: any) => (
+                          {free.map((character) => (
                             <label
                               key={character.id}
                               className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-all ${
@@ -1898,13 +1825,8 @@ export default function StoryPage() {
                           onClick={handleCharacterFocusedScene}
                           disabled={startingScene || selectedSceneCharacters.length === 0}
                         >
-                          {startingScene
-                            ? 'Generating...'
-                            : `Create Scene with ${selectedSceneCharacters.length || 0} ${pluralize(selectedSceneCharacters.length, 'Character')}`}
+                          {startingScene ? 'Opening the scene…' : 'Begin the scene'}
                         </Button>
-                        <p className="text-xs text-myth-ink-faint">
-                          MythOS will create a scene focused on the selected {pluralize(selectedSceneCharacters.length, 'character')}
-                        </p>
                       </div>
                     </div>
                   )}
@@ -1949,14 +1871,14 @@ export default function StoryPage() {
             userCharacters={userCharacters}
           />
 
-          <ActiveClocksPanel clocks={campaign?.campaign?.clocks} campaignId={campaignId} />
+          <ActiveClocksPanel clocks={campaign?.clocks} campaignId={campaignId} />
 
           {/* #523: the world does not stop while a scene runs, and until
               now nothing said so mid-session. Windowed on the scene, so
               it resets when a new one starts. */}
           <WorldPulsePanel campaignId={campaignId} sceneId={currentScene?.id} />
 
-          <RecentTimelinePanel timeline={campaign?.campaign?.timeline} campaignId={campaignId} />
+          <RecentTimelinePanel timeline={campaign?.timeline} campaignId={campaignId} />
         </div>
       </div>
       </main>

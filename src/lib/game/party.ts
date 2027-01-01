@@ -1,0 +1,81 @@
+// Where the party is and who a scene is still waiting on, worked out from what
+// the story page already has. The server settles both for itself; this only
+// has to agree with it (see actionSubmission.ts and start-scene/route.ts).
+
+import { canAct, parseHarmState, type HarmLevel } from './harm'
+
+export interface PartyMember {
+  id: string
+  name: string
+  userId: string
+  isAlive?: boolean
+  harm?: number
+  conditions?: unknown
+  currentLocation?: string | null
+  locationId?: string | null
+  concept?: string | null
+  description?: string | null
+}
+
+interface PartyScene {
+  participants?: unknown
+  currentExchange?: number | null
+  playerActions?: { userId: string; exchangeNumber: number }[]
+}
+
+interface Roster { characterIds?: string[]; scoped?: boolean }
+
+const roster = (scene: PartyScene) => (scene.participants ?? {}) as Roster
+const living = (party: PartyMember[]) => party.filter((c) => c.isAlive !== false)
+
+/** Living characters a new scene could take. An open scene is everybody's, so while one runs nobody is free. */
+export function freeCharacters(party: PartyMember[], activeScenes: PartyScene[]): PartyMember[] {
+  if (activeScenes.some((s) => !roster(s).scoped)) return []
+  const busy = new Set(activeScenes.flatMap((s) => roster(s).characterIds ?? []))
+  return living(party).filter((c) => !busy.has(c.id))
+}
+
+export interface PlaceGroup { key: string; label: string; characters: PartyMember[] }
+
+/**
+ * Free characters by where they stand; somebody with no known whereabouts is
+ * left out. Grouped by the resolved place when there is one, because two
+ * characters' location text can differ in wording and mean the same spot.
+ */
+export function groupsByPlace(free: PartyMember[]): PlaceGroup[] {
+  const groups = new Map<string, PlaceGroup>()
+  for (const c of free) {
+    const label = (c.currentLocation ?? '').trim()
+    if (!label) continue
+    const key = c.locationId || label
+    const group = groups.get(key) ?? { key, label, characters: [] }
+    group.characters.push(c)
+    groups.set(key, group)
+  }
+  return [...groups.values()]
+}
+
+/** "A", "A and B", "A, B and C". */
+export function inWords(names: string[]): string {
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+}
+
+/** One line on who is where, naming only places this viewer knows of or is standing in. */
+export function whereEverybodyIs(groups: PlaceGroup[], knownPlaces: { id: string; name: string }[], viewerId?: string): string {
+  const known = new Map(knownPlaces.map((p) => [p.id, p.name]))
+  return groups.map(({ key, label, characters }) => {
+    const place = characters.some((c) => c.userId === viewerId) ? label : known.get(key)
+    return `${inWords(characters.map((c) => c.name))} ${characters.length > 1 ? 'are' : 'is'} ${place ? `at ${place}` : 'somewhere else'}.`
+  }).join(' ')
+}
+
+/** Characters whose player still has to act before the scene moves on. */
+export function stillToAct(scene: PartyScene, party: PartyMember[]): PartyMember[] {
+  const { scoped, characterIds = [] } = roster(scene)
+  const needed = scoped
+    ? party.filter((c) => characterIds.includes(c.id))
+    : living(party).filter((c) => canAct((c.harm ?? 0) as HarmLevel, parseHarmState(c.conditions).conditions))
+  const acted = new Set((scene.playerActions ?? [])
+    .filter((a) => a.exchangeNumber === (scene.currentExchange ?? 0)).map((a) => a.userId))
+  return needed.filter((c) => !acted.has(c.userId))
+}

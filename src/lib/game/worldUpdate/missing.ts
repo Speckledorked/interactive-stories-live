@@ -61,7 +61,7 @@ export async function missingFrom(campaignId: string): Promise<{ missing: Update
     prisma.campaignCapability.findMany({ where: { campaignId }, select: { name: true, domain: true } }),
     prisma.move.findMany({ where: { campaignId, baseMoveKey: { not: null } }, select: { baseMoveKey: true } }),
     prisma.campaignArchetype.count({ where: { campaignId } }),
-    prisma.campaignArchetype.count({ where: { campaignId, startingTier: null } }),
+    prisma.campaignArchetype.count({ where: { campaignId, startingTier: null, takenAt: null } }),
     prisma.location.count({ where: { campaignId } }),
     prisma.nPC.count({ where: { campaignId, isAlive: true, importance: { gte: NOTABLE }, voice: null } }),
     unpainted(campaignId, ['NONE'], 1),

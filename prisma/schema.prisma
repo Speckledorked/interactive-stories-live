@@ -683,6 +683,10 @@ model CampaignArchetype {
   startingTier           String?
   // CampaignCapability keys they begin with already mastered.
   startingCapabilityKeys String[]         @default([])
+  // One character each (lib/game/takenCards.ts): when somebody began as this,
+  // and when another was asked for in its place.
+  takenAt                DateTime?
+  replacedAt             DateTime?
 
   createdAt DateTime @default(now())
 

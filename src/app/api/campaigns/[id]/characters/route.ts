@@ -1,5 +1,6 @@
 // src/app/api/campaigns/[id]/characters/route.ts
 import { withoutHiddenFeelings } from '@/lib/game/regard'
+import { askForNewCard, CardTakenError } from '@/lib/game/takenCards'
 import { chartHome } from '@/lib/game/homeWorld'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
@@ -105,9 +106,14 @@ export async function POST(
 
     // Their own world, on a map of its own. The character stands without it,
     // and "Update this world" tries again for anybody it did not work for.
-    if (character.originFamiliarity === 'OUTSIDER') {
-      await chartHome(campaignId, character.id).catch((err) => console.error('Charting where they come from failed (non-critical):', err))
-    }
+    await Promise.all([
+      character.originFamiliarity === 'OUTSIDER' &&
+        chartHome(campaignId, character.id).catch((err) => console.error('Charting where they come from failed (non-critical):', err)),
+      // Another card in place of the one they took. Asked for again when
+      // somebody next looks at the cards, if it does not come.
+      typeof body.archetypeId === 'string' && body.archetypeId &&
+        askForNewCard(body.archetypeId).catch((err) => console.error('Asking for a new origin card failed (non-critical):', err)),
+    ])
 
     // #508: which path they took. Client-reported and normalised to a
     // closed set — see creationPath.ts on why that is acceptable for this
@@ -130,6 +136,9 @@ export async function POST(
     // capstone claimed without its foundation. The message says which.
     if (error instanceof StartingLoadoutError) {
       return NextResponse.json({ error: error.message }, { status: 400 })
+    }
+    if (error instanceof CardTakenError) {
+      return NextResponse.json({ error: error.message, cardTaken: true }, { status: 409 })
     }
     // #479: the starting location carries a corruption gate this character
     // cannot pass. Player-fixable in a different field, so its own branch.

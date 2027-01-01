@@ -7,6 +7,7 @@ import { prisma } from '@/lib/prisma'
 import { getUser } from '@/lib/auth'
 import { parseAdvancementTrack } from '@/lib/game/advancementTrack'
 import { cardStart, openPowers } from '@/lib/game/cardStarts'
+import { askForOverdueCards } from '@/lib/game/takenCards'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
 
 export async function GET(
@@ -27,11 +28,12 @@ export async function GET(
 
     const [cards, campaign, powers] = await Promise.all([
       prisma.campaignArchetype.findMany({
-        where: { campaignId },
+        where: { campaignId, takenAt: null },
         orderBy: { createdAt: 'asc' },
       }),
       prisma.campaign.findUnique({ where: { id: campaignId }, select: { advancementTrack: true } }),
       openPowers(campaignId),
+      askForOverdueCards(campaignId).catch((err) => console.error('Asking for overdue origin cards failed (non-critical):', err)),
     ])
     const track = parseAdvancementTrack(campaign?.advancementTrack)
 

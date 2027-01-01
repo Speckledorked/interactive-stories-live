@@ -806,8 +806,6 @@ export const DYNAMIC_WRITES: Record<string, string> = {}
  * this repo.
  */
 export const OPAQUE_SHADOW: readonly string[] = [
-  'CampaignArchetype.name',
-  'CampaignArchetype.startingTie',
   'Character.gmNotes',
   'EventWitness.npcId',
   'EventWitness.worldEventId',

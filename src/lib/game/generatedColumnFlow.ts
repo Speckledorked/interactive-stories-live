@@ -154,6 +154,9 @@ export const GENERATED_COLUMN_FLOWS: DataFlow[] = [
       'src/lib/game/worldUpdaters/characters.ts': 'consume',
       'src/lib/game/stateUpdater.ts': 'consume',
       'src/lib/game/characterCreation.ts': 'consume',
+      // Writing another origin card in place of a taken one.
+      'src/lib/game/takenCards.ts': 'consume',
+      'src/lib/ai/originCard.ts': 'consume',
       // Which rank each origin card begins at, and the cards as players pick them.
       'src/lib/game/cardStarts.ts': 'consume',
       'src/app/api/campaigns/[id]/archetypes/route.ts': 'consume',
@@ -240,6 +243,9 @@ export const GENERATED_COLUMN_FLOWS: DataFlow[] = [
       'src/lib/game/resolution.ts': 'consume',
       'src/lib/game/advancement.ts': 'consume',
       'src/lib/game/characterCreation.ts': 'consume',
+      // Writing another origin card in place of a taken one.
+      'src/lib/game/takenCards.ts': 'consume',
+      'src/lib/ai/originCard.ts': 'consume',
       'src/lib/game/world-state-tracker.ts': 'consume',
       'src/lib/ai/worldSummary.ts': 'deliver',
       'src/lib/ai/worldSummaryMappers.ts': 'consume',

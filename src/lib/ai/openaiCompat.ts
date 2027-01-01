@@ -87,7 +87,11 @@ async function gatewayFetch(url: string, init: RequestInit & { body: string }): 
   return new Response(JSON.stringify(data), { status: response.status, headers: { 'Content-Type': 'application/json' } })
 }
 
-export async function openaiFetch(url: string, init: RequestInit): Promise<Response> {
+// Nothing else gives up on a provider that accepts a call and then stalls.
+const GIVE_UP_MS = 180_000
+
+export async function openaiFetch(url: string, request: RequestInit): Promise<Response> {
+  const init = { ...request, signal: request.signal ?? AbortSignal.timeout(GIVE_UP_MS) }
   if (isGatewayUrl(url) && typeof init.body === 'string') {
     return gatewayFetch(url, { ...init, body: init.body })
   }

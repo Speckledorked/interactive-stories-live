@@ -56,12 +56,21 @@ export function fresher(a: Belief | undefined, b: Belief): Belief {
 }
 
 /** Pure. Places named outright in what was said. */
-export function placesNamedIn(text: string, places: Array<{ id: string; name: string }>): string[] {
+export function namedIn(text: string, things: Array<{ id: string; name: string }>): string[] {
   const said = ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `
-  return places.filter(({ name }) => {
+  return things.filter(({ name }) => {
     const plain = name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
     return plain.length > 3 && said.includes(` ${plain} `)
   }).map((p) => p.id)
+}
+
+/** Pure. The one the text comes to first, the longer name winning a tie. */
+export function firstNamedIn<T extends { id: string; name: string }>(text: string, things: T[]): T | null {
+  const plain = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
+  const said = plain(text)
+  const named = new Set(namedIn(text, things))
+  return things.filter((t) => named.has(t.id))
+    .sort((a, b) => said.indexOf(plain(a.name)) - said.indexOf(plain(b.name)) || b.name.length - a.name.length)[0] ?? null
 }
 
 /** How far from home, in steps of road, somebody knows the country well. */
@@ -74,7 +83,7 @@ const A_TURN_OF_TALK = 2
 function fromThere(homeland: string | null, places: PlaceNow[]): string[] {
   const said = homeland?.trim().toLowerCase()
   if (!said || said.length < 4) return []
-  const named = placesNamedIn(said, places)
+  const named = namedIn(said, places)
   return named.length > 0 ? named : places.filter((p) => p.name.toLowerCase().includes(said) || p.region?.toLowerCase() === said).map((p) => p.id)
 }
 
@@ -96,7 +105,7 @@ export interface Setter {
 export function startingWith(who: Setter, places: PlaceNow[], edges: AdjacencyEdge[], known: (p: PlaceNow, visited: boolean) => Belief, underWay: boolean): Beliefs {
   const start: Beliefs = new Map()
   const open = places.filter((p) => p.isDiscovered && !p.world)
-  const past = new Set([...fromThere(who.homeland, open), ...placesNamedIn(`${who.backstory ?? ''} ${who.description ?? ''}`, open)])
+  const past = new Set([...fromThere(who.homeland, open), ...namedIn(`${who.backstory ?? ''} ${who.description ?? ''}`, open)])
   if (who.originFamiliarity !== 'OUTSIDER') for (const p of open) if (isCommonKnowledge(p)) start.set(p.id, BY_NAME)
   if (who.originFamiliarity === 'NATIVE') {
     // Raised where they say, or where their past is, or else where they are.
@@ -203,7 +212,7 @@ export async function learnPlaces(db: Db, campaignId: string, turn: SimTurn, sai
   for (const c of characters) {
     const mine = after.get(c.id)!
     const past = `${c.homeland ?? ''} ${c.backstory ?? ''}`
-    for (const p of rows) if (!mine.has(p.id) && knowsFromHome(c.homeWorld, p)) mine.set(p.id, seenNow(p, placesNamedIn(past, [p]).length > 0))
+    for (const p of rows) if (!mine.has(p.id) && knowsFromHome(c.homeWorld, p)) mine.set(p.id, seenNow(p, namedIn(past, [p]).length > 0))
   }
 
   const news = await db.eventWitness.findMany({
@@ -217,7 +226,7 @@ export async function learnPlaces(db: Db, campaignId: string, turn: SimTurn, sai
   for (const { characterId, worldEvent: event, ...how } of news) hear(after.get(characterId!)!, { characterId: characterId!, event, ...how }, places)
 
   if (said) {
-    const named = placesNamedIn(said.text, rows)
+    const named = namedIn(said.text, rows)
     for (const id of said.characterIds) for (const at of named) {
       const known = after.get(id)
       if (known && !known.has(at)) known.set(at, BY_NAME)

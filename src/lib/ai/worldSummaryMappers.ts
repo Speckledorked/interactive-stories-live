@@ -102,6 +102,7 @@ export function mapCharactersForPrompt(
   return characters.map(c => ({
     id: c.id,
     name: c.name,
+    pronouns: c.pronouns,
     description: c.description,
     // Permanent/lasting changes the fiction has already written onto this
     // character (scars, mutations, trauma, growth) — previously written
@@ -170,6 +171,7 @@ export function mapNpcsForPrompt(discoveredNpcs: any[], discoveredNpcNameById: M
   return discoveredNpcs.map(n => ({
     id: n.id,
     name: n.name,
+    pronouns: n.pronouns,
     description: n.description,
     goals: n.goals,
     relationship: n.relationship,

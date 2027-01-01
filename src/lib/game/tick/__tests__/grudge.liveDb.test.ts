@@ -53,7 +53,9 @@ describeIfDb('an insulted aide (real database)', () => {
     expect(mira).toMatchObject({ factionId: vale.id, importance: 2 })
 
     const news: string[] = []
-    for (let turn = 1; turn <= 60; turn++) {
+    // Whether somebody gets an offer is chance, keyed on a random id. Sixty
+    // turns left one run in 2,500 without one.
+    for (let turn = 1; turn <= 150; turn++) {
       const ctx = { campaignId, turnNumber: simTurn(turn), factionCap: 10, npcCap: 20, dryRun: false, db: prisma }
       const changes = [...(await tickAllegiance(ctx)).changes, ...(await tickTestimony(ctx)).changes]
       await persistWorldEvents(campaignId, simTurn(turn), changes)

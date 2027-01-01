@@ -412,6 +412,7 @@ export interface AIGMRequest {
     characters: Array<{
       id: string
       name: string
+      pronouns?: string | null
       description: string | null
       // Permanent/lasting changes the fiction has already written onto
       // this character (scars, mutations, trauma, growth) — see
@@ -485,6 +486,7 @@ export interface AIGMRequest {
     npcs: Array<{
       id: string
       name: string
+      pronouns?: string | null
       description: string | null
       goals: string | null
       relationship: string | null
@@ -772,7 +774,8 @@ async function attemptAIGM(
   sceneId?: string,
   options?: {
     debugMode?: boolean
-  }
+  },
+  timeoutMs?: number
 ): Promise<AIGMResponse & { _outcomeAdherence?: AdherenceResult }> {
   const startTime = Date.now()
   const apiKey = chatApiKey()
@@ -815,7 +818,8 @@ async function attemptAIGM(
         max_tokens: 4000, // ~800-1000 word responses (cost optimization)
         response_format: { type: 'json_object' }, // Request JSON response
         ...cacheParams(campaignId)
-      })
+      }),
+      ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
     })
 
     if (!response.ok) {
@@ -1043,6 +1047,10 @@ async function attemptAIGM(
   }
 }
 
+// A turn normally takes 20 to 45 seconds. Past this a model is taken to have
+// stalled and the next is asked, which has to fit inside resolveScene's limit.
+const STALLED_MS = 60_000
+
 /**
  * Call the OpenAI API with a structured prompt.
  * Phase 15: validation, caching, circuit breaker, and cost tracking.
@@ -1082,9 +1090,10 @@ export async function callAIGM(
   }
 
   let lastError: unknown = new Error('No narration model available')
-  for (const model of models) {
+  for (const [i, model] of models.entries()) {
     try {
-      const result = await attemptAIGM(request, model, campaignId, sceneId, options)
+      const isLast = i === models.length - 1
+      const result = await attemptAIGM(request, model, campaignId, sceneId, options, isLast ? undefined : STALLED_MS)
       devLog(`✅ Served by ${model}`)
       return result
     } catch (error) {

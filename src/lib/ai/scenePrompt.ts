@@ -245,6 +245,8 @@ IF THE PLAYER DIDN'T WRITE DIALOGUE: The player character doesn't say anything y
 
 OUT-OF-CHARACTER ASIDES ARE NOT DIALOGUE: a submitted action often mixes what the character actually does with the player's own real-world reason for choosing it — "I go along with the questioning because I'm bored," "I take the shortcut to speed this up," "I attack him for the loot." That reasoning is a note to YOU about why the player picked this action, never something the character says, thinks, or feels in the fiction. Narrate only the in-fiction action itself ("Kess goes along with the questioning") and never voice the player's out-of-character rationale as the character's own words.
 
+PRONOUNS: use the ones given for each player character, everywhere you write about them, quest and consequence text included. Where none are given, or what is given is a joke and not usable in a sentence, use they/them. Never guess theirs from a name, a look or a job. Everyone else keeps the pronouns listed for them, or the ones the story has already used.
+
 REMEMBER: Players want to make their own choices and speak their own words. Give them situations to respond to, not responses you've decided for them.
 </player_character_control>`
 
@@ -865,6 +867,7 @@ type WorldSummary = AIGMRequest['world_summary']
 function buildCharactersSection(characters: WorldSummary['characters']): string {
   return characters.map(c => {
     const parts = [`${c.name}${c.description ? ` - ${c.description}` : ''}`]
+    parts.push(`Pronouns: ${c.pronouns?.trim().slice(0, 30) || 'not given'}`)
     if (c.location) parts.push(`📍 ${c.location}`)
     if (c.backstory) parts.push(`Background: ${c.backstory}`)
     // Lasting appearance/personality changes already written by the fiction —
@@ -919,7 +922,7 @@ function buildCharactersSection(characters: WorldSummary['characters']): string 
         parts.push(`Abilities: ${cap.known.map(k => `${k.name} (${k.band}, ${k.domain})`).join('; ')}`)
       }
       if (cap.glimpsed.length > 0) {
-        parts.push(`Aware of but cannot do: ${cap.glimpsed.map(g => `${g.domain}${g.hint ? ` — ${g.hint}` : ''}`).join('; ')}`)
+        parts.push(`Aware of but cannot do: ${[...new Set(cap.glimpsed.map(g => `${g.domain}${g.hint ? ` — ${g.hint}` : ''}`))].join('; ')}`)
       }
       parts.push(`Systems this character knows exist: ${cap.knownDomains.length > 0 ? cap.knownDomains.join(', ') : 'NONE — they are ignorant of this world’s systems'}${c.origin_familiarity ? ` (origin: ${c.origin_familiarity.toLowerCase()})` : ''}`)
     }
@@ -1015,7 +1018,8 @@ function buildNpcsSection(npcs: WorldSummary['npcs'], factions: WorldSummary['fa
     // NPC's own in-progress plan instead of contradicting it.
     const planPart = n.currentPlan ? ` | Plan: ${n.currentPlan} (${n.goalProgress ?? 0}% along)` : ''
     const socialTiesPart = n.social_ties && n.social_ties.length > 0 ? ` | Ties: ${n.social_ties.join(', ')}` : ''
-    return `• ${n.name} - ${n.relationship || 'Neutral'} | Goals: ${n.goals || 'Unknown'} | Importance: ${n.importance}/5${factionPart}${threatPart}${impulsesPart}${movesPart}${planPart}${socialTiesPart}${toldPart}`
+    const who = n.has_history && n.description ? ` | ${n.description}` : ''
+    return `• ${n.name}${n.pronouns ? ` (${n.pronouns})` : ''} - ${n.relationship || 'Neutral'}${who} | Goals: ${n.goals || 'Unknown'} | Importance: ${n.importance}/5${factionPart}${threatPart}${impulsesPart}${movesPart}${planPart}${socialTiesPart}${toldPart}`
   }).join('\n')
 }
 
@@ -1069,7 +1073,7 @@ function buildClocksSection(clocks: WorldSummary['clocks']): string {
 
 function buildTimelineSection(events: WorldSummary['recent_timeline_events']): string {
   return events.slice(0, 5).map(e =>
-    `• Turn ${e.turn_number}: ${e.title} - ${e.summary}`
+    `• Turn ${e.turn_number}: ${e.summary.startsWith(e.title.replace(/…$/, '')) ? '' : `${e.title} - `}${e.summary}`
   ).join('\n')
 }
 

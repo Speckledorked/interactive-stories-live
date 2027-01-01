@@ -34,6 +34,7 @@ import { groupEventWitnessesForPrompt, GroupedWitness } from '@/lib/game/eventWi
 import { simTurn, type SimTurn } from '@/lib/game/turnClock'
 import { activeTexts } from '@/lib/game/consequenceRecords'
 import { whoFeelsStrongly } from '@/lib/game/regard'
+import { namedIn } from '@/lib/game/placeKnowledge'
 
 // Information Latency (#101) — a query-cost bound only, not a correctness
 // one (the per-character MAX_WITNESSED/TOLD caps in eventWitness.ts do the
@@ -179,7 +180,9 @@ export async function buildOptimizedWorldSummary(
   // characters, so a sibling concurrent scene's party doesn't leak into
   // this one's context. null/undefined (an open scene) keeps the full
   // living roster, exactly as before this parameter existed.
-  participantCharacterIds?: string[] | null
+  participantCharacterIds?: string[] | null,
+  /** The scene's text, so whoever is in it is described however minor they are. */
+  sceneText = ''
 ): Promise<{ worldSummary: AIGMRequest['world_summary'], entities: { characters: any[], npcs: any[], factions: any[] } }> {
   console.log('🎯 Building optimized world summary with location filtering')
 
@@ -262,7 +265,7 @@ export async function buildOptimizedWorldSummary(
 
   // Filter NPCs: only include those at character locations, with high
   // importance (4+), or with a strong feeling about someone in this scene
-  const withFeelings = whoFeelsStrongly(promptCharacters)
+  const withFeelings = new Set([...whoFeelsStrongly(promptCharacters), ...namedIn(sceneText, allNpcs)])
   const places = await loadPlacesForPrompt(campaignId, locations, promptCharacters, worldMeta, simTurn(worldMeta.simulationTurn))
   const relevantNpcs = allNpcs.filter(npc => {
     if (!npc.isAlive) return false
@@ -433,7 +436,9 @@ export async function buildWorldSummaryForAI(
   campaignId: string,
   // See buildOptimizedWorldSummary's doc comment above for what this
   // scopes and why.
-  participantCharacterIds?: string[] | null
+  participantCharacterIds?: string[] | null,
+  /** The scene's text, so whoever is in it is described however minor they are. */
+  sceneText = ''
 ): Promise<{ worldSummary: AIGMRequest['world_summary'], entities: { characters: any[], npcs: any[], factions: any[] } }> {
   console.log('📊 Building world summary for campaign:', campaignId)
 
@@ -505,7 +510,7 @@ export async function buildWorldSummaryForAI(
   // comment. entities (returned below) stays the full unfiltered
   // characters list.
   const promptCharacters = scopeCharactersToParticipants(characters, participantCharacterIds)
-  const withFeelings = whoFeelsStrongly(promptCharacters)
+  const withFeelings = new Set([...whoFeelsStrongly(promptCharacters), ...namedIn(sceneText, npcs)])
   const places = await loadPlacesForPrompt(campaignId, locations, promptCharacters, worldMeta, simTurn(worldMeta.simulationTurn))
 
   // Fog of war: this is the only gate between "the simulation knows about

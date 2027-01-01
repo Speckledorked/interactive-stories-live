@@ -92,6 +92,15 @@ describe('callAIGM — multi-model fallback (#116)', () => {
     expect(secondBody.model).toBe(AI_MODELS.EFFICIENT)
   })
 
+  it('gives up on a model that stalls, but lets the last one take its time', async () => {
+    const limits = vi.spyOn(AbortSignal, 'timeout')
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new DOMException('timed out', 'TimeoutError')).mockResolvedValueOnce(jsonResponse(validContent)))
+    const result = await callAIGM(makeRequest(), 'campaign-stalled')
+    expect(result.scene_text).toBe(validContent.scene_text)
+    expect(limits.mock.calls.map(([ms]) => ms)).toEqual([60_000, 180_000])
+    limits.mockRestore()
+  })
+
   it('surfaces the error when both FLAGSHIP and the EFFICIENT fallback fail', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({}, false))
     vi.stubGlobal('fetch', fetchMock)

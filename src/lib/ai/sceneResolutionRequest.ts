@@ -88,6 +88,10 @@ export async function buildSceneResolutionRequest(
     where: { id: sceneId },
     include: {
       playerActions: {
+        // This exchange's only. Earlier ones are already narrated, and sent
+        // again they read as things being done now.
+        where: { status: 'pending' },
+        orderBy: { createdAt: 'asc' },
         include: {
           character: true,
           user: { select: { email: true } }
@@ -110,6 +114,8 @@ export async function buildSceneResolutionRequest(
   // into each other's context).
   const participantCharacterIds: string[] | null = (scene.participants as any)?.characterIds ?? null
 
+  const sceneSoFar = `${scene.sceneIntroText}\n${scene.sceneResolutionText ?? ''}`
+
   // Phase 14.6: Use optimized context for campaigns with 10+ scenes
   const sceneCount = await prisma.scene.count({ where: { campaignId } })
   let worldSummary: AIGMRequest['world_summary']
@@ -117,12 +123,12 @@ export async function buildSceneResolutionRequest(
 
   if (sceneCount >= 10) {
     console.log('📉 Using optimized context (campaign has', sceneCount, 'scenes)')
-    const result = await buildOptimizedWorldSummary(campaignId, scene.sceneNumber, participantCharacterIds)
+    const result = await buildOptimizedWorldSummary(campaignId, scene.sceneNumber, participantCharacterIds, sceneSoFar)
     worldSummary = result.worldSummary
     entities = result.entities
   } else {
     console.log('📊 Using full context (campaign has', sceneCount, 'scenes)')
-    const result = await buildWorldSummaryForAI(campaignId, participantCharacterIds)
+    const result = await buildWorldSummaryForAI(campaignId, participantCharacterIds, sceneSoFar)
     worldSummary = result.worldSummary
     entities = result.entities
   }
@@ -130,11 +136,10 @@ export async function buildSceneResolutionRequest(
   // The mechanical spine: classify + server-roll every pending action in
   // this exchange BEFORE the narrator sees them, so outcome bands arrive
   // as binding constraints. Fails open to [] — freeform resolution.
-  const pendingActions = scene.playerActions.filter(a => a.status === 'pending')
   const { mechanics: actionMechanics, classificationUnavailable, unavailableReason, droppedFields } = await resolveActionMechanics(
     campaignId,
     sceneId,
-    pendingActions.map(a => ({
+    scene.playerActions.map(a => ({
       id: a.id,
       characterId: a.characterId,
       userId: a.userId,
@@ -391,6 +396,10 @@ export async function buildSceneResolutionRequest(
   relevantMemories.push(
     ...(await retrievePlaceHistory(campaignId, places, sceneId)).filter((m) => !remembered.has(m.id))
   )
+
+  // One moment is often remembered once for each thing it changed.
+  const told = new Set<string>()
+  relevantMemories = relevantMemories.filter((m: any) => !told.has(m.summary) && told.add(m.summary))
 
   // Add memories and imported lore to world summary
   const worldSummaryWithMemories = {

@@ -49,6 +49,22 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'played-it-ourselves',
+    version: '1.4',
+    date: '2027-01-01',
+    title: 'We played a campaign and fixed what got in the way',
+    gist: 'No more unanswered turns, right pronouns every time, and your character is always somewhere on the map.',
+    body: [
+      'Answer a scene the moment it appears and your turn now gets its reply. Before, one sent too quickly could sit there unanswered. Any still waiting are picked up when you open the scene.',
+      'If MythOS gets stuck partway through a turn, it starts again by another route instead of leaving you waiting.',
+      'MythOS only reads what you just did. It used to be handed everything you had done in the scene, and could mistake an old action for a new one.',
+      'Your pronouns are used everywhere, quest log included. With none set, you are they.',
+      'If you never said where your character starts, they are standing where their first scene opens. The map, the weather and what you did there all follow from that.',
+      'Minor characters in a scene with you are now as well described to MythOS as important ones.',
+      'Asking a plain question no longer says the dice are broken.',
+    ],
+  },
+  {
     id: 'blocked-portraits',
     version: '1.4',
     date: '2027-01-01',

@@ -924,7 +924,8 @@ export type OrganicAdvancement = z.infer<typeof OrganicAdvancementSchema>
 export const ActionClassificationSchema = z.object({
   action_index: z.number().int().min(0),
   move_name: z.string().min(1),
-  stat_key: z.enum(['cool', 'hard', 'hot', 'sharp', 'weird']).optional(),
+  // Null as well as absent: with nothing to roll the model often says so outright.
+  stat_key: z.enum(['cool', 'hard', 'hot', 'sharp', 'weird']).nullish(),
   capability_key: z.string().nullable().optional().catch(null).default(null),
   faction_name: z.string().nullable().optional().catch(null).default(null),
   npc_name: z.string().nullable().optional().catch(null).default(null),

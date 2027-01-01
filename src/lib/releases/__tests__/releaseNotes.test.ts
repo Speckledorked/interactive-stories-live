@@ -16,7 +16,7 @@
 // include this directory).
 
 import { describe, it, expect } from 'vitest'
-import { RELEASE_NOTES, latestReleaseNotes, releaseNotesByVersion } from '../releaseNotes'
+import { RELEASE_NOTES, latestReleaseNotes, releaseNotesByDay } from '../releaseNotes'
 
 describe('release notes registry', () => {
   it('has entries at all', () => {
@@ -66,14 +66,13 @@ describe('latestReleaseNotes', () => {
   })
 })
 
-describe('releaseNotesByVersion', () => {
-  it('groups without losing or duplicating an entry', () => {
-    const grouped = releaseNotesByVersion().flatMap((g) => g.notes)
-    expect(grouped).toEqual([...RELEASE_NOTES])
+describe('releaseNotesByDay', () => {
+  it('groups without losing, duplicating or reordering an entry', () => {
+    expect(releaseNotesByDay().flatMap((d) => d.notes)).toEqual([...RELEASE_NOTES])
   })
 
-  it('emits each version once, in first-seen order', () => {
-    const versions = releaseNotesByVersion().map((g) => g.version)
-    expect(versions).toEqual([...new Set(versions)])
+  it('emits each day once, newest first', () => {
+    const days = releaseNotesByDay().map((d) => d.date)
+    expect(days).toEqual([...new Set(days)].sort().reverse())
   })
 })

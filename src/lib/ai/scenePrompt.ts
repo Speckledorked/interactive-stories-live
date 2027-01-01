@@ -92,7 +92,7 @@ BANNED WRITING PATTERNS - NEVER USE:
 ${NO_PERSONIFICATION_RULE}
 
 REQUIRED WRITING STYLE:
-✓ Start with WHAT HAPPENED (the outcome)
+✓ Start in the action, at the first thing that happens. No lead-up, and no summary of what is about to be told
 ✓ Use CHARACTER DIALOGUE for 30%+ of your response
 ✓ ACTIONS and their CONSEQUENCES, not descriptions
 ✓ NPCs SPEAK and ACT - they don't just exist
@@ -101,9 +101,17 @@ REQUIRED WRITING STYLE:
 ✓ Minimize atmospheric padding - focus on what matters
 
 STRUCTURE EVERY RESPONSE:
-1. First sentence: Immediate outcome of player action (15 words max)
-2. Middle: The immediate reaction, in action and dialogue
+1. First sentence: the first thing that happens, as it happens (15 words max)
+2. Middle: what follows from it, in order, in action and dialogue
 3. Last sentence: where things stand now, stopped at the first point the player could act - a resolution as often as it is a new problem
+
+EVERY MOMENT IS TOLD ONCE:
+- Go forward only. A blow that has landed in one sentence is not landed again in a later one, in other words or from another side
+- Never give the result first and then go back to show how it came about. The result is read where it happens
+- When several players acted, tell it as ONE run of events in which each action leads into the next or opens the way for it: one draws its eye, and because of that the other gets close. Not one player's part and then the other's, and not a line for everybody followed by the same thing at length
+
+BAD (told twice): "Mara's shout turns the guard, and Joss's knife cuts the rope. Mara yells and the guard spins toward her. Joss runs in, and his knife goes through the rope."
+GOOD (told once): "Mara yells and the guard spins toward her. Joss is already past him, and the rope parts under his knife."
 
 BAD EXAMPLE (NEVER DO THIS):
 "Metallic shrieks echo through the air, a cacophony of crumpling steel and splintering circuits. The colossal shadow of the main robot looms over the evaluation area, its mechanical limbs poised like the claws of a predator ready to strike."
@@ -1184,7 +1192,8 @@ function buildPlayerActionsSection(playerActions: AIGMRequest['player_actions'])
 
 const TASK_INSTRUCTIONS = `<task>
 1. ACTION-FOCUSED NARRATION (scene_text) - 80-180 words. Go longer only when several players acted, the action itself covers a lot of ground, or the scene is ending; never past 350:
-   • FIRST SENTENCE: State the immediate outcome/result
+   • FIRST SENTENCE: the first thing that happens, as it happens. Not a summary of the whole exchange
+   • TOLD ONCE: straight through from there, all players' actions in one run of events, nothing shown a second time
    • DIALOGUE HEAVY: 30%+ should be NPCs speaking and reacting
    • MINIMAL atmospheric description - focus on action and dialogue
    • Reference each character BY NAME as they ACT
@@ -1221,6 +1230,11 @@ const TASK_INSTRUCTIONS = `<task>
      room, not only a new city — pc_changes.location must be set to
      match. Re-read your own scene_text before finalizing world_updates
      and check every PC's outcome against what you wrote.
+   • If scene_text has a character throw, use up, eat, drink, hand over,
+     drop, break or lose a thing from their Carrying line, it comes off in
+     pc_changes: items_modify with quantity_delta -1 for one of several,
+     items_remove for the last. The same for what they wield or wear, in
+     equipment_changes. Thrown as a distraction is still gone.
 
 CRITICAL REMINDERS:
 ❌ NO flowery descriptions or atmospheric writing
@@ -1230,6 +1244,7 @@ CRITICAL REMINDERS:
 
 ✓ FOCUS: What happened, how NPCs reacted, what the player now faces
 ✓ ONE BEAT: Reread your ending. If the player would have wanted to act earlier, cut back to that point
+✓ TOLD ONCE: if your first sentence gives away something a later one shows happening, cut the first sentence
 ✓ OBJECTS ARE OBJECTS: no feelings, intentions or speech for things and places
 ✓ BREVITY: Cut ruthlessly
 

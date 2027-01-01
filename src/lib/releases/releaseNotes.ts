@@ -49,6 +49,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'told-once',
+    version: '1.4',
+    date: '2027-01-01',
+    title: 'Every moment told once',
+    gist: 'The storyteller no longer sums up a turn and then tells it again, and what two of you do reads as one moment.',
+    body: [
+      'A turn used to open with how it all came out, then go back and play the same thing through. Now it starts in the action and only goes forward.',
+      'When several of you act at once, your actions lead into each other instead of being told side by side.',
+      'Anything thrown, eaten or handed over along the way should now come off your sheet more often.',
+    ],
+  },
+  {
     id: 'bring-them-back',
     version: '1.4',
     date: '2027-01-01',

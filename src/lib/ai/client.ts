@@ -482,6 +482,8 @@ export interface AIGMRequest {
     }>
     /** Who is not to be written as living, and who here knows (lib/ai/theDead.ts). */
     the_dead?: string[]
+    /** Player characters whose player has left (lib/game/present.ts). */
+    the_departed?: string[]
     /** What the party is busy with when no scene is running (lib/downtime/betweenScenes.ts). */
     between_scenes?: string[]
     npcs: Array<{
@@ -1218,7 +1220,7 @@ These already have one, so choose somebody else: ${secretsWanted.alreadyAbout.jo
 
   const userPrompt = `World State Summary:
 ${JSON.stringify(worldSummary, null, 2)}
-${worldSummary.the_dead?.length ? 'Nobody in the_dead is alive, so write nobody there as acting. Where no player character has heard, do not mention the death.\n' : ''}
+${worldSummary.the_dead?.length ? 'Nobody in the_dead is alive, so write nobody there as acting. Where no player character has heard, do not mention the death.\n' : ''}${worldSummary.the_departed?.length ? 'Those in the_departed have left the party and may come back, so decide nothing about them.\n' : ''}
 Clocks about to complete or recently advanced:
 ${JSON.stringify(clocksAboutToComplete, null, 2)}
 ${goalCompletionNote}${ambitionNote}${secretsNote}

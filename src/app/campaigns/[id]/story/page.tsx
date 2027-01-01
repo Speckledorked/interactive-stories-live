@@ -249,6 +249,10 @@ export default function StoryPage() {
       const campResponse = await authenticatedFetch(`/api/campaigns/${campaignId}`)
       if (!campResponse.ok) throw new Error('Failed to load campaign')
       const campData = await campResponse.json()
+      if (campData.campaign?.characters) {
+        // Nobody plays them any more, so no scene or turn order can need them.
+        campData.campaign.characters = campData.campaign.characters.filter((c: any) => !c.away)
+      }
       setCampaign(campData)
       setLastCampaignId(campaignId)
 

@@ -2,6 +2,7 @@
 // Main scene resolution orchestrator
 // This is the heart of the AI GM system
 
+import { played } from './present'
 import { giveVoices } from '@/lib/ai/npcVoices'
 import { randomUUID } from 'crypto'
 import { prisma } from '@/lib/prisma'
@@ -1027,6 +1028,7 @@ async function applyRecurringConditionHarm(
     where: {
       campaignId,
       isAlive: true,
+      ...played(campaignId),
       ...(characterIds.length > 0 ? { id: { in: characterIds } } : {}),
     },
     select: { id: true, name: true, harm: true, conditions: true },

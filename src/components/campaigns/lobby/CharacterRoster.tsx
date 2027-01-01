@@ -14,6 +14,7 @@ interface RosterCharacter {
   concept?: string
   currentLocation?: string
   isAlive: boolean
+  away?: boolean
   portraitUrl?: string | null
   harm?: number
   conditions?: unknown
@@ -127,8 +128,8 @@ export function CharacterRoster({
                   </div>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1 lg:flex-row lg:items-center lg:gap-2">
-                  <span className={`text-xs ${character.isAlive ? HEALTH_TONE[status] : 'text-myth-ink-faint'}`}>
-                    {character.isAlive ? harmStatusLabel(status, harmThemeFor(harmTheme)) : 'Dead'}
+                  <span className={`text-xs ${character.isAlive && !character.away ? HEALTH_TONE[status] : 'text-myth-ink-faint'}`}>
+                    {!character.isAlive ? 'Dead' : character.away ? 'Away' : harmStatusLabel(status, harmThemeFor(harmTheme))}
                   </span>
                   {isMine && (
                     <Button

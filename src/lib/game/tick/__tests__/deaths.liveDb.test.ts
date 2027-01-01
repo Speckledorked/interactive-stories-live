@@ -37,6 +37,7 @@ describeIfDb('deaths in the world (real database)', { timeout: 40_000 }, () => {
   /** House Ash and House Thorn at war. Marek leads Thorn's army; Vess is his friend. */
   async function world(over: { marek?: object; playerLeads?: boolean } = {}) {
     const { id: campaignId } = await prisma.campaign.create({ data: { title: 'Death Test', aiSystemPrompt: 'test', initialWorldSeed: 'test' } })
+    await prisma.campaignMembership.create({ data: { campaignId, userId } })
     campaigns.push(campaignId)
     await prisma.worldMeta.create({ data: { campaignId, simulationTurn: 10, currentTurnNumber: 5 } })
     const [ford, inn] = await Promise.all(['Ford', 'Inn'].map((name) => prisma.location.create({ data: { campaignId, name, isDiscovered: true } })))

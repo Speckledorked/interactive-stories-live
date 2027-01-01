@@ -132,6 +132,16 @@ export async function submitPlayerAction(
     // Don't fail the request if Pusher fails
   }
 
+  await advanceWhenAllHaveActed(campaignId, { ...scene, participants: sceneParticipants as unknown as Scene['participants'] })
+
+  return action
+}
+
+/** Answer the scene if nobody still has to act, or note down who does. */
+export async function advanceWhenAllHaveActed(campaignId: string, scene: Scene): Promise<void> {
+  const sceneId = scene.id
+  const sceneParticipants = (scene.participants ?? {}) as Partial<SceneParticipants>
+
   // Who needs to act before this exchange can resolve. A defined-
   // participant scene (Character-Focused/split-party, scoped: true) has
   // its own explicit roster; an open scene doesn't, so it's every living
@@ -235,6 +245,4 @@ export async function submitPlayerAction(
       data: { waitingOnUsers: stillWaiting }
     })
   }
-
-  return action
 }

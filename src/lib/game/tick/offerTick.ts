@@ -6,6 +6,7 @@
 
 // roster-exempt: driven by recent events and the quests already open.
 
+import { played } from '../present'
 import { clashes, offerFrom, overNow, rewardFrom, BETWEEN, BUSY, MOST_OPEN, PATIENCE, type Known, type NeedKind, type Offer } from '../offers'
 import { regard, regardMap, STRONG_FEELING } from '../regard'
 import { questObjectiveKey } from '../quests'
@@ -24,7 +25,7 @@ const WORTH_ASKING = ['location.supply', 'location_condition.conditionScore', 'l
 export async function tickOffers(ctx: TickContext): Promise<TickHandlerResult> {
   const { db, campaignId, turnNumber: turn } = ctx
   const party = await db.character.findMany({
-    where: { campaignId, isAlive: true }, orderBy: { id: 'asc' },
+    where: { campaignId, isAlive: true, ...played(campaignId) }, orderBy: { id: 'asc' },
     select: { id: true, locationId: true, relationships: true, factionStandings: { select: { factionId: true, value: true } } },
   })
   const open = await db.quest.findMany({

@@ -8,6 +8,7 @@
  * - Managing scale for 100+ scene campaigns
  */
 
+import { played } from '@/lib/game/present'
 import { PrismaClient, Scene, MemoryImportance } from '@prisma/client';
 import { truncateWithEllipsis } from '@/lib/format';
 import { activeTexts } from '@/lib/game/consequenceRecords'
@@ -92,7 +93,7 @@ export async function generateCampaignSummary(
       take: 20
     }),
     prisma.character.findMany({
-      where: { campaignId, isAlive: true },
+      where: { campaignId, isAlive: true, ...played(campaignId) },
       select: { consequences: true }
     })
   ]);
@@ -329,7 +330,7 @@ export async function buildOptimizedContext(
 
   // Build relationship digest
   const characters = await prisma.character.findMany({
-    where: { campaignId, isAlive: true },
+    where: { campaignId, isAlive: true, ...played(campaignId) },
     select: {
       id: true,
       name: true,

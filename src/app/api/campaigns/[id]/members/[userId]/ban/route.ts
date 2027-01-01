@@ -9,6 +9,7 @@ import { UserRole } from '@prisma/client'
 import { SafetyService } from '@/lib/safety/safety-service'
 import { getCampaignMembership, requireCampaignAdmin } from '@/lib/db/campaignAccess'
 import { handleRouteError } from '@/lib/api/errors'
+import { settleDeparture } from '@/lib/game/departures'
 
 export async function POST(
   request: NextRequest,
@@ -50,6 +51,8 @@ export async function POST(
       Boolean(isPermanent),
       expiresAt ? new Date(expiresAt) : undefined
     )
+
+    await settleDeparture(campaignId, targetUserId)
 
     return NextResponse.json({ ban })
   } catch (error) {

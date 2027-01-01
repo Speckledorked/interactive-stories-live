@@ -3,6 +3,7 @@
 // JSON-schema) AI call that opens a fresh scene after the previous one
 // resolved, moved out of worldState.ts.
 
+import { DEPARTED_RULE, played } from '@/lib/game/present'
 import { voicesHere } from '@/lib/game/voices'
 import { NO_PERSONIFICATION_RULE } from './proseRules'
 import { reportError } from '@/lib/monitoring'
@@ -66,7 +67,7 @@ export async function generateNewSceneIntro(campaignId: string, characterIds?: s
     where: { id: campaignId },
     include: {
       characters: {
-        where: hasParticipants ? { isAlive: true, id: { in: characterIds } } : { isAlive: true },
+        where: hasParticipants ? { isAlive: true, id: { in: characterIds }, ...played(campaignId) } : { isAlive: true, ...played(campaignId) },
         select: {
           name: true,
           pronouns: true,
@@ -334,7 +335,7 @@ ${campaign.aiSystemPrompt}
 
 WORLD STATE:
 ${JSON.stringify(worldSummaryData, null, 2)}
-${worldSummaryData.the_dead?.length ? 'Nobody in the_dead is alive: do not write them as present, acting or expected. Where no player character has heard, do not say or hint that they are dead either.\n' : ''}${characterContext}
+${worldSummaryData.the_dead?.length ? 'Nobody in the_dead is alive: do not write them as present, acting or expected. Where no player character has heard, do not say or hint that they are dead either.\n' : ''}${worldSummaryData.the_departed?.length ? `The player characters in the_departed have left the party. ${DEPARTED_RULE}\n` : ''}${characterContext}
 
 LAST SCENE RESOLUTION:
 ${lastScene?.sceneResolutionText || 'This is the first scene of the campaign. There is no prior action to continue from - the character has not yet set foot in the story.'}

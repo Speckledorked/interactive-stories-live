@@ -2,6 +2,7 @@
 // Start a new scene (creates scene intro using AI)
 // POST /api/campaigns/:id/start-scene
 
+import { played } from '@/lib/game/present'
 import { refuseWhileResting } from '@/lib/api/resting'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/auth'
@@ -61,7 +62,8 @@ export async function POST(
       const characters = await prisma.character.findMany({
         where: {
           id: { in: characterIds },
-          campaignId
+          campaignId,
+          ...played(campaignId)
         }
       })
 

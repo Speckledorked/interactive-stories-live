@@ -1,5 +1,6 @@
 // src/lib/notifications/notification-service.ts
 
+import { getCampaignMembership } from '@/lib/db/campaignAccess'
 import { prisma } from '@/lib/prisma';
 import { NotificationType, NotificationPriority, type Prisma } from '@prisma/client';
 import {
@@ -60,6 +61,10 @@ export class NotificationService {
       triggerSound,
       expiresAt
     } = params;
+
+    // News of a world is for whoever is still in it. What a character owes or
+    // leads outlasts their player, and would go on writing to them.
+    if (type === 'WORLD_EVENT' && campaignId && !(await getCampaignMembership(userId, campaignId))) return null;
 
     // Get user preferences
     const preferences = await this.getUserPreferences(userId);

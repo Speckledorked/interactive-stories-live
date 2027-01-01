@@ -40,6 +40,7 @@ describeIfDb('commanding a faction in war (real database)', () => {
   /** Arden leads Vale and knows of all but the Hidden Vault. Ash holds the Gate. */
   async function world() {
     const { id: campaignId } = await prisma.campaign.create({ data: { title: 'Orders Test', aiSystemPrompt: 'test', initialWorldSeed: 'test' } })
+    await prisma.campaignMembership.create({ data: { campaignId, userId } })
     campaigns.push(campaignId)
     await prisma.worldMeta.create({ data: { campaignId, simulationTurn: 10 } })
     const character = (name: string) => prisma.character.create({ data: { campaignId, userId, name, stats: {} } })

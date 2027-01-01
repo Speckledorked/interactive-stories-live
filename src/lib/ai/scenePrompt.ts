@@ -16,6 +16,7 @@
 // nothing about this exchange, this roll or this scene's history goes in it.
 // scenePrompt.test.ts holds it to that.
 
+import { DEPARTED_RULE } from '@/lib/game/present'
 import { LAWS, LAW_KINDS } from '@/lib/game/laws'
 import { NO_PERSONIFICATION_RULE } from './proseRules'
 import type { AIGMRequest } from './client'
@@ -1237,7 +1238,7 @@ ${buildCharactersSection(world_summary.characters)}
 
 IMPORTANT NPCs:
 ${buildNpcsSection(world_summary.npcs, world_summary.factions)}
-${world_summary.between_scenes?.length ? `\nBETWEEN SCENES (how they spend their days when no scene is running; it goes on by itself, so people can ask after it, help or get in its way, but never finish it here or hand out what it earns):\n${world_summary.between_scenes.map((d) => `- ${d}`).join('\n')}\n` : ''}${world_summary.the_dead?.length ? `\nTHE DEAD:\n${world_summary.the_dead.map((d) => `- ${d}`).join('\n')}\n` : ''}
+${world_summary.between_scenes?.length ? `\nBETWEEN SCENES (how they spend their days when no scene is running; it goes on by itself, so people can ask after it, help or get in its way, but never finish it here or hand out what it earns):\n${world_summary.between_scenes.map((d) => `- ${d}`).join('\n')}\n` : ''}${world_summary.the_dead?.length ? `\nTHE DEAD:\n${world_summary.the_dead.map((d) => `- ${d}`).join('\n')}\n` : ''}${world_summary.the_departed?.length ? `\nGONE THEIR OWN WAY (player characters who have left the party). ${DEPARTED_RULE}\n${world_summary.the_departed.map((d) => `- ${d}`).join('\n')}\n` : ''}
 FACTIONS:
 ${buildFactionsSection(world_summary.factions, world_summary.characters)}
 

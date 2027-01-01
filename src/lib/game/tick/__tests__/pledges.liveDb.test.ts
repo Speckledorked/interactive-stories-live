@@ -30,6 +30,7 @@ describeIfDb('promises (real database)', () => {
   beforeAll(async () => {
     campaignId = (await prisma.campaign.create({ data: { title: 'Pledge Test', aiSystemPrompt: 'test', initialWorldSeed: 'test' } })).id
     userId = (await prisma.user.create({ data: { email: `pledge-${campaignId}@test.invalid`, password: 'x' } })).id
+    await prisma.campaignMembership.create({ data: { campaignId, userId } })
     await prisma.worldMeta.create({ data: { campaignId, totalElapsedGameHours: 100, currentTurnNumber: 1 } })
   })
   afterAll(async () => {

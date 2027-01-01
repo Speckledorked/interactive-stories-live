@@ -49,6 +49,19 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'leave-campaign',
+    version: '1.4',
+    date: '2027-01-01',
+    title: 'You can leave a campaign',
+    gist: 'Leave a campaign from your campaign list. Your character stays in the world in case you return.',
+    body: [
+      'On your campaign list, a campaign with other people in it now has a way to leave. It asks you first.',
+      'Your character stays in the world and the story says why they have gone. Come back with a new invite and they are yours again.',
+      'If you are the only one running the campaign, you choose who takes over.',
+      'Nobody waits on a player who has left. If everyone else has acted, the scene moves on.',
+    ],
+  },
+  {
     id: 'saved-turns',
     version: '1.4',
     date: '2027-01-01',

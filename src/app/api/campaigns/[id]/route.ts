@@ -134,7 +134,11 @@ export async function GET(
             currentInGameDate: liveInGameDate(campaign.calendarConfig, gameHours),
           }
         : campaign.worldMeta,
-      characters: redactGmNotesList(campaign.characters, isAdmin).map(withoutHiddenFeelings),
+      characters: redactGmNotesList(campaign.characters, isAdmin).map(withoutHiddenFeelings).map((c) => ({
+        ...c,
+        // Their player has left, so they are in the world but not in play.
+        away: !campaign.memberships.some((m) => m.userId === c.userId),
+      })),
       scenes: campaign.scenes.map((scene) => ({
         ...scene,
         playerActions: scene.playerActions.map((action) => ({

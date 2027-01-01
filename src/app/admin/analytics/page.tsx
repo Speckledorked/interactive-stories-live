@@ -60,6 +60,7 @@ interface CampaignCostSummary {
 }
 interface AnalyticsData {
   aiCreditDollars: number | null
+  aiResting: boolean
   funnel: {
     signups: number
     campaignsCreated: number
@@ -169,9 +170,7 @@ export default function AnalyticsDashboardPage() {
                   label="Left in Vercel"
                   value={data.aiCreditDollars === null ? 'Unknown' : `$${data.aiCreditDollars.toFixed(2)}`}
                   sublabel={
-                    data.aiCreditDollars !== null && data.aiCreditDollars <= 0
-                      ? 'Turns are being saved until you add more'
-                      : undefined
+                    data.aiResting ? 'Turns are being saved until there is more' : undefined
                   }
                 />
               </div>
@@ -361,7 +360,6 @@ export default function AnalyticsDashboardPage() {
                     <tr className="border-b border-myth-border text-left text-xs text-myth-ink-faint">
                       <th className="px-3 py-2 font-medium">User</th>
                       <th className="px-3 py-2 font-medium">Joined</th>
-                      <th className="px-3 py-2 font-medium">Credit</th>
                       <th className="px-3 py-2 font-medium">Campaigns</th>
                     </tr>
                   </thead>
@@ -371,12 +369,12 @@ export default function AnalyticsDashboardPage() {
                         <td className="px-3 py-2">
                           <p className="text-myth-ink">{u.name || u.email}</p>
                           {u.name && <p className="text-xs text-myth-ink-faint">{u.email}</p>}
+                          <div className="mt-1">
+                            <GiveCredit userId={u.userId} who={u.name || u.email} balanceCents={u.balanceCents} playsFree={u.playsFree} />
+                          </div>
                         </td>
                         <td className="px-3 py-2 text-xs text-myth-ink-faint whitespace-nowrap">
                           {new Date(u.createdAt).toLocaleDateString()}
-                        </td>
-                        <td className="px-3 py-2">
-                          <GiveCredit userId={u.userId} who={u.name || u.email} balanceCents={u.balanceCents} playsFree={u.playsFree} />
                         </td>
                         <td className="px-3 py-2">
                           {u.campaigns.length === 0 ? (

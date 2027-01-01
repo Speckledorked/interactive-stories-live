@@ -283,10 +283,10 @@ describe('turns saved while there is no credit', () => {
 
   it('sends every saved turn on its way once there is credit, and not before', async () => {
     db.resolutionJob.findMany.mockResolvedValue([{ id: 'job1' }, { id: 'job2' }])
-    for (const dollars of [null, 0, -1]) {
-      ;(creditLeft as any).mockResolvedValueOnce(dollars)
-      await resumeSavedTurns()
-    }
+    await resumeSavedTurns() // no way to know
+    ;(creditLeft as any).mockResolvedValueOnce(0)
+    ;(outOfCredit as any).mockResolvedValueOnce(true)
+    await resumeSavedTurns()
     expect(fetch).not.toHaveBeenCalled()
     ;(creditLeft as any).mockResolvedValueOnce(20)
     await resumeSavedTurns()

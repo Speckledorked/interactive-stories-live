@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('@/lib/prisma', () => ({ prisma: { notification: { findFirst: vi.fn() } } }))
-vi.mock('@/lib/ai/providerCredit', () => ({ creditLeft: vi.fn() }))
+vi.mock('@/lib/ai/providerCredit', () => ({ creditLeft: vi.fn(), outOfCredit: vi.fn().mockResolvedValue(false) }))
 vi.mock('@/lib/auth/platformAdmin', () => ({ platformAdminIds: vi.fn() }))
 const createNotification = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/notifications/notification-service', () => ({ NotificationService: { createNotification } }))
@@ -19,12 +19,12 @@ beforeEach(() => {
 
 describe('creditAlert', () => {
   it('says nothing when there is plenty, or no way to know', () => {
-    expect(creditAlert(LOW_CREDIT_DOLLARS + 0.01)).toBeNull()
-    expect(creditAlert(null)).toBeNull()
+    expect(creditAlert(LOW_CREDIT_DOLLARS + 0.01, false)).toBeNull()
+    expect(creditAlert(null, false)).toBeNull()
   })
   it('tells low from gone', () => {
-    expect(creditAlert(1.5)?.message).toContain('$1.50')
-    expect(creditAlert(-0.05)?.title).toBe('AI credit has run out')
+    expect(creditAlert(1.5, false)?.message).toContain('$1.50')
+    expect(creditAlert(-0.05, true)?.title).toBe('AI credit has run out')
   })
 })
 

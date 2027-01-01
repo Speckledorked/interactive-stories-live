@@ -6,7 +6,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { getUser } from '@/lib/auth'
-import { creditLeft, forgetCredit } from '@/lib/ai/providerCredit'
+import { creditLeft, forgetCredit, outOfCredit } from '@/lib/ai/providerCredit'
 import { resumeSavedTurns } from '@/lib/game/resolutionQueue'
 import { isPlatformAdminEmail } from '@/lib/auth/platformAdmin'
 import { prisma } from '@/lib/prisma'
@@ -51,7 +51,8 @@ export async function GET(request: NextRequest) {
   // let anything that was waiting go through.
   forgetCredit()
   const aiCreditDollars = await creditLeft()
+  const aiResting = await outOfCredit()
   await resumeSavedTurns()
 
-  return NextResponse.json({ aiCreditDollars, funnel, worldLeak, creationPaths, signupsByDay, retention, stuckResolutionJobs, stuckLoreJobs, users, campaignCosts, aiCostByDay, money })
+  return NextResponse.json({ aiCreditDollars, aiResting, funnel, worldLeak, creationPaths, signupsByDay, retention, stuckResolutionJobs, stuckLoreJobs, users, campaignCosts, aiCostByDay, money })
 }

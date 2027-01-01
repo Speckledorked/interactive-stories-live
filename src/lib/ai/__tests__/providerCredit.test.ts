@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { creditLeft, outOfCredit, forgetCredit, noteCreditRefusal, isCreditRefusal } from '../providerCredit'
+import { creditLeft, outOfCredit, forgetCredit, noteCreditRefusal, isCreditRefusal, readCredit, hasTokenPass } from '../providerCredit'
 
 const answer = (body: unknown, ok = true) => {
   const fetchMock = vi.fn().mockResolvedValue({ ok, json: async () => body })
@@ -53,6 +53,28 @@ describe('creditLeft', () => {
     expect(await outOfCredit()).toBe(false)
     noteCreditRefusal()
     expect(await outOfCredit()).toBe(true)
+  })
+})
+
+describe('a Token Pass', () => {
+  const pass = (remaining: string | null, window: object | null = null) => ({ balance: '-0.05', token_pass: { remaining, window } })
+
+  it('pays for play when the prepaid balance is gone', () => {
+    expect(readCredit(pass('12.34'))).toMatchObject({ canPay: true, hasPass: true })
+    expect(readCredit(pass(null))).toMatchObject({ canPay: true })
+    expect(readCredit(pass('12.34', { limit: '4.00', used: '1.25' }))).toMatchObject({ canPay: true })
+  })
+  it('stops paying when it is used up, for the month or for these five hours', () => {
+    expect(readCredit(pass('0'))).toMatchObject({ canPay: false, hasPass: true })
+    const spent = pass('12.34', { limit: '4.00', used: '4.00' })
+    expect(readCredit(spent)).toMatchObject({ canPay: false })
+    expect(readCredit({ ...spent, balance: '2' })).toMatchObject({ canPay: true })
+  })
+  it('is remembered for choosing where to send a call', async () => {
+    expect(hasTokenPass()).toBe(false)
+    answer(pass('5'))
+    await creditLeft()
+    expect(hasTokenPass()).toBe(true)
   })
 })
 

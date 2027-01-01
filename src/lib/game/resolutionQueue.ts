@@ -163,8 +163,7 @@ export async function resumeSavedTurns(): Promise<void> {
       take: RESUME_BATCH,
     })
     if (saved.length === 0) return
-    const dollars = await creditLeft()
-    if (dollars === null || dollars <= 0) return
+    if ((await creditLeft()) === null || (await outOfCredit())) return
     await Promise.all(saved.map(({ id }) => kickJob(id)))
   } catch (error) {
     console.error('Could not resume saved turns (non-critical):', error)

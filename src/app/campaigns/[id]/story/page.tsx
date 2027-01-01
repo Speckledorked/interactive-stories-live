@@ -1129,7 +1129,7 @@ export default function StoryPage() {
           )}
           {turnSaved && !resolvingMessage && (
             <div role="status" className="bg-myth-info/10 border border-myth-info/30 text-myth-info px-4 py-3 rounded-lg">
-              MythOS is resting. Your turn is saved and will be answered by itself. You can close this and come back.
+              MythOS is resting. Your turn is saved and gets its reply once MythOS is back. You can close this and come back later.
             </div>
           )}
           {resolvingMessage && (

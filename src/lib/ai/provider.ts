@@ -63,11 +63,15 @@ const PREFERRED_HOSTS: Record<string, string[]> = {
   'moonshotai/kimi-k3.1-pro': ['baseten', 'fireworks', 'moonshotai'],
 }
 
+// The subscription counts as a host of its own. Naming any order without it
+// spends prepaid credit instead.
+const TOKEN_PASS = 'token-pass'
+
 /**
  * Pure: adapt a request body written for OpenAI to the gateway.
  * Call sites keep one body shape; vendor differences live here.
  */
-export function toGatewayPayload(payload: Record<string, any>): Record<string, any> {
+export function toGatewayPayload(payload: Record<string, any>, hasPass = false): Record<string, any> {
   const { prompt_cache_key, prompt_cache_retention, ...body } = payload
   const model = String(body.model ?? '')
   const effort = REASONING_EFFORT[model] ?? DEFAULT_REASONING_EFFORT
@@ -84,7 +88,7 @@ export function toGatewayPayload(payload: Record<string, any>): Record<string, a
       // Several hosts serve the same open-weight model and some train on
       // what they receive. Prompts contain players' own writing.
       disallowPromptTraining: true,
-      ...(PREFERRED_HOSTS[model] ? { order: PREFERRED_HOSTS[model] } : {}),
+      ...(PREFERRED_HOSTS[model] ? { order: [...(hasPass ? [TOKEN_PASS] : []), ...PREFERRED_HOSTS[model]] } : {}),
       // The gateway's equivalent of OpenAI's prompt_cache_* parameters.
       ...(prompt_cache_key ? { caching: 'auto' } : {}),
     },

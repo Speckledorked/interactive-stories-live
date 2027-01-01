@@ -173,7 +173,7 @@ export const ConditionSchema = z.object({
 export const KnowledgeAddSchema = z.object({
   // A stable, slug-like identifier so the SAME fact reported again in
   // different words collapses into one entry instead of accumulating
-  // near-duplicates — e.g. "essences_exist", "baron_is_corrupt". Lowercase,
+  // near-duplicates — e.g. "baron_is_corrupt". Lowercase,
   // words separated by underscores; the engine does not enforce the exact
   // format, but a consistent key is what makes re-reporting the same fact
   // safe rather than additive.
@@ -244,7 +244,7 @@ export const CapabilityChangeSchema = z.object({
   change: z.enum(['glimpse', 'unlock', 'progress']),
   is_new: z.boolean().optional(), // registers a brand-new capability node
   name: z.string().optional(), // display name when is_new
-  domain: z.string().optional(), // grouping when is_new (e.g. "Essence Magic")
+  domain: z.string().optional(), // grouping when is_new (e.g. "Spellcraft")
   framed_label: z.string().optional(), // the character's own vocabulary for it
   hint: z.string().optional(), // what a "???" sheet entry teases
   reason: z.string()

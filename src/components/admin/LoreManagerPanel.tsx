@@ -380,7 +380,7 @@ export default function LoreManagerPanel({ campaignId }: { campaignId: string })
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder={sourceType === 'PASTE' ? 'e.g. Essence Magic Overview' : undefined}
+              placeholder={sourceType === 'PASTE' ? 'e.g. How magic works' : undefined}
             />
           </div>
 

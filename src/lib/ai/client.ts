@@ -551,6 +551,8 @@ export interface AIGMRequest {
       party_is_here?: boolean
       /** The law in force there and what it means, where the party stands. */
       law?: string
+      /** What is short and dear there, where the party stands. */
+      prices?: string
       weather?: string
       weather_severity?: number
       owner_faction_id?: string | null

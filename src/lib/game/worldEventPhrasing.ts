@@ -342,6 +342,13 @@ const PHRASINGS: Record<string, Phrasing> = {
     down: (n) => `${n} is emptier than it was.`,
     flat: (n) => `People moved through ${n} — it is busier or emptier than it was.`,
   },
+  'location.supply': {
+    kind: 'place',
+    values: {
+      CUT: (n) => `Goods have stopped reaching ${n}.`,
+      FLOWING: (n) => `Goods are reaching ${n} again.`,
+    },
+  },
   'location_population.homecoming': {
     kind: 'place',
     flat: (n) => `People are coming home to ${n}.`,

@@ -193,6 +193,13 @@ export const EVENT_CAUSES: Record<string, CauseRule> = {
     { type: 'npc.relationship', involves: [c.entityId, ...related], newValue: ['ALLY'] },
   ],
 
+  // related: where the goods come from, then the road itself.
+  'location.supply': (c, [from]) => [
+    { type: 'faction.battle', involves: [from], within: RECENT },
+    { type: ['faction.armyArrived', 'faction.peaceMade', 'faction.warResolved', 'faction.warEnded', 'faction.warDeclared'], involves: [from], within: RECENT },
+    { type: 'faction.battle', involves: [c.entityId], within: RECENT },
+    { type: ['faction.armyArrived', 'faction.peaceMade', 'faction.warResolved', 'faction.warEnded', 'faction.warDeclared'], involves: [c.entityId], within: RECENT },
+  ],
   'location_population.populationFlight': (c) => [fell('location_condition.conditionScore', [c.entityId])],
   'location_population.homecoming': (c) => [
     { type: 'location_condition.conditionScore', target: [c.entityId], direction: 'up' },

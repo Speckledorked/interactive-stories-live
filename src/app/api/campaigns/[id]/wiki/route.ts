@@ -6,6 +6,9 @@ import { visibleTo } from '@/lib/api/visibility'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
 import { summarizeNpcRelationship, type NpcRelationshipValues } from '@/lib/game/npcRelationship'
 import { deriveConditionTags } from '@/lib/game/tick/locationConditionTick'
+import { band } from '@/lib/game/tick/types'
+import { supplyOf, tellShortage } from '@/lib/game/scarcity'
+import { roadsClosed } from '@/lib/game/terrain'
 import { factionStatsFor, locationStatsFor, type EntityStats } from '@/lib/game/entityStats'
 import { asBelieved, onlyKnown, placesKnownTo, type Beliefs } from '@/lib/game/placeKnowledge'
 import { portraitState } from '@/lib/game/portraitTypes'
@@ -358,7 +361,10 @@ async function attachEntityConnections<T extends { entryType: string; name: stri
     present('LOCATION')
       ? prisma.location.findMany({
           where: { campaignId, ...visibleTo('location', role), ...onlyKnown(known) },
-          select: { id: true, name: true },
+          select: {
+            id: true, name: true, resourceSlots: true, conditionScore: true, isContested: true, ownerFactionId: true,
+            weather: true, weatherSeverity: true, terrain: true, ownerFaction: { select: { name: true, resources: true, isDiscovered: true, isActive: true } },
+          },
         })
       : [],
   ])
@@ -371,7 +377,7 @@ async function attachEntityConnections<T extends { entryType: string; name: stri
   const factionIds = factions.map((f) => f.id)
   const locationIds = locations.map((l) => l.id)
 
-  const [debts, routes, flights] = await Promise.all([
+  const [debts, routes, flights, meta] = await Promise.all([
     // Only OUTSTANDING: a settled debt is history, and the card is about
     // where a faction stands now. economyTick zeroes the amount and flips
     // the status together, so filtering on status is the stable predicate.
@@ -420,11 +426,25 @@ async function attachEntityConnections<T extends { entryType: string; name: stri
           orderBy: { _max: { turnNumber: 'desc' } },
         })
       : [],
+    locationIds.length > 0 ? prisma.worldMeta.findUnique({ where: { campaignId }, select: { simulationTurn: true } }) : null,
   ])
 
   const npcByName = new Map(npcs.map((n) => [n.name.toLowerCase(), n]))
   const factionByName = new Map(factions.map((f) => [f.name.toLowerCase(), f]))
   const locationByName = new Map(locations.map((l) => [l.name.toLowerCase(), l]))
+
+  const locationById = new Map(locations.map((l) => [l.id, l]))
+  /** What this place is short of, from what the reader knows of it. */
+  const shortageAt = (place: (typeof locations)[number], mine: typeof routes) => {
+    // How a ruler's stores stand is plain only to somebody who is there now.
+    const there = !known || (known.get(place.id)?.asOfTurn ?? -1) >= (meta?.simulationTurn ?? 0)
+    const holder = there && place.ownerFaction?.isActive && band(place.ownerFaction.resources) === 'LOW' ? place.ownerFaction : null
+    const inflows = mine.map((r) => {
+      const from = locationById.get(r.fromLocationId === place.id ? r.toLocationId : r.fromLocationId) ?? null
+      return { from, shut: r.isBlockaded ? 'STOPPED' as const : roadsClosed(place) || (from && roadsClosed(from)) ? 'WEATHER' as const : null }
+    })
+    return tellShortage(supplyOf(asBelieved(place, known), inflows, holder && (holder.isDiscovered ? holder.name : 'whoever rules it')))
+  }
 
   return entries.map((entry) => {
     const key = entry.name.toLowerCase()
@@ -466,7 +486,7 @@ async function attachEntityConnections<T extends { entryType: string; name: stri
         .slice(0, FLIGHT_DESTINATIONS_PER_LOCATION)
       return {
         ...entry,
-        connections: locationConnectionsFor(location.id, mine, fleeing, locationNameById),
+        connections: locationConnectionsFor(location.id, mine, fleeing, locationNameById, shortageAt(location, mine)),
       }
     }
 

@@ -71,6 +71,7 @@ export async function surroundings(character: { id: string; name: string; campai
     lines: [
       `Where they are: ${[place.name, told.ground.get(place.id), told.state.get(place.id)].filter(Boolean).join('; ')}`,
       owner ? `Held by ${owner}${place.isContested ? ', and being fought over' : ''}` : place.isContested ? 'Being fought over' : null,
+      told.prices.get(place.id) ? `Goods and prices here: ${told.prices.get(place.id)}` : null,
       told.law.get(place.id) ? `The law here: ${told.law.get(place.id)}` : null,
       `It is ${deriveSeason(meta.totalElapsedGameHours, meta.campaign.calendarConfig as unknown as GeneratedCalendar | null)}, and the weather is ${place.weather.toLowerCase()}${stormy ? ', dangerously so' : ''}`,
       lately.length > 0 ? `Lately here: ${lately.join('. ')}` : null,

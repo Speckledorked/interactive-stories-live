@@ -7,7 +7,9 @@ import { MOST_LAWS, lawsOnTheGround } from '@/lib/game/laws'
 import { describeJourney, roadsFrom } from '@/lib/game/journeys'
 import { deriveConditionTags } from '@/lib/game/tick/locationConditionTick'
 import { resolveWorldTurnHours } from '@/lib/game/tick/pacing'
+import { describePrices, supplyOf, type Inflow } from '@/lib/game/scarcity'
 import { roadsClosed } from '@/lib/game/terrain'
+import { band } from '@/lib/game/tick/types'
 import type { SimTurn } from '@/lib/game/turnClock'
 import type { AdjacencyEdge } from '@/lib/game/worldGraph'
 
@@ -60,6 +62,15 @@ export function describeTrade(placeId: string, trade: Trade[], known: Map<string
   return `trade ${names.length > 0 ? `with ${names.join(' and ')}` : 'on one of its roads'} is ${why}`
 }
 
+/** Pure. The roads trade reaches a place by, and what has become of each. */
+export function inflowsTo(placeId: string, trade: Trade[], known: Map<string, Place>): Inflow[] {
+  const here = known.get(placeId)
+  return trade.filter((t) => t.fromLocationId === placeId || t.toLocationId === placeId).map((t) => {
+    const from = known.get(t.fromLocationId === placeId ? t.toLocationId : t.fromLocationId) ?? null
+    return { from, shut: t.isBlockaded ? 'STOPPED' : (here && roadsClosed(here)) || (from && roadsClosed(from)) ? 'WEATHER' : null }
+  })
+}
+
 /** Pure. One place, as somebody arriving there would find it. */
 export function describePlace(place: Place, trade: string | null, fled: boolean): string {
   const [band] = deriveConditionTags(place.conditionScore, false)
@@ -80,6 +91,8 @@ export interface PlacesForPrompt {
   here: ReadonlySet<string>
   /** The law where the party stands, in words. */
   law: ReadonlyMap<string, string>
+  /** What is short and dear where the party stands. */
+  prices: ReadonlyMap<string, string>
   state: ReadonlyMap<string, string>
   ground: ReadonlyMap<string, string>
   /** Who in the scene knows a place, where not all of them do. */
@@ -88,7 +101,7 @@ export interface PlacesForPrompt {
   journeys: string[]
 }
 
-const NOWHERE: PlacesForPrompt = { here: new Set(), law: new Map(), state: new Map(), ground: new Map(), knownTo: new Map(), journeys: [] }
+const NOWHERE: PlacesForPrompt = { here: new Set(), law: new Map(), prices: new Map(), state: new Map(), ground: new Map(), knownTo: new Map(), journeys: [] }
 
 /** Pure. "Ford is about 2 days on foot, in the hills". */
 export function describeJourneys(standing: string[], places: Place[], edges: AdjacencyEdge[], hoursPerStep: number): { here: Set<string>; journeys: string[] } {
@@ -141,12 +154,18 @@ export async function loadPlacesForPrompt(
   const { here, journeys } = describeJourneys(standing, places, edges, resolveWorldTurnHours(meta))
   const holders = await prisma.faction.findMany({
     where: { campaignId, isActive: true, id: { in: [...here].flatMap((id) => known.get(id)?.ownerFactionId ?? []) } },
-    select: { id: true, laws: { where: { turnRepealed: null }, orderBy: { turnEnacted: 'asc' }, take: MOST_LAWS, select: { kind: true } } },
+    select: { id: true, name: true, resources: true, isDiscovered: true, laws: { where: { turnRepealed: null }, orderBy: { turnEnacted: 'asc' }, take: MOST_LAWS, select: { kind: true } } },
     take: here.size,
   })
   const lawOf = new Map(holders.map((f) => [f.id, lawsOnTheGround(f.laws.map((l) => l.kind))]))
+  const poor = new Map(holders.flatMap((f) => (band(f.resources) === 'LOW' ? [[f.id, f.isDiscovered ? f.name : 'whoever rules it']] : [])))
   return {
     here,
+    prices: new Map([...here].flatMap((id) => {
+      const place = known.get(id)!
+      const prices = describePrices(supplyOf(place, inflowsTo(id, trade, known), poor.get(place.ownerFactionId ?? '') ?? null))
+      return prices ? [[id, prices] as const] : []
+    })),
     law: new Map([...here].flatMap((id) => {
       const law = lawOf.get(known.get(id)?.ownerFactionId ?? '')
       return law ? [[id, law] as const] : []

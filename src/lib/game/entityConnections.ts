@@ -73,6 +73,8 @@ export type LocationConnections = {
   cutOff: boolean
   /** Where people have recently fled to, most recent first. */
   fleeingTo: string[]
+  /** What is short there and why, as far as the reader knows. */
+  supply: string | null
 }
 
 export type EntityConnections = NpcConnections | FactionConnections | LocationConnections
@@ -158,7 +160,8 @@ export function locationConnectionsFor(
     isBlockaded: boolean
   }>,
   flights: Array<{ toLocationId: string }>,
-  visibleLocationNameById: Map<string, string>
+  visibleLocationNameById: Map<string, string>,
+  supply: string | null = null
 ): LocationConnections {
   const entries: SupplyRouteEntry[] = []
   for (const route of routes) {
@@ -186,5 +189,5 @@ export function locationConnectionsFor(
     fleeingTo.push(name)
   }
 
-  return { kind: 'LOCATION', routes: entries, cutOff, fleeingTo }
+  return { kind: 'LOCATION', routes: entries, cutOff, fleeingTo, supply }
 }

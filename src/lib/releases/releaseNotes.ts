@@ -44,6 +44,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'prices-follow-supply',
+    version: '1.4',
+    date: '2026-12-31',
+    title: 'Shortages cost you',
+    body: [
+      'What a place is short of now comes from what is happening to it: the roads its goods come in by, the damage it has taken, fighting, the weather, and how the stores of whoever holds it are doing.',
+      'Shortages reach your purse. If the mine town is under siege, iron costs more at the end of its road, and the smith will tell you why. When things get bad enough there is none to buy at any ordinary stall, and you will have to find another way. What you carry of it is worth more too.',
+      'A thriving town with its roads open is a good place to shop.',
+      'Places in the World section say what they are short of and why, as far as your character has heard. News travels when a road closes or opens again.',
+    ],
+  },
+  {
     id: 'downtime-on-the-world-clock',
     version: '1.4',
     date: '2026-12-31',

@@ -411,6 +411,17 @@ export async function tickLogistics(ctx: TickContext): Promise<TickHandlerResult
     // turn's fresh blockade state, not what was read at the top of the
     // handler.
     route.isBlockaded = shouldBeBlockaded
+    if (wall) continue
+    // The end being fought over is where the goods are stuck. The other is where they are missed.
+    const missed = contestedLocationIds.has(route.toLocationId) && !contestedLocationIds.has(route.fromLocationId) ? route.fromLocationId : route.toLocationId
+    const from = missed === route.toLocationId ? route.fromLocationId : route.toLocationId
+    const name = (id: string) => locations.find((l) => l.id === id)!.name
+    changes.push({
+      entityType: 'LOCATION', entityId: missed, entityName: name(missed), campaignId: ctx.campaignId, field: 'supply',
+      previousValue: shouldBeBlockaded ? 'FLOWING' : 'CUT', newValue: shouldBeBlockaded ? 'CUT' : 'FLOWING',
+      reason: shouldBeBlockaded ? `Goods from ${name(from)} no longer reach ${name(missed)} because of the fighting` : `Goods from ${name(from)} are reaching ${name(missed)} again`,
+      relatedIds: [from, route.id], significant: true, importance: 'NORMAL',
+    })
   }
 
   // What the neighbors' borders do to everybody else's trade.

@@ -57,6 +57,8 @@ export function groupEventWitnessesForPrompt(rows: WitnessRow[]): Map<string, Gr
   const byCharacter = new Map<string, { witnessed: WitnessRow[]; told: WitnessRow[] }>()
 
   for (const row of rows) {
+    // Bookkeeping with nothing in it to have seen.
+    if (row.reason === 'Scene resolution') continue
     if (!byCharacter.has(row.characterId)) {
       byCharacter.set(row.characterId, { witnessed: [], told: [] })
     }

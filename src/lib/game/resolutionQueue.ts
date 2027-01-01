@@ -32,6 +32,9 @@ export const RUNNING_STALE_MS = 6 * 60 * 1000
 // old means the kick was lost (network blip, cold start failure).
 export const PENDING_STALE_MS = 45 * 1000
 
+// Long enough that the request which saved the action has queued its own job.
+const UNANSWERED_MS = 15 * 1000
+
 export interface EnqueueResult {
   jobId: string
   deduped: boolean
@@ -74,6 +77,37 @@ export async function enqueueSceneResolution(
  */
 export async function kickJob(jobId: string): Promise<void> {
   await kickInternalWorker('/api/internal/resolve-job', { jobId }, () => processResolutionJob(jobId))
+}
+
+/**
+ * The scene reopens as soon as its story is written, while the job behind it
+ * is still billing and moving the world on. An action sent in that gap folds
+ * onto a job that has already done its telling, so nothing answers it. Called
+ * when a job finishes, and from scene traffic for any that were missed.
+ *
+ * A scene whose last job FAILED is left for a person to retry. Never throws.
+ */
+export async function answerWaitingActions(campaignId: string, waitingSinceMs = 0): Promise<void> {
+  try {
+    const waiting = await prisma.scene.findMany({
+      where: {
+        campaignId, status: 'AWAITING_ACTIONS', isPaused: false,
+        playerActions: { some: { status: 'pending', createdAt: { lte: new Date(Date.now() - waitingSinceMs) } } },
+      },
+      orderBy: { id: 'asc' },
+      select: { id: true },
+    })
+    for (const { id } of waiting) {
+      const last = await prisma.resolutionJob.findFirst({
+        where: { sceneId: id }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { status: true },
+      })
+      if (last && last.status !== 'COMPLETED') continue
+      const { ExchangeManager } = await import('./exchange-manager')
+      if (await new ExchangeManager(campaignId, id).canResolveExchange()) await enqueueSceneResolution(campaignId, id)
+    }
+  } catch (error) {
+    console.error('Could not look for unanswered actions (non-critical):', error)
+  }
 }
 
 export interface ProcessResult {
@@ -132,6 +166,7 @@ export async function processResolutionJob(jobId: string): Promise<ProcessResult
       data: { status: 'COMPLETED', finishedAt: new Date(), lastError: null },
     })
     console.log(`✅ Resolution job ${jobId} completed`)
+    await answerWaitingActions(job.campaignId)
     return { status: 'completed' }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
@@ -190,6 +225,7 @@ export async function recoverStaleJobs(campaignId: string): Promise<void> {
     abandonContext: 'resolution-job-abandoned',
     kick: kickJob,
   })
+  await answerWaitingActions(campaignId, UNANSWERED_MS)
 }
 
 /**

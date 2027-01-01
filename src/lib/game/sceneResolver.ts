@@ -46,7 +46,7 @@ import { formatRollReceipt } from './resolution'
 import { mechanicsUnavailableDetails, type MechanicsUnavailableInput } from '@/lib/game/mechanicsUnavailable'
 import { elapsedInGameHours, resolveWorldTurnHours } from './tick/pacing'
 import { hearOfDeaths } from './deathNews'
-import { learnPlaces } from './placeKnowledge'
+import { firstNamedIn, learnPlaces } from './placeKnowledge'
 import { hoursTravelled, whereTheyStand } from './travelTime'
 import { ensureSurgeCorruptionChanges } from './corruption'
 import { ensureCaughtCosts } from './standing'
@@ -966,6 +966,9 @@ export async function createNewScene(campaignId: string, characterIds?: string[]
 
   console.log(`✅ Scene ${nextSceneNumber} created`)
 
+  await standWhereItOpens(campaignId, characterIds, sceneIntro)
+    .catch((error) => console.error('⚠️  Could not place the characters (non-critical):', error))
+
   // Recurring condition harm (#88). Bleeding said "1 harm at the start of
   // each scene" from the day it was written and nothing ever applied it —
   // the sheet stated a rule the engine didn't execute. This is where it
@@ -980,6 +983,22 @@ export async function createNewScene(campaignId: string, characterIds?: string[]
   }
 
   return newScene
+}
+
+/**
+ * Somebody whose player never said where they start is standing wherever
+ * their first scene opens. Without this they are nowhere until they travel,
+ * and the map, the weather and what happened here before all miss them.
+ */
+async function standWhereItOpens(campaignId: string, characterIds: string[] | undefined, intro: string): Promise<void> {
+  const nowhere = {
+    campaignId, isAlive: true, currentLocation: null, locationId: null,
+    ...(characterIds?.length ? { id: { in: characterIds } } : {}),
+  }
+  if ((await prisma.character.count({ where: nowhere })) === 0) return
+  const places = await prisma.location.findMany({ where: { campaignId, isDiscovered: true }, orderBy: { id: 'asc' }, select: { id: true, name: true } })
+  const here = firstNamedIn(intro, places)
+  if (here) await prisma.character.updateMany({ where: nowhere, data: { currentLocation: here.name, locationId: here.id } })
 }
 
 /**

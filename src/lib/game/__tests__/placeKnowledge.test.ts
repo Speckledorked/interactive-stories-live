@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { asBelieved, fresher, hear, isCommonKnowledge, knowsFromHome, onlyKnown, placesNamedIn, startingWith, type Belief, type Beliefs, type News, type Setter } from '../placeKnowledge'
+import { firstNamedIn, asBelieved, fresher, hear, isCommonKnowledge, knowsFromHome, onlyKnown, namedIn, startingWith, type Belief, type Beliefs, type News, type Setter } from '../placeKnowledge'
 
 const place = (id: string, over: object = {}) => ({ id, name: id, locationType: 'town', isDiscovered: true, conditionScore: 60, population: 400, ownerFactionId: 'ash' as string | null, isContested: false, ...over })
 const belief = (over: Partial<Belief> = {}): Belief => ({ asOfTurn: 5, visited: false, conditionScore: 60, population: 400, ownerFactionId: 'vale', isContested: false, shutRoutes: [], ...over })
@@ -38,7 +38,7 @@ describe('what a character knows of places', () => {
 
   it('knows a name said aloud from one that is only part of a word', () => {
     const all = [{ id: '1', name: 'Ashgate' }, { id: '2', name: "King's Rest" }, { id: '3', name: 'Ur' }]
-    expect(placesNamedIn('"Ashgates burn," she says, "but King\'s Rest stands. Ur too."', all)).toEqual(['2'])
+    expect(namedIn('"Ashgates burn," she says, "but King\'s Rest stands. Ur too."', all)).toEqual(['2'])
   })
 
   it('takes a held town for common knowledge, and a ruin the party found for theirs', () => {
@@ -80,5 +80,14 @@ describe('what somebody setting out knows', () => {
   it('only somebody from another world knows it', () => {
     expect(all.filter((p) => knowsFromHome('Earth', p)).map((p) => p.id)).toEqual(['Melbourne'])
     for (const home of [null, '']) expect(all.some((p) => knowsFromHome(home, p))).toBe(false)
+  })
+})
+
+describe('firstNamedIn', () => {
+  const places = [{ id: '1', name: 'The Weir' }, { id: '2', name: 'Brine Wharf' }, { id: '3', name: 'Brine' }, { id: '4', name: 'Brine Wharf Steps' }]
+  it('is the place the scene opens on, not one mentioned later', () => {
+    expect(firstNamedIn('Brine Wharf stinks of fish. Across the Weir, a bell.', places)?.id).toBe('2')
+    expect(firstNamedIn('The Brine Wharf Steps are wet.', places)?.id).toBe('4')
+    expect(firstNamedIn('Nowhere anyone has heard of.', places)).toBeNull()
   })
 })

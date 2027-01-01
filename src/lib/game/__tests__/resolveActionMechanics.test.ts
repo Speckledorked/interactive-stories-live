@@ -174,6 +174,12 @@ describe('resolveActionMechanics — receipts', () => {
     expect(prisma.diceRoll.create).not.toHaveBeenCalled()
   })
 
+  it('takes a question for what it is, with no dice and no fault reported', async () => {
+    openaiFetch.mockResolvedValue(classifierReturning([{ action_index: 0, move_name: 'no_roll', stat_key: null }]))
+    const result = await resolveActionMechanics('camp1', 'scene1', [actions[0]], () => 0.5)
+    expect(result).toMatchObject({ mechanics: [], classificationUnavailable: false })
+  })
+
   it("reports the MODEL's bad output as unusable-output, not as an API problem", async () => {
     // The 2026-08-18 incident: the classifier call succeeded and was billed,
     // and returned stat_key: null. The banner blamed "an API issue" and sent

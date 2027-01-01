@@ -72,6 +72,15 @@ describeIfDb('places as the storyteller sees them (real database)', () => {
     expect(line(prompt, 'Millford [')).toContain('cut off: the trade that supplies it is not getting through')
   })
 
+  it.each([buildWorldSummaryForAI, buildOptimizedWorldSummary])('describes whoever is in the scene, however minor', async (build) => {
+    for (const name of ['Tam Reed', 'Old Hob']) await prisma.nPC.create({ data: { campaignId, name, importance: 1, isDiscovered: true, description: `${name} of the quay.` } })
+    const scene = 'Tam Reed looks up.'
+    const { worldSummary } = build === buildWorldSummaryForAI ? await buildWorldSummaryForAI(campaignId, null, scene) : await buildOptimizedWorldSummary(campaignId, 12, null, scene)
+    const prompt = buildUserPrompt({ campaign_universe: 'x', ai_system_prompt: 'x', world_summary: worldSummary, current_scene_intro: '', player_actions: [] } as any)
+    expect(line(prompt, 'Tam Reed')).toContain('Tam Reed of the quay.')
+    expect(line(prompt, 'Old Hob')).toBeUndefined()
+  })
+
   it('makes a journey take as long as the road', async () => {
     const before = await whereTheyStand(campaignId, [characterId])
     expect(await hoursTravelled(campaignId, before, 24)).toBe(0)

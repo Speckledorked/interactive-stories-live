@@ -348,6 +348,11 @@ describe('buildUserPrompt — character harm/conditions/knowledge visibility (#1
     expect(prompt).toMatch(/Harm: 4\/6 \(Impaired\)/)
   })
 
+  it('gives each player their own pronouns, and says when none were given', () => {
+    expect(buildUserPrompt(makeRequest({ pronouns: 'she/her' }))).toContain('Pronouns: she/her')
+    expect(buildUserPrompt(makeRequest({ pronouns: null }))).toContain('Pronouns: not given')
+  })
+
   it('omits the harm line entirely when unhurt', () => {
     const prompt = buildUserPrompt(makeRequest({ harm: 0 }))
     expect(prompt).not.toMatch(/Harm:/)

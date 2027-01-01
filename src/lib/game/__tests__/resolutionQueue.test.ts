@@ -14,8 +14,11 @@ vi.mock('@/lib/prisma', () => ({
       update: vi.fn().mockResolvedValue({}),
       updateMany: vi.fn(),
     },
+    scene: { findMany: vi.fn().mockResolvedValue([]) },
   },
 }))
+const canResolveExchange = vi.hoisted(() => vi.fn())
+vi.mock('../exchange-manager', () => ({ ExchangeManager: class { canResolveExchange = canResolveExchange } }))
 vi.mock('../sceneResolver', () => ({
   resolveScene: vi.fn(),
   getCurrentScene: vi.fn(),
@@ -32,6 +35,7 @@ import { resolveScene } from '../sceneResolver'
 import { runWorldTurnIfDue } from '../worldTurn'
 import { chargeForSceneResolution } from '../resolutionBilling'
 import {
+  answerWaitingActions,
   enqueueSceneResolution,
   processResolutionJob,
   classifyStaleJob,
@@ -66,6 +70,34 @@ describe('enqueueSceneResolution', () => {
       expect.stringContaining('/api/internal/resolve-job'),
       expect.objectContaining({ method: 'POST' })
     )
+  })
+})
+
+describe('answerWaitingActions', () => {
+  const answered = async (last: { status: string } | null, everyoneActed = true) => {
+    db.scene.findMany.mockResolvedValueOnce([{ id: 'scene1' }])
+    db.resolutionJob.findFirst.mockResolvedValueOnce(last).mockResolvedValueOnce(null)
+    db.resolutionJob.create.mockResolvedValue({ id: 'job2' })
+    canResolveExchange.mockResolvedValue(everyoneActed)
+    await answerWaitingActions('camp1')
+    return db.resolutionJob.create.mock.calls.length === 1
+  }
+
+  it('queues a turn for an action sent while the last job was finishing', async () => {
+    expect(await answered({ status: 'COMPLETED' })).toBe(true)
+  })
+
+  it('leaves a running, failed or half-submitted scene alone', async () => {
+    expect(await answered({ status: 'RUNNING' })).toBe(false)
+    expect(await answered({ status: 'FAILED' })).toBe(false)
+    expect(await answered({ status: 'COMPLETED' }, false)).toBe(false)
+  })
+
+  it('runs when a job completes', async () => {
+    db.resolutionJob.updateMany.mockResolvedValue({ count: 1 })
+    db.resolutionJob.findUnique.mockResolvedValue({ id: 'job1', campaignId: 'camp1', sceneId: 'scene1', attempts: 1 })
+    await processResolutionJob('job1')
+    expect(db.scene.findMany).toHaveBeenCalled()
   })
 })
 

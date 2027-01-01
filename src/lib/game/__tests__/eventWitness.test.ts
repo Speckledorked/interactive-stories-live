@@ -25,6 +25,10 @@ describe('groupEventWitnessesForPrompt', () => {
     })
   })
 
+  it('leaves out bookkeeping that says nothing about what happened', () => {
+    expect(groupEventWitnessesForPrompt([row({ reason: 'Scene resolution' }), row({ reason: 'the fire' })]).get('c1')?.witnessed).toEqual(['the fire'])
+  })
+
   it('never mixes characters', () => {
     const result = groupEventWitnessesForPrompt([
       row({ characterId: 'a', reason: 'a saw this' }),

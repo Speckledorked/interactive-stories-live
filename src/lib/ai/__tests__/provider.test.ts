@@ -73,6 +73,10 @@ describe('toGatewayPayload', () => {
     expect(out.providerOptions.gateway).toEqual({ disallowPromptTraining: true, caching: 'auto' })
     expect(toGatewayPayload({ model: 'x/y' }).providerOptions.gateway).toEqual({ disallowPromptTraining: true })
   })
+
+  it('keeps the storyteller on a host that remembers the rules between turns', () => {
+    expect(toGatewayPayload({ model: 'moonshotai/kimi-k3.1-pro' }).providerOptions.gateway.order[0]).toBe('baseten')
+  })
 })
 
 describe('unwrapJson', () => {

@@ -54,6 +54,15 @@ const DEFAULT_REASONING_EFFORT = 'low'
 // ceiling, not a spend.
 const HEADROOM_TOKENS = 4_000
 
+// Several companies host the same open-weight model and each keeps its own
+// prompt cache. Left to choose, the gateway moves between them from one turn
+// to the next, so the rules are paid for in full again and again. Fastest
+// that caches first; the gateway still goes elsewhere if these are down.
+// Measured 2027-01-01 on a real turn: 0.5 cents of input cached, 4.2 not.
+const PREFERRED_HOSTS: Record<string, string[]> = {
+  'moonshotai/kimi-k3.1-pro': ['baseten', 'fireworks', 'moonshotai'],
+}
+
 /**
  * Pure: adapt a request body written for OpenAI to the gateway.
  * Call sites keep one body shape; vendor differences live here.
@@ -75,6 +84,7 @@ export function toGatewayPayload(payload: Record<string, any>): Record<string, a
       // Several hosts serve the same open-weight model and some train on
       // what they receive. Prompts contain players' own writing.
       disallowPromptTraining: true,
+      ...(PREFERRED_HOSTS[model] ? { order: PREFERRED_HOSTS[model] } : {}),
       // The gateway's equivalent of OpenAI's prompt_cache_* parameters.
       ...(prompt_cache_key ? { caching: 'auto' } : {}),
     },

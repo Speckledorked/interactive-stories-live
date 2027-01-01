@@ -49,6 +49,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'blocked-portraits',
+    version: '1.4',
+    date: '2027-01-01',
+    title: 'Portraits that were refused for no good reason',
+    gist: 'A joke in your pronouns or one rude word no longer costs you a portrait.',
+    body: [
+      'A single word could get a whole portrait refused, even a joke in the pronouns box. MythOS now tries again with plainer words.',
+      'If it is still refused, the character page says so and tells you to change the description, rather than to keep trying.',
+      'If yours never showed up, press Paint a portrait on your character page.',
+    ],
+  },
+  {
     id: 'opening-quest',
     version: '1.4',
     date: '2027-01-01',

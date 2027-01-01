@@ -160,20 +160,33 @@ export function generateHeroImage(campaignId: string, prompt: string): Promise<G
 // --- Portraits (player characters and NPCs) --------------------------------
 
 export interface PortraitPromptInput {
-  name: string
+  /** Left out when painting from a reworded description. */
+  name: string | null
   pronouns: string | null
   looks: string | null
   universe: string | null
 }
 
+// Pronouns are free text, and the provider's word filter reads them too: a
+// joke there once got a harmless character refused. Only these tell a
+// painter anything.
+const PAINTABLE_PRONOUNS = /^(she|he|they)\b[\sa-z/,]*$/i
+
+/** Whether the provider refused the picture itself, so that asking again the same way is pointless. */
+export function pictureRefused(error: unknown): boolean {
+  const { status, message } = (error ?? {}) as { status?: unknown; message?: unknown }
+  return status === 400 && /blocked|safety|moderation|content.?policy/i.test(String(message))
+}
+
 /** Pure. Shown small and round, so the face has to fill the frame. */
 export function buildPortraitPrompt(input: PortraitPromptInput): string {
   const universe = input.universe ? ` from ${input.universe}` : ''
-  const pronouns = input.pronouns ? ` (${input.pronouns})` : ''
+  const said = input.pronouns?.trim() ?? ''
+  const pronouns = PAINTABLE_PRONOUNS.test(said) ? ` (${said})` : ''
   const looks = input.looks ? ` ${truncateWithEllipsis(input.looks.trim(), PROMPT_MAX_CHARS)}` : ''
   return (
     `Head-and-shoulders portrait of one character${universe}, face centred, plain dark background. ` +
-    `${input.name}${pronouns}.${looks} Fully clothed. ${IMAGE_STYLE_SUFFIX}`
+    `${input.name ? `${input.name}${pronouns}.` : ''}${looks} Fully clothed. ${IMAGE_STYLE_SUFFIX}`
   )
 }
 

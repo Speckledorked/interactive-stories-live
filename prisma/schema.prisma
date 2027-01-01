@@ -1586,7 +1586,7 @@ model Character {
   zoneMetadata Json?
 
   // Painted portrait (lib/game/portraits.ts). NONE / PENDING / READY /
-  // FAILED. The url survives a failed repaint, so read it on its own.
+  // FAILED / BLOCKED. The url survives a failed repaint, so read it on its own.
   portraitUrl         String?
   portraitStatus      String    @default("NONE")
   portraitRequestedAt DateTime?
@@ -1693,7 +1693,7 @@ model NPC {
   moves    String[] // Custom moves this NPC can trigger
 
   // Painted portrait (lib/game/portraits.ts). NONE / PENDING / READY /
-  // FAILED. The url survives a failed repaint, so read it on its own.
+  // FAILED / BLOCKED. The url survives a failed repaint, so read it on its own.
   portraitUrl         String?
   portraitStatus      String    @default("NONE")
   portraitRequestedAt DateTime?

@@ -264,8 +264,8 @@ Rules for archetypes:
 ${ARCHETYPE_RULES}
 
 Rules for advancement_track — read carefully:
-- tiers is this universe's RANK LADDER in ascending order, lowest first, and the lowest rung must be the state a brand-new character is in (e.g. "unranked", "civilian", "unawakened"). Only include a ladder the fiction actually has an explicit name for
-- slot_groups are BOUNDED collections a character fills — essence slots, spell schools, covenant marks. capacity is the hard maximum the fiction states. domain MUST be one of the capability domains listed above, exactly, because slots are counted from those capabilities rather than tracked separately
+- tiers is this universe's RANK LADDER in ascending order, lowest first, and the lowest rung must be the state a brand-new character is in (e.g. "unranked", "civilian", "apprentice"). Only include a ladder the fiction actually has an explicit name for
+- slot_groups are BOUNDED collections a character fills — spell schools, sworn oaths, implant sockets. capacity is the hard maximum the fiction states. domain MUST be one of the capability domains listed above, exactly, because slots are counted from those capabilities rather than tracked separately
 - If this universe has NO named rank ladder, return an empty tiers array. If it has no bounded collection, return an empty slot_groups array. If it has neither, return null for advancement_track. Returning null is a correct, expected answer — do not invent a progression system for a world that doesn't have one
 - Do not invent a ladder out of vague power levels ("weak/strong/legendary"). A rank must be something characters in the fiction would actually say out loud
 

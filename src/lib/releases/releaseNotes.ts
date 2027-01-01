@@ -49,6 +49,17 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'every-world-its-own-words',
+    version: '1.4',
+    date: '2027-01-01',
+    title: 'Every world keeps its own words',
+    gist: 'Names for magic and power from one setting no longer turn up in others.',
+    body: [
+      'The storyteller learned from examples that leaned on one book series, so its words for magic could slip into worlds where they do not belong. Those examples are gone.',
+      'New campaigns started from the High Fantasy template now call their magic Spellcraft.',
+    ],
+  },
+  {
     id: 'one-of-each',
     version: '1.4',
     date: '2027-01-01',
@@ -75,10 +86,10 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     id: 'outsiders-start-unranked',
     version: '1.4',
     date: '2027-01-01',
-    title: 'Outsiders start without a rank',
-    gist: 'A new character from another world now starts unranked and earns their first rank in the story.',
+    title: 'Ranks have to be earned',
+    gist: 'In worlds that have ranks, a new character who has not earned one now starts without.',
     body: [
-      'In worlds with ranks, a new character from outside used to begin on the lowest one, as if they had already earned it. Now they begin with none.',
+      'This only matters in worlds that have ranks, whatever they call them. Somebody new to such a world used to begin on the lowest one, as if they had already earned it. Now they begin with none.',
       'You can still choose a rank when you build a character in detail.',
     ],
   },

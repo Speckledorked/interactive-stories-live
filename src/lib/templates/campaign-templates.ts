@@ -165,9 +165,9 @@ The town council is worried, and adventurers are needed to investigate the threa
   capabilityTemplates: [
     { domain: 'Swordplay', name: 'Bladework', description: 'Trained use of sword and shield in melee', tier: 1, isSecret: false },
     { domain: 'Swordplay', name: 'Riposte', description: 'Turning a parried blow into a killing counter', tier: 2, isSecret: false, requires: 'Bladework' },
-    { domain: 'Essence Magic', name: 'Cantrips', description: 'The minor spells every apprentice learns first', tier: 1, isSecret: false },
-    { domain: 'Essence Magic', name: 'Ritual Casting', description: 'Slow, powerful magic worked outside combat', tier: 2, isSecret: false, requires: 'Cantrips' },
-    { domain: 'Essence Magic', name: 'Blood Rites', description: 'Forbidden magic that trades the caster\'s vitality for power', tier: 3, isSecret: true, requires: 'Ritual Casting' },
+    { domain: 'Spellcraft', name: 'Cantrips', description: 'The minor spells every apprentice learns first', tier: 1, isSecret: false },
+    { domain: 'Spellcraft', name: 'Ritual Casting', description: 'Slow, powerful magic worked outside combat', tier: 2, isSecret: false, requires: 'Cantrips' },
+    { domain: 'Spellcraft', name: 'Blood Rites', description: 'Forbidden magic that trades the caster\'s vitality for power', tier: 3, isSecret: true, requires: 'Ritual Casting' },
     { domain: 'Woodcraft', name: 'Tracking', description: 'Reading trail-sign and predicting a quarry\'s path', tier: 1, isSecret: false },
     { domain: 'Woodcraft', name: 'Beast Speech', description: 'Communicating with the Whisperwood\'s creatures', tier: 2, isSecret: false, requires: 'Tracking' }
   ],

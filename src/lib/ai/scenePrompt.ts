@@ -295,7 +295,7 @@ You MUST respond with a JSON object matching this structure:
           "harm_healing": 0,
           "conditions_add": [{"name": "Bleeding", "category": "Physical", "description": "...", "mechanicalEffect": "..."}],
           "conditions_remove": ["Restrained"],
-          "knowledge_add": [{"key": "essences_exist", "label": "Essences exist and can be channeled", "source": "Old Marta's lesson"}],
+          "knowledge_add": [{"key": "baron_is_corrupt", "label": "The baron takes bribes from the smugglers", "source": "Old Marta's lesson"}],
           "knowledge_remove": [],
           "location": "New location",
           "relationship_changes": [{"entity_id": "the NPC's real id from the NPCS list, or repeat their exact name if you don't have it", "entity_name": "Guard Captain", "trust_delta": 10, "reason": "Saved their life"}],
@@ -304,7 +304,7 @@ You MUST respond with a JSON object matching this structure:
           "equipment_changes": {"weapon": {"action": "remove", "value": "Broken sword"}},
           "inventory_changes": {"items_add": [{"id": "brass-key", "name": "Brass key", "quantity": 1, "tags": ["key"]}], "items_remove": ["ITEM_ID"], "items_modify": [{"id": "ITEM_ID", "quantity_delta": -1}]},
           "resource_changes": {"gold_delta": -50, "contacts_add": ["Old Marta"]},
-          "capability_changes": [{"capability_key": "essence-magic", "change": "glimpse", "hint": "Villagers drew power from colored stones", "reason": "Watched the ritual in the square"}, {"capability_key": "swordplay", "change": "progress", "reason": "Survived a duel"}],
+          "capability_changes": [{"capability_key": "KEY_FROM_THE_LIST", "change": "glimpse", "hint": "An old woman closed a wound without touching it", "reason": "Saw it done in the square"}, {"capability_key": "swordplay", "change": "progress", "reason": "Survived a duel"}],
           "debt_changes": [{"counterparty_name": "Lord Kessler", "counterparty_type": "npc", "direction": "owed_by_character", "action": "incur", "description": "Smuggled the party out of the city", "reason": "A real favor with expectation of return"}],
           "promise_changes": [{"action": "make", "to": "Mira", "description": "Bring her brother home alive", "weight": "sworn", "due_in_days": 7, "needs_alive": "Toma", "about": ["Toma", "The Salt Mines"]}, {"action": "keep", "to": "Old Marta", "description": "Return the borrowed boat", "outcome": "Tied up at her dock before dawn"}],
           "standing_changes": [{"faction_name": "Thieves Guild", "delta": 1, "reason": "Returned their stolen ledger"}]
@@ -382,7 +382,7 @@ in scene_text once; if it matters whether they know it, record it. Give
 each fact a short, stable key (lowercase_with_underscores) — reporting the
 SAME key again later just refreshes the fact's wording, it doesn't create
 a duplicate, so don't invent a new key for a fact you've already recorded.
-This is for declarative facts ("the baron is corrupt," "essences exist"),
+This is for declarative facts ("the baron is corrupt," "the old roads are watched"),
 never for capability-tree systems (glimpse/unlock via capability_changes
 already covers "this character now knows THIS SYSTEM exists and can use
 it") — don't report the same thing through both. knowledge_remove is rare:
@@ -555,14 +555,14 @@ const CAPABILITIES_SECTION = `<capabilities>
 Each player character's sheet shows their KNOWLEDGE of this world's systems, not a fixed class. Their entry lists: Abilities (what they can do, with a skill band), "Aware of but cannot do" (glimpsed), and "Systems this character knows exist".
 
 NARRATION GATING — this is fog of war applied to the character themselves:
-- NEVER explain or name systems that are NOT in a character's known list. An outsider who has never seen essence magic doesn't get exposition about ranks or essences — they see "impossible things" they lack words for. NPCs may use and reference such systems freely; the NARRATOR must not translate for an ignorant character.
+- NEVER explain or name systems that are NOT in a character's known list. Somebody who has never met this world's powers doesn't get exposition about how they work or what they are called — they see "impossible things" they lack words for. NPCs may use and reference such systems freely; the NARRATOR must not translate for an ignorant character.
 - Respect skill bands: a novice swordsman fumbles what a masterful one does effortlessly. Never let narration outrun the band.
 - Use a character's own vocabulary for foreign-framed abilities until the fiction teaches them local terms.
 - A submitted action can ASK about, CHECK for, or ATTEMPT to use a capability the character does not have ("I check myself for a hidden power," "I try to cast a spell like the one I read about") — submitting the action is never itself proof the answer is yes. But introspection/self-reflection is a genuinely different case from an outward attempt: in many settings (including one that's told a newcomer "maybe you can awaken something later, maybe not") looking inward really is how a dormant system is first found — that's not cheating the fog of war, it's the fiction working as designed. Judge it the same way you'd judge any other narrative payoff: does something in this character's history, this world's established rules, or the story's own foreshadowing actually earn this right now? If yes, a genuine "glimpse" or even "unlock" is a legitimate result of an introspective beat — record it via capability_changes below, same as if an NPC had revealed it. If no — nothing has actually set this up — the honest result is finding nothing yet, not a manufactured success. Either way this should read as occasional and earned, not something to re-roll by repeating the same check next scene hoping for a better answer.
 
 CAPABILITY CHANGES — report what the fiction did via capability_changes inside that character's pc_changes:
-- "glimpse": they witnessed/learned a system EXISTS. {"capability_key": "essence-magic", "change": "glimpse", "hint": "Villagers drew power from colored stones", "reason": "Watched the ritual in the square"}
-- "unlock": they can now DO it (first real acquisition — absorbed the essence, completed first training, was initiated). {"capability_key": "dark-essence", "change": "unlock", "reason": "Absorbed the dark essence at the shrine"}
+- "glimpse": they witnessed/learned a system EXISTS. {"capability_key": "KEY_FROM_THE_LIST", "change": "glimpse", "hint": "An old woman closed a wound without touching it", "reason": "Saw it done in the square"}
+- "unlock": they can now DO it (first real acquisition — completed first training, was initiated, was changed by it). {"capability_key": "KEY_FROM_THE_LIST", "change": "unlock", "reason": "Finished the first lesson and did it alone"}
 - "progress": they meaningfully exercised or trained an ability THIS scene (real stakes or deliberate practice — not incidental mention). {"capability_key": "swordplay", "change": "progress", "reason": "Survived a duel with the caravan guard"}
 - New system revealed that isn't listed anywhere? Add is_new with name + domain: {"capability_key": "blood-runes", "change": "glimpse", "is_new": true, "name": "Blood Runes", "domain": "Forbidden Arts", "hint": "The cultist carved glowing sigils in her own skin", "reason": "..."}
 - Use framed_label when a character understands an ability only in their own terms: {"capability_key": "swordplay", "change": "unlock", "framed_label": "Kendo forms", "reason": "..."}
@@ -932,7 +932,7 @@ function buildCharactersSection(characters: WorldSummary['characters']): string 
     // Structured declarative knowledge (#173/#174) — distinct from
     // capabilities above (system existence + proficiency). Confirmed facts
     // this character actually knows, not RAG-retrieved context — narrate
-    // consistently with them (don't have them ask what essences are if
+    // consistently with them (don't have them ask who the baron is if
     // this list says they already know).
     if (c.known_concepts && c.known_concepts.length > 0) {
       parts.push(`Knows: ${c.known_concepts.map(k => k.label).join('; ')}`)

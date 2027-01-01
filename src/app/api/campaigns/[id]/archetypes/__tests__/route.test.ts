@@ -47,12 +47,22 @@ describe('GET', () => {
   })
 
   it('returns the campaign\'s archetypes', async () => {
-    db.campaignArchetype.findMany.mockResolvedValue([{ id: 'a1', name: 'The Outsider', originFamiliarity: 'OUTSIDER', startingTier: null, startingCapabilityKeys: [] }])
+    db.campaignArchetype.findMany.mockResolvedValue([{ id: 'a1', name: 'The Outsider', originFamiliarity: 'OUTSIDER', startingTier: null, startingCapabilityKeys: [], takenAt: null, replacedAt: null, createdAt: new Date(0) }])
     db.campaign.findUnique.mockResolvedValue({ advancementTrack: { tiers: [{ key: 'iron', label: 'Iron' }, { key: 'bronze', label: 'Bronze' }] } })
     const response = await GET(req(), { params: { id: 'camp1' } })
     const body = await response.json()
     expect(response.status).toBe(200)
     expect(body.archetypes).toMatchObject([{ id: 'a1', name: 'The Outsider', startingTier: 'none', startsAs: 'Begins without a rank.' }])
+  })
+
+  it('keeps taken cards back, says one is coming, and a repeat look asks for none', async () => {
+    db.campaign.findUnique.mockResolvedValue({ advancementTrack: null })
+    const row = { originFamiliarity: 'NATIVE', startingTier: null, startingCapabilityKeys: [], createdAt: new Date(0), replacedAt: null }
+    db.campaignArchetype.findMany.mockResolvedValue([{ ...row, id: 'a1', takenAt: null }, { ...row, id: 'a2', takenAt: new Date() }])
+    const body = await (await GET(new NextRequest('http://localhost/api/campaigns/camp1/archetypes?waiting=1'), { params: { id: 'camp1' } })).json()
+    expect(body).toMatchObject({ archetypes: [{ id: 'a1' }], coming: 1 })
+    expect(body.archetypes).toHaveLength(1)
+    expect(db.campaignArchetype.findMany).toHaveBeenCalledTimes(1)
   })
 
   it('returns 500 on an unexpected error', async () => {

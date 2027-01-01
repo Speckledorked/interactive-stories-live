@@ -49,6 +49,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'what-you-carry',
+    version: '1.4',
+    date: '2027-01-01',
+    title: 'What you carry counts',
+    gist: 'The storyteller now knows what you wield, wear, carry and can spend, and holds the story to it.',
+    body: [
+      'Reach for something you do not have and it will not be there. You can still act with what you do have, or with what is close by.',
+      'A makeshift knife and a good sword now play differently in the telling, and nobody sells to somebody who cannot pay.',
+      'When something is lost, taken, broken, given away or used up, it leaves your sheet more reliably.',
+    ],
+  },
+  {
     id: 'every-world-its-own-words',
     version: '1.4',
     date: '2027-01-01',

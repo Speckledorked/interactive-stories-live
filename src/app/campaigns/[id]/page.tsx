@@ -24,6 +24,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { SectionHeader } from '@/components/ui/section-header'
 import { CampaignHero } from '@/components/campaigns/lobby/CampaignHero'
 import { CharacterRoster } from '@/components/campaigns/lobby/CharacterRoster'
+import { DeletedCharacters } from '@/components/campaigns/lobby/DeletedCharacters'
 import { PlayersPanel } from '@/components/campaigns/lobby/PlayersPanel'
 import { WorldChronicle } from '@/components/campaigns/lobby/WorldChronicle'
 import { CurrentObjective } from '@/components/campaigns/lobby/CurrentObjective'
@@ -575,6 +576,11 @@ export default function CampaignLobbyPage() {
               onCreateCharacter={() => setShowCreateCharacter(true)}
               onDeleteCharacter={(characterId) => setDeletingCharacterId(characterId)}
             />
+            <DeletedCharacters
+              campaignId={campaignId}
+              roster={campaign.characters.map((c: { id: string }) => c.id).join()}
+              onBack={loadCampaign}
+            />
           </div>
           <div>
             <PlayersPanel
@@ -1003,8 +1009,8 @@ export default function CampaignLobbyPage() {
           <div className="w-full max-w-md rounded-lg border border-myth-border bg-myth-surface-raised p-4 shadow-[0_1px_2px_rgba(0,0,0,0.06),0_8px_24px_rgba(0,0,0,0.16)] sm:p-6">
             <h2 className="mb-4 font-display text-xl font-semibold text-myth-ink sm:text-2xl">Delete Character?</h2>
             <p className="mb-6 text-sm text-myth-ink-muted sm:text-base">
-              Are you sure you want to delete this character? This action cannot be undone.
-              All associated actions and data will be permanently removed.
+              They leave the story at once, with everything that is theirs. You can bring them back
+              from this page for 30 days. After that they are gone for good.
             </p>
             {deleteError && (
               <div className="mb-4 rounded-md border border-myth-danger/30 bg-myth-danger/10 px-4 py-3 text-sm text-myth-danger">

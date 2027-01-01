@@ -9,6 +9,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { pruneCampaignHistory, pruneGlobalTables } from '@/lib/game/retention'
 import { sweepWorldTurnsForAllCampaigns } from '@/lib/game/worldTurnSweep'
+import { forgetOldDeletions } from '@/lib/game/deletedCharacters'
 import { watchCredit } from '@/lib/payment/creditWatch'
 import { resumeSavedTurns, sweepGloballyStuckResolutionJobs } from '@/lib/game/resolutionQueue'
 import { TurnTracker } from '@/lib/notifications/turn-tracker'
@@ -54,6 +55,8 @@ export async function GET(request: NextRequest) {
   // Neither throws.
   await watchCredit()
   await resumeSavedTurns()
+
+  await forgetOldDeletions().catch(err => nonFatal('deleted-characters', err))
 
   // Turn-tracker upkeep (#6/#52). Both functions were fully implemented
   // with zero callers, so the countdown the TurnTracker UI renders visibly

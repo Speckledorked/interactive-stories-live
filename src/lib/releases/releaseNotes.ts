@@ -49,6 +49,17 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'bring-them-back',
+    version: '1.4',
+    date: '2027-01-01',
+    title: 'Deleted a character? Bring them back',
+    gist: 'A deleted character can be brought back for 30 days, and you can see who deleted them.',
+    body: [
+      'Deleting used to be final. Now a deleted character waits under the campaign\'s list of characters for 30 days, and one press puts them back as they were, with what they carry, know and owe.',
+      'It says who deleted them, and when. Only the player whose character it is and whoever runs the campaign can see it.',
+    ],
+  },
+  {
     id: 'what-you-carry',
     version: '1.4',
     date: '2027-01-01',

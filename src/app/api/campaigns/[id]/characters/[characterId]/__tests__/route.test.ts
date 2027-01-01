@@ -11,10 +11,11 @@ vi.mock('@/lib/auth', () => ({ getUser: vi.fn() }))
 vi.mock('@/lib/db/campaignAccess', () => ({ getCampaignMembership: vi.fn() }))
 vi.mock('@/lib/prisma', () => ({
   prisma: {
-    character: { findUnique: vi.fn(), update: vi.fn(), delete: vi.fn() },
+    character: { findUnique: vi.fn(), update: vi.fn() },
     campaign: { findUnique: vi.fn() },
   },
 }))
+vi.mock('@/lib/game/deletedCharacters', () => ({ deleteCharacter: vi.fn(async () => true) }))
 vi.mock('@/lib/game/advancement', () => ({ validateStats: vi.fn() }))
 vi.mock('@/lib/game/capabilities', () => ({ summarizeCapabilities: vi.fn().mockReturnValue([]) }))
 vi.mock('@/lib/game/debts', () => ({ summarizeDebts: vi.fn().mockReturnValue([]) }))
@@ -26,6 +27,7 @@ vi.mock('@/lib/game/pledgeNews', () => ({ loadPledgeEndings: vi.fn(async () => n
 import { getUser } from '@/lib/auth'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
 import { prisma } from '@/lib/prisma'
+import { deleteCharacter } from '@/lib/game/deletedCharacters'
 import { validateStats } from '@/lib/game/advancement'
 import { ensureContactNpcStubs } from '@/lib/wiki/contactNpcStubs'
 import { GET, PATCH, DELETE } from '../route'
@@ -226,7 +228,7 @@ describe('DELETE', () => {
     ;(getCampaignMembership as any).mockResolvedValue(null)
     const response = await DELETE(deleteRequest(), { params: { id: 'camp1', characterId: 'char1' } })
     expect(response.status).toBe(403)
-    expect(db.character.delete).not.toHaveBeenCalled()
+    expect(deleteCharacter).not.toHaveBeenCalled()
   })
 
   it('404s when the character does not exist', async () => {
@@ -239,24 +241,36 @@ describe('DELETE', () => {
     db.character.findUnique.mockResolvedValue({ id: 'char1', userId: 'someone-else' })
     const response = await DELETE(deleteRequest(), { params: { id: 'camp1', characterId: 'char1' } })
     expect(response.status).toBe(403)
-    expect(db.character.delete).not.toHaveBeenCalled()
+    expect(deleteCharacter).not.toHaveBeenCalled()
   })
 
   it('lets a player delete their own character', async () => {
     db.character.findUnique.mockResolvedValue({ id: 'char1', userId: 'player1' })
-    db.character.delete.mockResolvedValue({ id: 'char1' })
     const response = await DELETE(deleteRequest(), { params: { id: 'camp1', characterId: 'char1' } })
     expect(response.status).toBe(200)
-    expect(db.character.delete).toHaveBeenCalledWith({ where: { id: 'char1' } })
+    expect(deleteCharacter).toHaveBeenCalledWith('char1', 'player1')
   })
 
   it('lets an admin delete someone else\'s character', async () => {
     ;(getCampaignMembership as any).mockResolvedValue({ role: 'ADMIN' })
     db.character.findUnique.mockResolvedValue({ id: 'char1', userId: 'someone-else' })
-    db.character.delete.mockResolvedValue({ id: 'char1' })
     const response = await DELETE(deleteRequest(), { params: { id: 'camp1', characterId: 'char1' } })
     expect(response.status).toBe(200)
   })
+})
+
+// Membership is checked for the campaign in the address, so the character has
+// to be looked up in that campaign too. Otherwise running one campaign would
+// be enough to read, change or delete a character in any other.
+describe('a character in another campaign', () => {
+  it.each([['GET', () => GET(getRequest(), at)], ['PATCH', () => PATCH(patchRequest({ name: 'x' }), at)], ['DELETE', () => DELETE(deleteRequest(), at)]])('is not found by %s', async (_, call) => {
+    ;(getCampaignMembership as any).mockResolvedValue({ role: 'ADMIN' })
+    db.character.findUnique.mockImplementation(async ({ where }: any) => (where.campaignId && where.campaignId !== 'camp2' ? null : { id: 'char1', userId: 'someone-else' }))
+    expect((await call()).status).toBe(404)
+    expect(db.character.update).not.toHaveBeenCalled()
+    expect(deleteCharacter).not.toHaveBeenCalled()
+  })
+  const at = { params: { id: 'camp1', characterId: 'char1' } }
 })
 
 // #426, found by mutation audit: flipping this route's `status: 401` to

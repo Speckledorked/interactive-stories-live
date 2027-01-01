@@ -2,6 +2,7 @@
 import { withoutHiddenFeelings } from '@/lib/game/regard'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { deleteCharacter } from '@/lib/game/deletedCharacters'
 import { UserRole } from '@prisma/client'
 import { getUser } from '@/lib/auth'
 import { validateStats } from '@/lib/game/advancement'
@@ -73,7 +74,7 @@ export async function GET(
         },
       }),
       prisma.character.findUnique({
-        where: { id: characterId },
+        where: { id: characterId, campaignId },
         include: {
           capabilities: { include: { capability: true } },
           debts: { where: { status: 'OUTSTANDING' }, orderBy: { createdAt: 'asc' } },
@@ -169,7 +170,7 @@ export async function PATCH(
 
     // Check character ownership or admin
     const character = await prisma.character.findUnique({
-      where: { id: characterId },
+      where: { id: characterId, campaignId },
     })
 
     if (!character) {
@@ -274,7 +275,8 @@ export async function DELETE(
 
     // Check character ownership or admin
     const character = await prisma.character.findUnique({
-      where: { id: characterId },
+      where: { id: characterId, campaignId },
+      select: { userId: true },
     })
 
     if (!character) {
@@ -291,10 +293,8 @@ export async function DELETE(
       )
     }
 
-    // Delete the character (this will cascade delete related records)
-    await prisma.character.delete({
-      where: { id: characterId },
-    })
+    // Out of play altogether, and kept whole so it can be put back.
+    await deleteCharacter(characterId, user.userId)
 
     return NextResponse.json({ success: true, message: 'Character deleted successfully' })
   } catch (error) {

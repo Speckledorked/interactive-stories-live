@@ -478,6 +478,8 @@ export interface AIGMRequest {
     }>
     /** Who is not to be written as living, and who here knows (lib/ai/theDead.ts). */
     the_dead?: string[]
+    /** What the party is busy with when no scene is running (lib/downtime/betweenScenes.ts). */
+    between_scenes?: string[]
     npcs: Array<{
       id: string
       name: string

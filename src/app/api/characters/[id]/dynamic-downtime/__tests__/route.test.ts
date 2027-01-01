@@ -1,13 +1,11 @@
 // src/app/api/characters/[id]/dynamic-downtime/__tests__/route.test.ts
 // #135 (cont.) — the dynamic downtime route had no test coverage: the
 // auth gate, moderation blocking a flagged activity description before
-// it ever reaches the AI, and the rate limit on both the AI-calling POST
-// and PUT, were all unverified.
+// it ever reaches the AI, and the rate limit on the AI-calling POST were all unverified.
 //
-// Follow-up: GET/POST/PUT previously verified only that the caller was
+// Follow-up: GET/POST previously verified only that the caller was
 // authenticated, never that they owned `characterId` — any authenticated
-// user could read, create dynamic activities for, or advance time on any
-// character's downtime. Now gated by requireCharacterOwner; see the
+// user could read or create dynamic activities for any character. Now gated by requireCharacterOwner; see the
 // "rejects a character that belongs to someone else" cases below.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -22,7 +20,8 @@ vi.mock('@/lib/rateLimit', () => ({
 }))
 vi.mock('@/lib/ai/moderation', () => ({ moderatePlayerText: vi.fn() }))
 vi.mock('@/lib/downtime/ai-downtime-service', () => ({
-  AIDrivenDowntimeService: { createDynamicActivity: vi.fn(), advanceDynamicDowntime: vi.fn() },
+  AIDrivenDowntimeService: { createDynamicActivity: vi.fn() },
+  DowntimeError: class DowntimeError extends Error {},
 }))
 vi.mock('@/lib/prisma', () => ({
   prisma: { downtimeActivity: { findMany: vi.fn() } },
@@ -32,9 +31,9 @@ import { verifyAuth } from '@/lib/auth'
 import { requireCharacterOwner } from '@/lib/db/characterAccess'
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { moderatePlayerText } from '@/lib/ai/moderation'
-import { AIDrivenDowntimeService } from '@/lib/downtime/ai-downtime-service'
+import { AIDrivenDowntimeService, DowntimeError } from '@/lib/downtime/ai-downtime-service'
 import { prisma } from '@/lib/prisma'
-import { GET, POST, PUT } from '../route'
+import { GET, POST } from '../route'
 
 const db = prisma as any
 
@@ -45,14 +44,6 @@ function getRequest(query = '') {
 function postRequest(body: unknown) {
   return new NextRequest('http://localhost/api/characters/char1/dynamic-downtime', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-}
-
-function putRequest(body: unknown) {
-  return new NextRequest('http://localhost/api/characters/char1/dynamic-downtime', {
-    method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
@@ -86,6 +77,16 @@ describe('GET', () => {
     expect(db.downtimeActivity.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { characterId: 'char1', status: { not: 'COMPLETED' } },
     }))
+  })
+
+  it('keeps back days that have not come yet, and what each answer is still wanted for', async () => {
+    const event = (over: object) => ({ id: 'e', dayNumber: 1, eventText: 'Hald hands you the tongs.', choices: null, response: null, outcome: null, respondedAt: null, ...over })
+    db.downtimeActivity.findMany.mockResolvedValue([{
+      id: 'a1', description: 'I learn to forge', summary: 'Learning to forge', status: 'ACTIVE', currentDay: 2, estimatedDays: 9, costs: null, finalOutcome: null,
+      events: [event({ id: 'e1' }), event({ id: 'e2', dayNumber: 2, choices: { asked: true } }), event({ id: 'e3', dayNumber: 7 })],
+    }])
+    const [activity] = await (await GET(getRequest(), { params: { id: 'char1' } })).json()
+    expect(activity.events.map((e: any) => [e.id, e.needsAnswer])).toEqual([['e1', false], ['e2', true]])
   })
 
   it('includes completed activities when requested', async () => {
@@ -147,40 +148,15 @@ describe('POST', () => {
     expect(response.status).toBe(201)
     expect(body).toEqual({ success: true, activity: { id: 'a1' } })
   })
-})
 
-describe('PUT', () => {
-  it('rejects an unauthenticated request', async () => {
-    ;(verifyAuth as any).mockResolvedValue(null)
-    const response = await PUT(putRequest({ days: 1 }), { params: { id: 'char1' } })
-    expect(response.status).toBe(401)
-  })
-
-  it('rejects days outside 1-30', async () => {
-    const response = await PUT(putRequest({ days: 0 }), { params: { id: 'char1' } })
-    expect(response.status).toBe(400)
-  })
-
-  it('rejects a character that belongs to someone else', async () => {
-    ;(requireCharacterOwner as any).mockResolvedValue({ response: new Response(null, { status: 403 }) })
-    const response = await PUT(putRequest({ days: 3 }), { params: { id: 'char1' } })
-    expect(response.status).toBe(403)
-    expect(AIDrivenDowntimeService.advanceDynamicDowntime).not.toHaveBeenCalled()
-  })
-
-  it('is rate limited', async () => {
-    ;(checkRateLimit as any).mockResolvedValue({ allowed: false })
-    ;(rateLimitExceededResponse as any).mockReturnValue(new Response(null, { status: 429 }))
-    const response = await PUT(putRequest({ days: 3 }), { params: { id: 'char1' } })
-    expect(response.status).toBe(429)
-  })
-
-  it('advances time by the requested number of days', async () => {
-    ;(AIDrivenDowntimeService.advanceDynamicDowntime as any).mockResolvedValue([{ day: 1 }])
-    const response = await PUT(putRequest({ days: 3 }), { params: { id: 'char1' } })
-    const body = await response.json()
-    expect(response.status).toBe(200)
-    expect(body).toEqual({ success: true, daysAdvanced: 3, results: [{ day: 1 }] })
-    expect(AIDrivenDowntimeService.advanceDynamicDowntime).toHaveBeenCalledWith('char1', 3)
+  it('says why something cannot be done, and nothing about anything else that goes wrong', async () => {
+    const create = AIDrivenDowntimeService.createDynamicActivity as any
+    create.mockRejectedValueOnce(new DowntimeError('The guard is not training anybody during a siege.'))
+    const refused = await POST(postRequest({ description: 'I train with the guard' }), { params: { id: 'char1' } })
+    expect([refused.status, (await refused.json()).error]).toEqual([400, 'The guard is not training anybody during a siege.'])
+    create.mockRejectedValueOnce(new Error('connect ECONNREFUSED'))
+    const broken = await POST(postRequest({ description: 'I train with the guard' }), { params: { id: 'char1' } })
+    expect(broken.status).toBe(500)
+    expect((await broken.json()).error).not.toContain('ECONN')
   })
 })

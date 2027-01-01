@@ -278,8 +278,9 @@ export const MECHANICS: readonly Mechanic[] = [
     short: 'The quiet stretches, where recovery and long work happen — and the only place some things can happen at all.',
     body: [
       'Not everything happens at knifepoint. Downtime is the space between tense scenes, where your character recovers, follows something up, trains, or works on something slow.',
+      'Say what your character is doing with their days, in your own words. It runs on the same calendar as everything else: a week of work takes a week of the world, whether that week passes in scenes or while nobody is playing. What happens where they are, a war, a storm, a harsh law, a town doing well, changes how it goes.',
       'A downtime activity has a real cost, taken when you commit to it — time, money, materials, whatever it asks for. You are not charged for a result you might get; you are paying to attempt it.',
-      'It pays out when it completes, and what it earns lands on your sheet for real: what you healed, what you made, who you now know, how a faction regards you afterwards. It is not narration over an unchanged character.',
+      'It pays out when it completes, and what it earns lands on your sheet for real: what you healed, what you made, who you now know, what you found out, how a faction regards you afterwards. It is not narration over an unchanged character.',
       'This is the fast lane for getting better at something. Deliberate work beats incidental practice — but the ceiling on how far you can move in one stretch of story still applies, so downtime accelerates progress rather than skipping it.',
       'The world keeps moving throughout. Taking your time is a real choice with a real price, measured in what everyone else did while you did.',
     ],

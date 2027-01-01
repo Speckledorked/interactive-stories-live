@@ -4,6 +4,7 @@
 // for small campaigns), moved out of worldState.ts's original single file.
 
 import { theDead } from './theDead'
+import { betweenScenes } from '@/lib/downtime/betweenScenes'
 import { RULE_FOR_PROMPT } from './factionRuleForPrompt'
 import { pactsForPrompt } from '@/lib/game/pacts'
 import { NPC_PLEDGE_SELECT } from '@/lib/game/npcPledges'
@@ -363,6 +364,7 @@ CAMPAIGN OVERVIEW (${summary.campaignPhase} phase, ${summary.totalScenes} scenes
     // enough, the party has to have actually encountered them.
     npcs: mapNpcsForPrompt(discoveredNpcs, discoveredNpcNameById, npcWitnessByNpcId, withFeelings),
     the_dead: await theDead(campaignId, promptCharacters),
+    between_scenes: await betweenScenes(promptCharacters, worldMeta.totalElapsedGameHours),
 
     // Only relevant, discovered factions. Numeric stats are deliberately
     // qualitative here, not exact — the deterministic tick needs the real
@@ -553,6 +555,7 @@ export async function buildWorldSummaryForAI(
 
     npcs: mapNpcsForPrompt(discoveredNpcs, discoveredNpcNameById, npcWitnessByNpcId, withFeelings),
     the_dead: await theDead(campaignId, promptCharacters),
+    between_scenes: await betweenScenes(promptCharacters, worldMeta.totalElapsedGameHours),
 
     // Numeric stats are deliberately qualitative here, not exact — see
     // qualitativeStats.ts. The deterministic tick reads real numbers

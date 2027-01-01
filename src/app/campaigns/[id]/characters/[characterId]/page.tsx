@@ -97,7 +97,7 @@ export default function CharacterPage() {
 
       // Load downtime activities and suggestions
       const [activitiesRes, suggestionsRes] = await Promise.all([
-        authenticatedFetch(`/api/characters/${characterId}/dynamic-downtime`),
+        authenticatedFetch(`/api/characters/${characterId}/dynamic-downtime?includeCompleted=true`),
         authenticatedFetch(`/api/characters/${characterId}/dynamic-downtime/suggestions`).catch(() => null)
       ])
       if (isStale()) return
@@ -116,43 +116,19 @@ export default function CharacterPage() {
     }
   }
 
-  const handleCreateDowntimeActivity = async (description: string) => {
-    const response = await authenticatedFetch(`/api/characters/${characterId}/dynamic-downtime`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ description })
-    })
-    if (response.ok) {
-      // Re-fetch rather than trust the POST response shape: it returns the
-      // raw activity record, not the transformed shape (with `events`,
-      // lowercase `status`, etc.) that DynamicDowntimeManager expects.
-      const activitiesRes = await authenticatedFetch(`/api/characters/${characterId}/dynamic-downtime`)
+  /** Send something about downtime. Returns what to tell the player if it could not be done. */
+  const sendDowntime = async (url: string, body: object): Promise<string | null> => {
+    try {
+      const response = await authenticatedFetch(url, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      })
+      if (!response.ok) return (await response.json().catch(() => null))?.error ?? 'That did not go through. Try again in a moment.'
+      const activitiesRes = await authenticatedFetch(`/api/characters/${characterId}/dynamic-downtime?includeCompleted=true`)
       if (activitiesRes.ok) setDowntimeActivities(await activitiesRes.json())
+      return null
+    } catch {
+      return 'That did not go through. Try again in a moment.'
     }
-  }
-
-  const handleAdvanceDowntimeTime = async (charId: string, days: number) => {
-    const response = await authenticatedFetch(`/api/characters/${charId}/dynamic-downtime`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ days })
-    })
-    if (response.ok) {
-      // Reload activities to reflect new state
-      const activitiesRes = await authenticatedFetch(`/api/characters/${charId}/dynamic-downtime`)
-      if (activitiesRes.ok) setDowntimeActivities(await activitiesRes.json())
-    }
-  }
-
-  const handleRespondToDowntimeEvent = async (eventId: string, responseText: string) => {
-    await authenticatedFetch(`/api/dynamic-downtime-events/${eventId}/respond`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ response: responseText })
-    })
-    // Reload activities to reflect response
-    const activitiesRes = await authenticatedFetch(`/api/characters/${characterId}/dynamic-downtime`)
-    if (activitiesRes.ok) setDowntimeActivities(await activitiesRes.json())
   }
 
   if (loading) {
@@ -214,9 +190,8 @@ export default function CharacterPage() {
           canPaintPortrait={campaign?.userRole === 'ADMIN' || character.userId === getUser()?.id}
           downtimeActivities={downtimeActivities}
           downtimeSuggestions={downtimeSuggestions}
-          onCreateDowntimeActivity={handleCreateDowntimeActivity}
-          onAdvanceDowntimeTime={handleAdvanceDowntimeTime}
-          onRespondToDowntimeEvent={handleRespondToDowntimeEvent}
+          onSpendDowntime={(description, instead) => sendDowntime(`/api/characters/${characterId}/dynamic-downtime`, { description, instead })}
+          onAnswerDowntime={(eventId, response) => sendDowntime(`/api/dynamic-downtime-events/${eventId}/respond`, { response })}
         />
 
         {/* #520: information latency, finally readable. Self-fetching and

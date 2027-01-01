@@ -49,6 +49,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'only-your-word-for-it',
+    version: '1.4',
+    date: '2027-01-01',
+    title: 'You can lie about who you are',
+    gist: 'What your character says about themselves is a claim: people may believe it, doubt it or check.',
+    body: [
+      'Say you come from a great family and it does not become true because you said it. Somebody may believe you, want proof, or write to the family.',
+      'The backstory you write when you make a character is the truth of them, and the storyteller holds to it.',
+      'If you are lying, say so in your action. A lie that is believed can be found out later.',
+    ],
+  },
+  {
     id: 'told-once',
     version: '1.4',
     date: '2027-01-01',

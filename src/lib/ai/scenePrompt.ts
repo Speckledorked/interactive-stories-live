@@ -654,6 +654,17 @@ NPCs lie on purpose when they have a reason to. LIES lists the ones in play and 
 - Never decide for a player character that they believe something, or that they see through it without cause.
 </lies>`
 
+// Players write what their characters say, and nothing told the storyteller
+// that saying a thing does not make it so.
+const CLAIMS_SECTION = `<claims>
+What a player character SAYS about themselves is a claim. Saying it does not make it so, and you are not the judge of it out loud:
+- What is true of them is what their own lines say: Background, description, Rank, Carrying, Money, and what the story has already shown. A family, title, rank, past or friendship found there is real, and people who would know it treat them accordingly, for good and ill. Most people have no way to know it until they are told or shown
+- Anything else they say of themselves is only what they said. People weigh it as people do: by how likely it is, who is asking, what the character looks like, carries and can do, and what it would cost to be wrong. Some believe it, some want proof, some send word to somebody who would know. A great name or a high rank is checked harder than a small one, above all by those who bear it
+- A claim never brings the thing with it: no kin who know them, no money, authority, rank or skill
+- When the player says it is a lie, or it goes against what is true of them, let whoever hears it believe it or doubt it on its merits. If it is believed and it matters, report it in secret_changes as new: about is the character, secret is that they are not what they say, known_by is the character and anybody in on it. From then on it can be found out, and the one it was told to remembers
+- When it might be true and nothing says either way, do not settle it. Never tell the player they are lying or telling the truth, and never write a doubt or a slip into their own character
+</claims>`
+
 // #115: scene-wide tone/pacing framing derived from the WORST band any
 // rolled action this exchange landed on (see selectPrimaryOutcomeBand) —
 // distinct from <mechanical_outcomes> above, which governs each
@@ -845,6 +856,7 @@ export function buildSystemPrompt(request: AIGMRequest): string {
     CAPABILITIES_SECTION,
     VOICES_SECTION,
     SECRETS_SECTION,
+    CLAIMS_SECTION,
     NPC_TRACKING,
     RELATIONSHIPS_SECTION,
     CAMPAIGN_MEMORY,

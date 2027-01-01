@@ -121,7 +121,10 @@ export async function retrieveCrossEntityHistory(
         -- destroying it; this path doesn't go through the embedding-gated
         -- CTE, so it has to say so itself.
         AND ${MEMORY_LIVE_PREDICATE}
-      ORDER BY "turnNumber" DESC
+      -- Scenes and news turn about, as in retrieveNpcHistory.
+      ORDER BY
+        row_number() OVER (PARTITION BY ("memoryType" = 'SCENE') ORDER BY "turnNumber" DESC, "createdAt" DESC),
+        ("memoryType" = 'SCENE') DESC
       LIMIT ${limit}
     `;
 

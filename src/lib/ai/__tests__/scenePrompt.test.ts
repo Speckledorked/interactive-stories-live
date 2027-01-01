@@ -7,7 +7,7 @@
 
 import { PLAYER_TEXT_OPEN, PLAYER_TEXT_CLOSE, PLAYER_TEXT_PROMPT_RULE } from '../playerText'
 import { describe, it, expect } from 'vitest'
-import { buildSystemPrompt, buildUserPrompt } from '../scenePrompt'
+import { buildSystemPrompt, buildThisExchange, buildUserPrompt } from '../scenePrompt'
 import { ClockChangeSchema, InventoryItemSchema, TimelineEventSchema } from '../schema'
 import { NO_PERSONIFICATION_RULE } from '../proseRules'
 import type { AIGMRequest } from '../client'
@@ -73,35 +73,35 @@ describe('buildSystemPrompt — response format examples', () => {
   })
 })
 
-describe('buildSystemPrompt — outcome-band pacing (#115)', () => {
+describe('buildThisExchange — outcome-band pacing (#115)', () => {
   it('omits the section entirely when no roll happened this exchange', () => {
-    const prompt = buildSystemPrompt(makeRequest([]))
+    const prompt = buildThisExchange(makeRequest([]))
     expect(prompt).not.toContain('<outcome_band_pacing>')
   })
 
   it('omits the section when action_mechanics is undefined', () => {
     const request = { campaign_universe: 'Test', ai_system_prompt: 'x' } as unknown as AIGMRequest
-    expect(buildSystemPrompt(request)).not.toContain('<outcome_band_pacing>')
+    expect(buildThisExchange(request)).not.toContain('<outcome_band_pacing>')
   })
 
   it('includes strong-hit pacing guidance for a clean success', () => {
-    const prompt = buildSystemPrompt(makeRequest([mechanic('strongHit')]))
+    const prompt = buildThisExchange(makeRequest([mechanic('strongHit')]))
     expect(prompt).toContain('<outcome_band_pacing>')
     expect(prompt).toContain('clean, unqualified success')
   })
 
   it('includes weak-hit pacing guidance for a success with a cost', () => {
-    const prompt = buildSystemPrompt(makeRequest([mechanic('weakHit')]))
+    const prompt = buildThisExchange(makeRequest([mechanic('weakHit')]))
     expect(prompt).toContain('success with a real cost')
   })
 
   it('includes miss pacing guidance for a setback', () => {
-    const prompt = buildSystemPrompt(makeRequest([mechanic('miss')]))
+    const prompt = buildThisExchange(makeRequest([mechanic('miss')]))
     expect(prompt).toContain('genuine setback')
   })
 
   it('paces the whole exchange as a miss when any action missed, even if others succeeded', () => {
-    const prompt = buildSystemPrompt(makeRequest([mechanic('strongHit'), mechanic('miss'), mechanic('weakHit')]))
+    const prompt = buildThisExchange(makeRequest([mechanic('strongHit'), mechanic('miss'), mechanic('weakHit')]))
     expect(prompt).toContain('genuine setback')
     expect(prompt).not.toContain('clean, unqualified success')
   })
@@ -176,7 +176,7 @@ describe('buildSystemPrompt — consequences (promises/enemies/threats) get call
   })
 })
 
-describe('buildSystemPrompt — long-scene pacing pressure', () => {
+describe('buildThisExchange — long-scene pacing pressure', () => {
   // A player reported: "I keep saying 'I comply' to move things along and
   // it's just more of the same." Root cause: pacing pressure used to be
   // gated purely on raw exchange count, so nothing told the model a scene
@@ -195,23 +195,23 @@ describe('buildSystemPrompt — long-scene pacing pressure', () => {
   }
 
   it('omits <pacing> for a short scene', () => {
-    const prompt = buildSystemPrompt(makeRequestWithExchange(3))
+    const prompt = buildThisExchange(makeRequestWithExchange(3))
     expect(prompt).not.toContain('<pacing>')
   })
 
   it('omits <pacing> when current_exchange_number is absent from the request', () => {
     const request = { campaign_universe: 'Test', ai_system_prompt: 'x' } as unknown as AIGMRequest
-    expect(buildSystemPrompt(request)).not.toContain('<pacing>')
+    expect(buildThisExchange(request)).not.toContain('<pacing>')
   })
 
   it('nudges toward resolution once a scene crosses the first threshold', () => {
-    const prompt = buildSystemPrompt(makeRequestWithExchange(5))
+    const prompt = buildThisExchange(makeRequestWithExchange(5))
     expect(prompt).toContain('<pacing>')
     expect(prompt).toMatch(/let the current thread genuinely resolve/i)
   })
 
   it('escalates to an urgent resolve-now instruction well past the threshold', () => {
-    const prompt = buildSystemPrompt(makeRequestWithExchange(15))
+    const prompt = buildThisExchange(makeRequestWithExchange(15))
     expect(prompt).toMatch(/real stall, not just a long scene/i)
     expect(prompt).toMatch(/Resolve this now/i)
   })
@@ -222,7 +222,7 @@ describe('buildSystemPrompt — long-scene pacing pressure', () => {
   // mirrors the same soft-guidance-to-hard-requirement shape already
   // proven necessary elsewhere in this file (stat_labels canon reuse).
   it('makes the urgent tier an unconditional rule, not a judgment call', () => {
-    const prompt = buildSystemPrompt(makeRequestWithExchange(15))
+    const prompt = buildThisExchange(makeRequestWithExchange(15))
     expect(prompt).toMatch(/HARD REQUIREMENT/i)
     expect(prompt).toMatch(/not permitted/i)
     // The old urgent-tier wording gated resolution on "if the player has
@@ -233,7 +233,7 @@ describe('buildSystemPrompt — long-scene pacing pressure', () => {
   })
 })
 
-describe('buildSystemPrompt — scene ending signal (definitive end-scene)', () => {
+describe('buildThisExchange — scene ending signal (definitive end-scene)', () => {
   function makeEndingRequest(isSceneEnding?: boolean, stakes?: string | null): AIGMRequest {
     return {
       campaign_universe: 'Test Universe',
@@ -245,16 +245,16 @@ describe('buildSystemPrompt — scene ending signal (definitive end-scene)', () 
 
   it('omits <scene_ending> when is_scene_ending is absent', () => {
     const request = { campaign_universe: 'Test', ai_system_prompt: 'x' } as unknown as AIGMRequest
-    expect(buildSystemPrompt(request)).not.toContain('<scene_ending>')
+    expect(buildThisExchange(request)).not.toContain('<scene_ending>')
   })
 
   it('omits <scene_ending> when is_scene_ending is explicitly false', () => {
-    const prompt = buildSystemPrompt(makeEndingRequest(false))
+    const prompt = buildThisExchange(makeEndingRequest(false))
     expect(prompt).not.toContain('<scene_ending>')
   })
 
   it('includes an unconditional hard-requirement instruction when is_scene_ending is true', () => {
-    const prompt = buildSystemPrompt(makeEndingRequest(true))
+    const prompt = buildThisExchange(makeEndingRequest(true))
     expect(prompt).toContain('<scene_ending>')
     expect(prompt).toMatch(/FINAL exchange/i)
     expect(prompt).toMatch(/HARD REQUIREMENT/i)
@@ -262,12 +262,12 @@ describe('buildSystemPrompt — scene ending signal (definitive end-scene)', () 
   })
 
   it('references scene_stakes when present', () => {
-    const prompt = buildSystemPrompt(makeEndingRequest(true, 'The last bridge out of the city collapses if they fail.'))
+    const prompt = buildThisExchange(makeEndingRequest(true, 'The last bridge out of the city collapses if they fail.'))
     expect(prompt).toContain('The last bridge out of the city collapses if they fail.')
   })
 
   it('does not reference stakes text when scene_stakes is absent', () => {
-    const prompt = buildSystemPrompt(makeEndingRequest(true, null))
+    const prompt = buildThisExchange(makeEndingRequest(true, null))
     const section = prompt.slice(prompt.indexOf('<scene_ending>'), prompt.indexOf('</scene_ending>'))
     expect(section).not.toMatch(/stakes established/i)
   })
@@ -650,5 +650,38 @@ describe('buildSystemPrompt — spiral/resilience evolution guidance', () => {
     expect(prompt).toContain('SPIRAL')
     expect(prompt).toContain('RESILIENCE')
     expect(prompt).toContain('organic_advancement.new_perks/new_moves channel')
+  })
+})
+
+// A provider only reuses a prompt up to the first character that changed.
+// These rules are most of every turn's cost, and for months a progress ledger
+// near the top meant about 1% of them were ever reused.
+describe('buildSystemPrompt — reusable from one exchange to the next', () => {
+  const exchange = (n: number, outcome: ActionMechanics['outcome']): AIGMRequest => ({
+    ...makeRequest([mechanic(outcome)]),
+    turn_guidance: `Guidance ${n}`,
+    world_summary: { turn_number: n, characters: [{ id: 'c', name: 'Kess' }] },
+    current_scene_intro: `Intro ${n}`,
+    current_exchange_number: n,
+    last_progress_exchange: 0,
+    scene_stakes: `Stakes ${n}`,
+    player_actions: [{ character_name: 'Kess', character_id: 'c', action_text: `Action ${n}` }],
+    scene_progress_ledger: {
+      established_facts: [`Fact ${n}`], resolved_beats: [`Beat ${n}`], active_conflict: `Conflict ${n}`,
+      npc_intentions: [{ npc: 'Mara', intention: `Intent ${n}` }], recent_moves: [`Move ${n}`],
+    },
+  } as unknown as AIGMRequest)
+
+  it('is identical whatever happened this exchange', () => {
+    const first = buildSystemPrompt(exchange(1, 'strongHit'))
+    expect(buildSystemPrompt(exchange(5, 'miss'))).toBe(first)
+    expect(buildSystemPrompt(exchange(12, 'weakHit'))).toBe(first)
+  })
+
+  it('still says all of it, in the half that is read fresh', () => {
+    const text = buildThisExchange(exchange(5, 'miss'))
+    for (const part of ['Guidance 5', 'Fact 5', 'Beat 5', 'Conflict 5', 'Intent 5', 'Move 5', '<pacing>', 'genuine setback']) {
+      expect(text).toContain(part)
+    }
   })
 })

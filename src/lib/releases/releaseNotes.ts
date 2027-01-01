@@ -49,6 +49,21 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'scenes-are-kept',
+    version: '1.4',
+    date: '2027-01-01',
+    title: 'Your scenes are not forgotten',
+    gist: 'What you did stays remembered however long you are away, and going back to a place brings back what happened there.',
+    body: [
+      'What happened in your scenes is now kept apart from the news of the wider world. Be gone for a month, and your last scene is still the freshest thing MythOS remembers about you.',
+      'Go back to a place and what you did there comes back with you.',
+      'People remember what they did with you as well as what they got up to without you.',
+      'MythOS looks first for whatever bears on what you just did.',
+      'Scenes that had already been folded away into summaries are coming back whole.',
+      'Each turn of a scene also uses less of your balance than it did.',
+    ],
+  },
+  {
     id: 'quests-from-the-world',
     version: '1.4',
     date: '2027-01-01',

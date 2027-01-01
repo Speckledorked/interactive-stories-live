@@ -8,7 +8,7 @@ import { prisma } from '@/lib/prisma'
 import { TURN_PHASE } from './tick/simulationClock'
 import { checkAndResolveCompletedClocks } from './stateUpdater'
 import { runWorldTick } from './worldTick'
-import { consolidateOldMemories } from '@/lib/ai/memoryConsolidation'
+import { consolidateOldMemories, embedMissingSceneMemories } from '@/lib/ai/memoryConsolidation'
 import { simTurn } from './turnClock'
 import { resolveWorldTurnHours, decideWorldTurnPacing, leaseIsAvailable, staleLeaseCutoff } from './tick/pacing'
 import { advanceClocks, decideClockAdvancement } from './tick/clockTick'
@@ -392,6 +392,7 @@ export async function runWorldTurn(campaignId: string) {
     // what "every 10 turns" was always meant to mean.
     let memoriesConsolidated = 0
     if (currentTurn % 10 === 0) {
+      await embedMissingSceneMemories(campaignId)
       const consolidation = await consolidateOldMemories(campaignId, currentTurn)
       memoriesConsolidated = consolidation.memoriesRemoved
     }

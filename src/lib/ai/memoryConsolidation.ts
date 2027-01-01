@@ -27,6 +27,7 @@
 
 import { prisma } from '@/lib/prisma'
 import { createCampaignMemory } from './memoryCreation'
+import { embedBatchWithCostTracking } from './embeddingService'
 import type { MemoryImportance } from '@prisma/client'
 import { simTurn, type SimTurn } from '@/lib/game/turnClock'
 
@@ -205,6 +206,10 @@ async function consolidateTierUnsafe(
       AND "turnNumber" <= ${cutoffTurn}
       AND importance = ANY(${tier.importanceFilter}::"MemoryImportance"[])
       AND NOT (${ERA_SUMMARY_TAG} = ANY(tags))
+      -- What the players did is kept as it happened. Turns here are the
+      -- world's, which run while nobody is playing, so a scene used to be
+      -- rolled up with the town news because its player took a month off.
+      AND "memoryType" <> 'SCENE'
       -- #440: an already-archived memory must not be re-selected. Without
       -- this the pass re-archives its own output every run, which reset
       -- archivedAt each time — and once #442 added retention keyed on that
@@ -299,6 +304,33 @@ async function consolidateTierUnsafe(
   }
 
   return { bucketsConsolidated, memoriesRemoved }
+}
+
+/** How many a pass will embed, so one world turn is never held up by it. */
+const SCENE_EMBEDS_PER_PASS = 10
+
+/**
+ * A memory with no embedding is one that cannot be searched for. Scenes that
+ * were rolled up before they were exempt came back without theirs.
+ */
+export async function embedMissingSceneMemories(campaignId: string): Promise<void> {
+  try {
+    const rows = await prisma.$queryRaw<Array<{ id: string; summary: string }>>`
+      -- memory-fog-exempt: maintenance. Nothing read here reaches a prompt.
+      SELECT id, summary FROM campaign_memories
+      WHERE "campaignId" = ${campaignId}
+        AND "memoryType" = 'SCENE' AND embedding IS NULL AND "archivedAt" IS NULL
+      ORDER BY "createdAt" DESC
+      LIMIT ${SCENE_EMBEDS_PER_PASS}
+    `
+    if (rows.length === 0) return
+    const vectors = await embedBatchWithCostTracking(campaignId, rows.map((r) => r.summary), 'memory_embedding')
+    for (const [i, row] of rows.entries()) {
+      await prisma.$executeRaw`UPDATE campaign_memories SET embedding = ${vectors[i]}::vector WHERE id = ${row.id}`
+    }
+  } catch (error) {
+    console.error('Could not embed scene memories, will try again next world turn:', error)
+  }
 }
 
 /**

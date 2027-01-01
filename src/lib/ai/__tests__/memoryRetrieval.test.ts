@@ -34,7 +34,7 @@ vi.mock('../embeddingService', () => ({
   embedWithCostTracking: vi.fn(),
 }))
 
-import { filterAndRankMemories, retrieveRelevantHistory } from '../memoryRetrieval'
+import { buildSearchQuery, filterAndRankMemories, retrieveRelevantHistory } from '../memoryRetrieval'
 import { generateEntityPairs, MAX_ENTITY_PAIRS } from '../crossEntityRecall'
 import type { RetrievedMemory, RetrievalContext } from '../memoryRetrieval'
 import { prisma } from '@/lib/prisma'
@@ -354,5 +354,37 @@ describe('filterAndRankMemories — unscored memories (#390)', () => {
     )
 
     expect(result).toEqual([])
+  })
+})
+
+describe('buildSearchQuery', () => {
+  const context = (over = {}) => ({
+    currentScene: { sceneIntroText: 'The intro.', sceneResolutionText: null, stakes: null },
+    playerActions: [{ actionText: 'I ask Mara about the ledger.' }],
+    characters: [],
+    npcs: [
+      { name: 'Mara', description: 'A moneylender.', goals: 'Wants the docks.' },
+      { name: 'Oswin', description: 'A distant baron.', goals: 'Wants the crown.' },
+    ],
+    factions: [{ name: 'Iron Guild', description: 'Smiths.', goals: 'Wants ore.' }],
+    ...over,
+  }) as any
+
+  it('leads with what the players did, and leaves out everybody who is not in it', () => {
+    const query = buildSearchQuery(context())
+    expect(query.startsWith('I ask Mara about the ledger.')).toBe(true)
+    expect(query).toContain('A moneylender.')
+    expect(query).not.toContain('Oswin')
+    expect(query).not.toContain('Iron Guild')
+  })
+
+  it('uses the latest narration once there is some, and only the end of it', () => {
+    const query = buildSearchQuery(context({
+      currentScene: { sceneIntroText: 'The intro.', sceneResolutionText: 'OLD ' + 'x'.repeat(5000) + ' The Iron Guild arrives.', stakes: null },
+    }))
+    expect(query).toContain('The Iron Guild arrives.')
+    expect(query).toContain('Smiths.')
+    expect(query).not.toContain('OLD')
+    expect(query).not.toContain('The intro.')
   })
 })

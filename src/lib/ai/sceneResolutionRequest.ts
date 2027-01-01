@@ -8,7 +8,7 @@
 import { prisma } from '@/lib/prisma'
 import { AIGMRequest } from './client'
 import { ComplexExchangeResolver, NarrativeFlowManager } from '@/lib/game/complex-exchange-resolver' // Phase 16
-import { retrieveRelevantHistory, retrieveNpcHistory, buildSearchQuery } from './memoryRetrieval' // Campaign Memory RAG
+import { retrieveRelevantHistory, retrieveNpcHistory, retrievePlaceHistory, buildSearchQuery } from './memoryRetrieval' // Campaign Memory RAG
 import { retrieveCrossEntityHistory, generateEntityPairs } from './crossEntityRecall'
 import { retrieveRelevantLore, recordLoreCitations } from './loreRetrieval' // Imported lore RAG (see lib/lore/)
 import { secretsForScene } from '@/lib/game/secrets'
@@ -49,61 +49,6 @@ export function deriveEffectiveSceneEnding(
   currentExchange: number | null
 ): boolean {
   return isSceneEnding || (currentExchange ?? 0) >= SCENE_RUNAWAY_EXCHANGE_CEILING
-}
-
-/**
- * Enhance system prompt with campaign memory instructions
- *
- * Adds guidance to the AI about how to use retrieved campaign history
- * for maintaining long-form continuity.
- *
- * @param basePrompt - Original system prompt
- * @param hasMemories - Whether memories were retrieved
- * @returns Enhanced system prompt with memory guidance
- */
-function enhanceSystemPromptWithMemory(basePrompt: string, hasMemories: boolean): string {
-  if (!hasMemories) {
-    // No memories retrieved, return original prompt
-    return basePrompt
-  }
-
-  const memoryGuidance = `
-
-CAMPAIGN MEMORY & LONG-FORM CONTINUITY:
-You have access to semantically retrieved campaign history in the 'relevant_campaign_history'
-section of the world summary. These memories are automatically selected based on relevance to
-the current scene.
-
-USE THESE MEMORIES TO:
-- **Reference past events** when NPCs or factions appear ("Remember when...")
-- **Maintain character arc continuity** across dozens of scenes
-- **Honor promises, debts, and consequences** from earlier scenes
-- **Create callbacks** to important moments (even from Scene 1!)
-- **Build on established relationships** and conflicts
-- **Track long-running threats** and faction plans
-
-MEMORY IMPORTANCE LEVELS:
-- **CRITICAL**: Campaign-defining moments that should heavily influence your responses
-- **MAJOR**: Significant events that should be referenced when relevant
-- **NORMAL**: Standard events to consider for continuity
-- **MINOR**: Background context
-
-The **relevance** percentage shows how related each memory is to the current scene.
-Prioritize memories with:
-- Higher relevance (80%+ are very related)
-- Higher importance (CRITICAL > MAJOR > NORMAL > MINOR)
-- Recent turn numbers when breaking ties
-
-**IMPORTANT**: Weave memories naturally into the narrative. Don't just list them -
-have NPCs reference past events, show consequences of earlier choices, and create
-a sense of persistent world that remembers player actions.
-
-Example: Instead of "You see Marcus the merchant," write "Marcus the merchant eyes
-you warily, clearly still nursing a grudge from when you exposed his smuggling operation
-three weeks ago (Scene 12)."
-`
-
-  return basePrompt + memoryGuidance
 }
 
 /**
@@ -437,6 +382,14 @@ export async function buildSceneResolutionRequest(
     console.error('⚠️ Named NPC recall failed:', namedRecallError)
   }
 
+  // The roster is everybody alive, so only those in this scene say where it is.
+  const here = entities.characters.filter((c: any) => participantCharacterIds === null || participantCharacterIds.includes(c.id))
+  const remembered = new Set(relevantMemories.map((m: any) => m.id))
+  const places = [...new Set(here.map((c: any) => c.currentLocation).filter(Boolean))] as string[]
+  relevantMemories.push(
+    ...(await retrievePlaceHistory(campaignId, places, sceneId)).filter((m) => !remembered.has(m.id))
+  )
+
   // Add memories and imported lore to world summary
   const worldSummaryWithMemories = {
     ...worldSummary,
@@ -466,12 +419,6 @@ export async function buildSceneResolutionRequest(
       relevance: Math.round(l.similarity * 100) + '%',
     })),
   }
-
-  // Enhance system prompt with memory instructions
-  const enhancedSystemPrompt = enhanceSystemPromptWithMemory(
-    campaign.aiSystemPrompt,
-    relevantMemories.length > 0
-  )
 
   // Corruption: attach the campaign's theme (gates the <corruption> prompt
   // section) and each character's qualitative stage. The summary builders
@@ -509,6 +456,8 @@ export async function buildSceneResolutionRequest(
     // unmarked (the engine enforces the gate either way).
     const shadowNodes = await prisma.campaignCapability.findMany({
       where: { campaignId: campaign.id, isShadow: true },
+      // Goes in the reusable part of the prompt, so always in the same order.
+      orderBy: { name: 'asc' },
       select: { name: true, domain: true, tier: true },
     })
     if (shadowNodes.length > 0) {
@@ -541,11 +490,11 @@ export async function buildSceneResolutionRequest(
 
   // Here and nowhere earlier: the summary builders also feed answers and
   // openings that players read directly.
-  const here = {
+  const present = {
     npcIds: (worldSummary.npcs ?? []).map((n: any) => n.id),
     characterIds: (worldSummary.characters ?? []).map((c: any) => c.id),
   }
-  const [secrets, lies] = await Promise.all([secretsForScene(campaignId, here), liesForScene(campaignId, here)])
+  const [secrets, lies] = await Promise.all([secretsForScene(campaignId, present), liesForScene(campaignId, present)])
 
   // #117: a real token-budget check on top of the fixed entity-count caps
   // and per-string clamp already applied above — trims whole sections in
@@ -561,7 +510,8 @@ export async function buildSceneResolutionRequest(
 
   return {
     campaign_universe: campaign.universe || 'Generic Fantasy',
-    ai_system_prompt: enhancedSystemPrompt + (fullGuidance ? `\n\n${fullGuidance}` : ''),
+    ai_system_prompt: campaign.aiSystemPrompt,
+    turn_guidance: fullGuidance,
     world_summary: budgeted.worldSummary,
     current_scene_intro: budgeted.currentSceneIntro,
     play_style_guidance: playStyleFor(campaign.playStyle).narration,

@@ -36,6 +36,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SpinnerBlock } from '@/components/ui/spinner'
 import { authenticatedFetch } from '@/lib/clientAuth'
+import { addCards, loadArchetypes, waitForCards } from '@/lib/clientArchetypes'
 import {
   archetypeLoadout,
   isQuickStartable,
@@ -65,6 +66,7 @@ export default function QuickStartCharacterForm({
 }: Props) {
   const router = useRouter()
   const [archetypes, setArchetypes] = useState<ArchetypeCard[]>([])
+  const [another, setAnother] = useState(false)
   const [loading, setLoading] = useState(true)
   const [name, setName] = useState('')
   const [chosenId, setChosenId] = useState<string | null>(null)
@@ -81,11 +83,10 @@ export default function QuickStartCharacterForm({
 
   useEffect(() => {
     let cancelled = false
+    let stopWaiting = () => {}
 
     Promise.all([
-      authenticatedFetch(`/api/campaigns/${campaignId}/archetypes`)
-        .then((res) => (res.ok ? res.json() : null))
-        .catch(() => null),
+      loadArchetypes(campaignId),
       authenticatedFetch(`/api/campaigns/${campaignId}`)
         .then((res) => (res.ok ? res.json() : null))
         .catch(() => null),
@@ -101,16 +102,24 @@ export default function QuickStartCharacterForm({
       ]
       partyLocation.current = locations.length === 1 ? locations[0] : null
 
-      const usable = ((extras?.archetypes ?? []) as ArchetypeCard[]).filter(isQuickStartable)
+      const usable = (extras?.archetypes ?? []).filter(isQuickStartable)
       setArchetypes(usable)
       setLoading(false)
       // No usable card means no one-step path. Hand over rather than
       // render an empty chooser.
-      if (usable.length === 0) onUnavailable()
+      if (usable.length === 0) return onUnavailable()
+
+      const coming = extras?.coming ?? 0
+      setAnother(coming > 0)
+      stopWaiting = waitForCards(campaignId, coming, (cards, more) => {
+        setArchetypes((shown) => addCards(shown, cards.filter(isQuickStartable)))
+        setAnother(more)
+      })
     })
 
     return () => {
       cancelled = true
+      stopWaiting()
     }
   }, [campaignId, onUnavailable])
 
@@ -217,6 +226,9 @@ export default function QuickStartCharacterForm({
             </button>
           )
         })}
+        {another && (
+          <p role="status" className="text-sm italic text-myth-ink-muted">Somebody else is on their way.</p>
+        )}
       </div>
 
       {error && (

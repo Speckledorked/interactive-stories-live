@@ -35,6 +35,18 @@ export const giveBackCard = (cardId: string) =>
 export const askForNewCard = (cardId: string) =>
   kickInternalWorker('/api/internal/write-card', { cardId }, () => replaceCard(cardId))
 
+/** Longer than one takes to write. Past this the writing died. */
+const WRITING_MS = 60_000
+
+/** How many taken cards are still waiting for the one that takes their place. */
+export function cardsComing(cards: { takenAt: Date | null; replacedAt: Date | null; createdAt: Date }[], now = Date.now()): number {
+  const notBegun = cards.filter((c) => c.takenAt && !c.replacedAt).length
+  const begun = cards.flatMap((c) => (c.replacedAt && now - c.replacedAt.getTime() < WRITING_MS ? [c.replacedAt.getTime()] : []))
+  const since = Math.min(...begun)
+  const arrived = cards.filter((c) => c.createdAt.getTime() >= since).length
+  return notBegun + Math.max(0, begun.length - arrived)
+}
+
 /** Ask again for any that should have come by now, such as when the credit had run out. */
 export async function askForOverdueCards(campaignId: string): Promise<void> {
   const overdue = await prisma.campaignArchetype.findMany({

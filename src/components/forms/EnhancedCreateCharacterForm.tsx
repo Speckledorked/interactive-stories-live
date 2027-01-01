@@ -6,6 +6,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { authenticatedFetch } from '@/lib/clientAuth'
+import { addCards, loadArchetypes, waitForCards } from '@/lib/clientArchetypes'
 import { foldStats, gatherStats, statLabelFor, StatKey } from '@/lib/game/statLabels'
 import { IconButton } from '@/components/ui/icon-button'
 import { archetypeLoadout, type ArchetypeCard } from '@/lib/game/archetypeLoadout'
@@ -142,6 +143,7 @@ export default function EnhancedCreateCharacterForm({
   // identical mapping and this one was only reachable from inside this
   // form.
   const [archetypes, setArchetypes] = useState<ArchetypeCard[]>([])
+  const [anotherCard, setAnotherCard] = useState(false)
   const [selectedArchetypeId, setSelectedArchetypeId] = useState<string | null>(null)
 
   // Established-character start: which rung, and which capabilities they
@@ -228,16 +230,20 @@ export default function EnhancedCreateCharacterForm({
 
   useEffect(() => {
     let cancelled = false
-    authenticatedFetch(`/api/campaigns/${campaignId}/archetypes`)
-      .then(res => (res.ok ? res.json() : { archetypes: [] }))
-      .then(data => {
-        if (!cancelled) setArchetypes(data.archetypes || [])
+    let stopWaiting = () => {}
+    loadArchetypes(campaignId).then(found => {
+      // No cards is a fully supported state — the blank wizard works.
+      if (cancelled || !found) return
+      setArchetypes(found.archetypes)
+      setAnotherCard(found.coming > 0)
+      stopWaiting = waitForCards(campaignId, found.coming, (cards, more) => {
+        setArchetypes(shown => addCards(shown, cards))
+        setAnotherCard(more)
       })
-      .catch(() => {
-        // No cards is a fully supported state — the blank wizard works.
-      })
+    })
     return () => {
       cancelled = true
+      stopWaiting()
     }
   }, [campaignId])
 
@@ -590,6 +596,9 @@ export default function EnhancedCreateCharacterForm({
                     <p className="text-xs text-myth-ink-faint">Build every detail yourself.</p>
                   </button>
                 </div>
+                {anotherCard && (
+                  <p role="status" className="mt-2 text-sm italic text-myth-ink-muted">Somebody else is on their way.</p>
+                )}
               </div>
             )}
 

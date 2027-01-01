@@ -49,6 +49,16 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'new-faces-walk-in',
+    version: '1.4',
+    date: '2027-01-01',
+    title: 'New characters to pick from arrive while you look',
+    gist: 'When somebody takes a ready-made character, the one who takes their place now appears without closing the page.',
+    body: [
+      'A new one takes a few moments to come. If one is on the way, it says so, and joins the list when they are ready. What you have typed and picked stays as it was.',
+    ],
+  },
+  {
     id: 'only-your-word-for-it',
     version: '1.4',
     date: '2027-01-01',

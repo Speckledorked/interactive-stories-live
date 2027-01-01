@@ -707,3 +707,14 @@ describe('buildSystemPrompt — reusable from one exchange to the next', () => {
     }
   })
 })
+
+// A turn with two players opened with everybody's result in one line, then
+// went back and told both again. The prompt had asked for that in two places.
+describe('a turn is told once', () => {
+  it('asks for one run of events, and never for the result up front', () => {
+    const prompt = buildSystemPrompt(makeRequest())
+    expect(prompt).toContain('EVERY MOMENT IS TOLD ONCE')
+    expect(prompt).toContain('tell it as ONE run of events')
+    expect(prompt).not.toMatch(/immediate outcome|WHAT HAPPENED \(the outcome\)/i)
+  })
+})

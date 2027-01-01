@@ -49,6 +49,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'proper-entrances',
+    version: '1.4',
+    date: '2027-01-01',
+    title: 'New characters get a proper entrance',
+    gist: 'Join a story partway and your character is brought in properly. Everyone is where the scene opens.',
+    body: [
+      'If you join while a scene is running, or come back after time away, the story now brings your character in and says how they got there. Before, they could simply be standing there.',
+      'When a scene brings together characters who were in different places, everyone is now there on the map from the start of the scene.',
+      'If some of the party are in a scene of their own, a new scene no longer pulls them in or waits on them. They can join once theirs is over.',
+    ],
+  },
+  {
     id: 'party-apart',
     version: '1.4',
     date: '2027-01-01',

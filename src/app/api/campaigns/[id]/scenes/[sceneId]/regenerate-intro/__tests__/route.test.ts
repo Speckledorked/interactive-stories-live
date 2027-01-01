@@ -20,6 +20,7 @@ vi.mock('@/lib/lore/seedingGate', () => ({
   isWorldSeeding: vi.fn(),
   SEEDING_MESSAGE: 'World is still seeding',
 }))
+vi.mock('@/lib/game/sceneOpening', () => ({ freeToBegin: vi.fn(async () => undefined), standWhereItOpens: vi.fn(async () => {}) }))
 vi.mock('@/lib/ai/worldState', () => ({ generateNewSceneIntro: vi.fn() }))
 vi.mock('@/lib/realtime/pusher-server', () => ({
   default: vi.fn(() => ({ trigger: vi.fn() })),
@@ -52,7 +53,7 @@ beforeEach(() => {
     id: 'scene1', campaignId: 'camp1', sceneNumber: 2, status: 'AWAITING_ACTIONS',
     playerActions: [], sceneResolutionText: null, participants: null,
   })
-  ;(generateNewSceneIntro as any).mockResolvedValue('New intro text')
+  ;(generateNewSceneIntro as any).mockResolvedValue({ text: 'New intro text', place: null })
   db.scene.update.mockResolvedValue({ id: 'scene1', sceneNumber: 2, sceneIntroText: 'New intro text' })
 })
 

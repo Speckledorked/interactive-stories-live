@@ -13,6 +13,7 @@ import { retrieveCrossEntityHistory, generateEntityPairs } from './crossEntityRe
 import { retrieveRelevantLore, recordLoreCitations } from './loreRetrieval' // Imported lore RAG (see lib/lore/)
 import { secretsForScene } from '@/lib/game/secrets'
 import { openingGuidance, openOpeningQuest } from '@/lib/game/openingQuest'
+import { arrivals, entranceGuidance } from '@/lib/game/sceneOpening'
 import { liesForScene } from '@/lib/game/lies'
 import { voicesHere } from '@/lib/game/voices'
 import { playStyleFor } from '@/lib/game/playStyles'
@@ -213,7 +214,11 @@ export async function buildSceneResolutionRequest(
 
   // Combine all guidance
   const openingQuest = await openOpeningQuest(campaignId)
-  const fullGuidance = [exchangeGuidance + additionalGuidance, openingQuest && openingGuidance(openingQuest)].filter(Boolean).join('\n\n')
+  const entrances = entranceGuidance(await arrivals(campaignId, scene, scene.playerActions.map((a) => a.characterId)).catch((error: unknown) => {
+    console.error('Could not tell who has just arrived (non-critical):', error)
+    return []
+  }))
+  const fullGuidance = [entrances, exchangeGuidance + additionalGuidance, openingQuest && openingGuidance(openingQuest)].filter(Boolean).join('\n\n')
 
   // Build complete scene context including previous resolutions
   // This ensures the AI sees what already happened in the scene

@@ -1639,7 +1639,7 @@ export default function StoryPage() {
                       Only force-resolve (a rescue tool for a lost
                       auto-resolve) stays host-only. */}
                   {acceptsPlayerActions(scene) && (() => {
-                    const waiting = stillToAct(scene, party)
+                    const waiting = stillToAct(scene, party, activeScenes)
                     const allParticipantsSubmitted = waiting.length === 0 && (scene.playerActions || []).length > 0
 
                     return (

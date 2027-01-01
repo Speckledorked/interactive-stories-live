@@ -708,7 +708,7 @@ describe('Scene Resolver', () => {
 
       // Mock the dynamic import
       vi.doMock('@/lib/ai/worldState', () => ({
-        generateNewSceneIntro: vi.fn().mockResolvedValue(mockSceneIntro),
+        generateNewSceneIntro: vi.fn().mockResolvedValue({ text: mockSceneIntro, place: null }),
       }));
 
       const result = await createNewScene(mockCampaignId);
@@ -774,7 +774,7 @@ describe('Scene Resolver', () => {
       vi.mocked(prisma.scene.findFirst).mockResolvedValueOnce(null);
       vi.mocked(prisma.scene.create).mockResolvedValueOnce({ id: 'scene-1', sceneNumber: 1 } as any);
       vi.doMock('@/lib/ai/worldState', () => ({
-        generateNewSceneIntro: vi.fn().mockResolvedValue(mockSceneIntro),
+        generateNewSceneIntro: vi.fn().mockResolvedValue({ text: mockSceneIntro, place: null }),
       }));
       vi.mocked(generateSceneStakes).mockResolvedValueOnce('The village starves if the granary is lost.');
 

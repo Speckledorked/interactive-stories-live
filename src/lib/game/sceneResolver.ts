@@ -48,7 +48,8 @@ import { formatRollReceipt } from './resolution'
 import { mechanicsUnavailableDetails, type MechanicsUnavailableInput } from '@/lib/game/mechanicsUnavailable'
 import { elapsedInGameHours, resolveWorldTurnHours } from './tick/pacing'
 import { hearOfDeaths } from './deathNews'
-import { firstNamedIn, learnPlaces } from './placeKnowledge'
+import { learnPlaces } from './placeKnowledge'
+import { freeToBegin, standWhereItOpens } from './sceneOpening'
 import { hoursTravelled, whereTheyStand } from './travelTime'
 import { ensureSurgeCorruptionChanges } from './corruption'
 import { ensureCaughtCosts } from './standing'
@@ -933,6 +934,10 @@ export async function createNewScene(campaignId: string, characterIds?: string[]
   }
 
   const { generateNewSceneIntro } = await import('@/lib/ai/worldState')
+  // An open scene begins with everybody who is not in one already. Anybody
+  // who is can still come along once theirs is over.
+  const cast = participants ? characterIds : await freeToBegin(campaignId)
+  const named = cast?.length ? cast : undefined
   // Chosen before the row exists so the opening's AI cost is recorded
   // against this scene and billed with its first turn.
   const sceneId = randomUUID()
@@ -942,7 +947,8 @@ export async function createNewScene(campaignId: string, characterIds?: string[]
       .catch((error) => console.error('⚠️  Opening quest failed (non-critical):', error))
   }
   console.log('🤖 Generating scene intro...')
-  const sceneIntro = await generateNewSceneIntro(campaignId, characterIds, sceneId)
+  const opening = await generateNewSceneIntro(campaignId, named, sceneId)
+  const sceneIntro = opening.text
 
   // What's at risk in this scene (#stakes) — a separate, small AI call
   // rather than folded into the intro's free-text output, so a failure or
@@ -971,7 +977,7 @@ export async function createNewScene(campaignId: string, characterIds?: string[]
 
   console.log(`✅ Scene ${nextSceneNumber} created`)
 
-  await standWhereItOpens(campaignId, characterIds, sceneIntro)
+  await standWhereItOpens(campaignId, cast, opening)
     .catch((error) => console.error('⚠️  Could not place the characters (non-critical):', error))
 
   // Recurring condition harm (#88). Bleeding said "1 harm at the start of
@@ -982,28 +988,12 @@ export async function createNewScene(campaignId: string, characterIds?: string[]
   // Best-effort: a failure here must not cost anyone the scene that was
   // just successfully created.
   try {
-    await applyRecurringConditionHarm(campaignId, characterIds || [], nextSceneNumber)
+    await applyRecurringConditionHarm(campaignId, named ?? [], nextSceneNumber)
   } catch (error) {
     console.error('⚠️  Recurring condition harm failed (non-critical):', error)
   }
 
   return newScene
-}
-
-/**
- * Somebody whose player never said where they start is standing wherever
- * their first scene opens. Without this they are nowhere until they travel,
- * and the map, the weather and what happened here before all miss them.
- */
-async function standWhereItOpens(campaignId: string, characterIds: string[] | undefined, intro: string): Promise<void> {
-  const nowhere = {
-    campaignId, isAlive: true, currentLocation: null, locationId: null,
-    ...(characterIds?.length ? { id: { in: characterIds } } : {}),
-  }
-  if ((await prisma.character.count({ where: nowhere })) === 0) return
-  const places = await prisma.location.findMany({ where: { campaignId, isDiscovered: true }, orderBy: { id: 'asc' }, select: { id: true, name: true } })
-  const here = firstNamedIn(intro, places)
-  if (here) await prisma.character.updateMany({ where: nowhere, data: { currentLocation: here.name, locationId: here.id } })
 }
 
 /**

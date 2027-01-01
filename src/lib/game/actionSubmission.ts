@@ -10,6 +10,7 @@
 // effects, and deciding whether the whole party has now acted — and if
 // so, enqueueing resolution instead of just updating who's still waited on.
 
+import { busyElsewhere } from './sceneOpening'
 import { prisma } from '@/lib/prisma'
 import type { Scene } from '@prisma/client'
 import { PusherServer } from '@/lib/realtime/pusher-server'
@@ -169,9 +170,11 @@ export async function advanceWhenAllHaveActed(campaignId: string, scene: Scene):
     // is permitted to submit.
     const livingCharacters = await prisma.character.findMany({
       where: { campaignId, isAlive: true },
-      select: { userId: true, harm: true, conditions: true }
+      select: { id: true, userId: true, harm: true, conditions: true }
     })
-    const ableCharacters = livingCharacters.filter(c =>
+    // Somebody in a scene of their own cannot act here until it is over.
+    const busy = await busyElsewhere(campaignId, sceneId)
+    const ableCharacters = livingCharacters.filter(c => !busy.has(c.id) &&
       canAct(c.harm as HarmLevel, parseHarmState(c.conditions).conditions)
     )
     participantUserIds = [...new Set(ableCharacters.map(c => c.userId))]

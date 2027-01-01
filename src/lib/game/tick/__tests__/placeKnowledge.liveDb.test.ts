@@ -34,6 +34,7 @@ describeIfDb('what each character knows of places (real database)', () => {
   }
   const join = async (name: string, at: string, over: object = {}) => {
     users[name] = (await prisma.user.create({ data: { email: `${name}-${campaignId}@test.local`, password: 'x' } })).id
+    await prisma.campaignMembership.create({ data: { campaignId, userId: users[name] } })
     ids[name] = (await prisma.character.create({ data: { campaignId, userId: users[name], name, stats: {}, locationId: ids[at], currentLocation: at, ...over } })).id
   }
   const turn = async (n: number) => {

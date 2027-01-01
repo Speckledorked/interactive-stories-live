@@ -31,6 +31,7 @@ describeIfDb('places as the storyteller sees them (real database)', () => {
   beforeEach(async () => {
     campaignId = (await prisma.campaign.create({ data: { title: 'Places', aiSystemPrompt: 'test', initialWorldSeed: 'test' } })).id
     userId = (await prisma.user.create({ data: { email: `places-${campaignId}@example.com`, password: 'x' } as any })).id
+    await prisma.campaignMembership.create({ data: { campaignId, userId } })
     await prisma.worldMeta.create({ data: { campaignId, simulationTurn: 30 } })
     await place('Millford', { terrain: 'river', region: 'The Vale' })
     await place('The Heron', { locationType: 'tavern' })

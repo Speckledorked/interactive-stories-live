@@ -30,6 +30,7 @@ describeIfDb('favors come due (real database)', () => {
 
   async function world() {
     const { id: campaignId } = await prisma.campaign.create({ data: { title: 'Favor Test', aiSystemPrompt: 'test', initialWorldSeed: 'test' } })
+    await prisma.campaignMembership.create({ data: { campaignId, userId } })
     campaigns.push(campaignId)
     await prisma.worldMeta.create({ data: { campaignId, simulationTurn: 10, currentTurnNumber: 5 } })
     const hero = await prisma.character.create({ data: { campaignId, userId, name: 'Arden', stats: {} } })

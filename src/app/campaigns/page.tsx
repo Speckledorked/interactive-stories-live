@@ -27,6 +27,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select } from '@/components/ui/select'
 import { PLAY_STYLE_LIST, playStyleFor } from '@/lib/game/playStyles'
 import { Checkbox } from '@/components/ui/checkbox'
+import { LeaveCampaignDialog } from '@/components/campaigns/LeaveCampaignDialog'
 import { IconButton } from '@/components/ui/icon-button'
 import { HEADER_OFFSET } from '@/components/tavern/headerOffset'
 
@@ -62,6 +63,7 @@ export default function CampaignsPage() {
   const [error, setError] = useState('')
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [deletingCampaignId, setDeletingCampaignId] = useState<string | null>(null)
+  const [leaving, setLeaving] = useState<Campaign | null>(null)
   const [lastCampaignId, setLastCampaignId] = useState<string | null>(null)
 
   useEffect(() => {
@@ -205,6 +207,7 @@ export default function CampaignsPage() {
                   onEnter={() => router.push(`/campaigns/${campaign.id}`)}
                   onEdit={() => router.push(`/campaigns/${campaign.id}/admin?tab=settings`)}
                   onDelete={() => handleDeleteCampaign(campaign.id)}
+                  onLeave={campaign._count.memberships > 1 ? () => setLeaving(campaign) : undefined}
                 />
               ))}
             </div>
@@ -222,6 +225,17 @@ export default function CampaignsPage() {
       </main>
 
       <TavernNav campaignId={lastCampaignId || undefined} />
+
+      {leaving && (
+        <LeaveCampaignDialog
+          campaign={leaving}
+          onClose={() => setLeaving(null)}
+          onLeft={() => {
+            setCampaigns((all) => all.filter((c) => c.id !== leaving.id))
+            setLeaving(null)
+          }}
+        />
+      )}
 
       {showCreateModal && (
         <CreateCampaignModal

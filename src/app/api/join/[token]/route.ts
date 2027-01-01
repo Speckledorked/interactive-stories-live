@@ -1,4 +1,5 @@
 // src/app/api/join/[token]/route.ts
+import { settleReturn } from '@/lib/game/departures'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getUser } from '@/lib/auth'
@@ -131,6 +132,8 @@ export async function POST(
         { status: 400 }
       )
     }
+
+    await settleReturn(invite.campaignId, user.userId)
 
     // The one place a real campaign-invite notification actually fires —
     // previously this type existed only as a hijacked stand-in for friend

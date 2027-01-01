@@ -215,6 +215,7 @@ describe('GET', () => {
     db.campaign.findUnique.mockResolvedValue({
       id: 'camp1', title: 'A Campaign', worldMeta: null,
       npcs: [], factions: [], locations: [], clocks: [], timeline: [],
+      memberships: [],
       characters: [{ id: 'char1', relationships: { npc1: { trust: -40 } } }],
       scenes: [{ id: 's1', playerActions: [{ id: 'a1', character: { id: 'char1', relationships: { npc1: { trust: -40 } } } }] }],
     })
@@ -225,7 +226,7 @@ describe('GET', () => {
     expect(response.status).toBe(200)
     expect(body.campaign.id).toBe('camp1')
     // What people privately think of a character never reaches a client.
-    expect(body.campaign.characters).toEqual([{ id: 'char1', gmNotes: null }])
+    expect(body.campaign.characters).toEqual([{ id: 'char1', gmNotes: null, away: true }])
     expect(body.campaign.scenes[0].playerActions[0].character).toEqual({ id: 'char1' })
   })
 })

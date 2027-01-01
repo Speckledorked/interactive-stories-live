@@ -54,6 +54,7 @@ describeIfDb('updating a world (real database)', () => {
     vi.clearAllMocks()
     userId = (await prisma.user.create({ data: { email: `update-${Date.now()}-${Math.random()}@test.example`, password: 'x' } })).id
     campaignId = (await prisma.campaign.create({ data: { title: 'Old World', aiSystemPrompt: 't', initialWorldSeed: 't' } })).id
+    await prisma.campaignMembership.create({ data: { campaignId, userId } })
     await prisma.loreImportJob.create({ data: { campaignId, sourceType: 'WIKI', sourceUrl: 'https://w.example', status: 'COMPLETED', entriesCreated: 5 } })
     await prisma.location.create({ data: { campaignId, name: 'Mill' } })
     await prisma.nPC.create({ data: { campaignId, name: 'Vane', importance: 4, isDiscovered: true } })

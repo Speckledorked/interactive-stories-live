@@ -36,6 +36,7 @@ describeIfDb('giving a word, and keeping it (real database)', () => {
 
   async function world() {
     const { id: campaignId } = await prisma.campaign.create({ data: { title: 'Pact Test', aiSystemPrompt: 'test', initialWorldSeed: 'test' } })
+    await prisma.campaignMembership.create({ data: { campaignId, userId } })
     campaigns.push(campaignId)
     await prisma.worldMeta.create({ data: { campaignId, simulationTurn: 10, currentTurnNumber: 1 } })
     const faction = async (name: string, data: object = {}, disposition = {}) => {

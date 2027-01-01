@@ -4,6 +4,7 @@
 // for small campaigns), moved out of worldState.ts's original single file.
 
 import { theDead } from './theDead'
+import { played, theDeparted } from '@/lib/game/present'
 import { betweenScenes } from '@/lib/downtime/betweenScenes'
 import { RULE_FOR_PROMPT } from './factionRuleForPrompt'
 import { pactsForPrompt } from '@/lib/game/pacts'
@@ -196,7 +197,7 @@ export async function buildOptimizedWorldSummary(
       include: { campaign: { select: { calendarConfig: true, statLabels: true } } },
     }),
     prisma.character.findMany({
-      where: { campaignId, isAlive: true },
+      where: { campaignId, isAlive: true, ...played(campaignId) },
       include: {
         user: { select: { email: true } },
         // Knowledge-relative sheet: what each character knows exists /
@@ -367,6 +368,7 @@ CAMPAIGN OVERVIEW (${summary.campaignPhase} phase, ${summary.totalScenes} scenes
     // enough, the party has to have actually encountered them.
     npcs: mapNpcsForPrompt(discoveredNpcs, discoveredNpcNameById, npcWitnessByNpcId, withFeelings),
     the_dead: await theDead(campaignId, promptCharacters),
+    the_departed: await theDeparted(campaignId),
     between_scenes: await betweenScenes(promptCharacters, worldMeta.totalElapsedGameHours),
 
     // Only relevant, discovered factions. Numeric stats are deliberately
@@ -458,7 +460,7 @@ export async function buildWorldSummaryForAI(
     prisma.campaign.findUnique({ where: { id: campaignId } }),
     prisma.worldMeta.findUnique({ where: { campaignId } }),
     prisma.character.findMany({
-      where: { campaignId, isAlive: true },
+      where: { campaignId, isAlive: true, ...played(campaignId) },
       include: {
         user: { select: { email: true } },
         // Knowledge-relative sheet — see the optimized builder above.
@@ -560,6 +562,7 @@ export async function buildWorldSummaryForAI(
 
     npcs: mapNpcsForPrompt(discoveredNpcs, discoveredNpcNameById, npcWitnessByNpcId, withFeelings),
     the_dead: await theDead(campaignId, promptCharacters),
+    the_departed: await theDeparted(campaignId),
     between_scenes: await betweenScenes(promptCharacters, worldMeta.totalElapsedGameHours),
 
     // Numeric stats are deliberately qualitative here, not exact — see

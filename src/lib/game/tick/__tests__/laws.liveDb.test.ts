@@ -35,6 +35,7 @@ describeIfDb('laws people can feel (real database)', () => {
   /** Valehold - Ashen Gate - Fordwick, with House Vale at both ends. */
   async function world() {
     const { id: campaignId } = await prisma.campaign.create({ data: { title: 'Laws Test', aiSystemPrompt: 'test', initialWorldSeed: 'test' } })
+    await prisma.campaignMembership.create({ data: { campaignId, userId } })
     campaigns.push(campaignId)
     await prisma.worldMeta.create({ data: { campaignId } })
     const faction = (name: string, data: object = {}) => prisma.faction.create({ data: { campaignId, name, isDiscovered: true, resources: 50, stability: 50, ...data } })

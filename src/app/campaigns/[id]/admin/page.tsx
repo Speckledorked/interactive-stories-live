@@ -934,7 +934,7 @@ export default function AdminPage() {
   }
 
   const handleRemoveMember = async (userId: string) => {
-    if (!confirm('Are you sure you want to remove this member? Their characters will also be deleted.')) {
+    if (!confirm('Remove this member? Their character stays in the world, out of play, and is theirs again if they come back.')) {
       return
     }
 

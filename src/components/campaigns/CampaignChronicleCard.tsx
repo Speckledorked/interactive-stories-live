@@ -20,7 +20,7 @@
 
 'use client'
 
-import { Pencil, Trash2, Users, BookOpen, ChevronRight } from 'lucide-react'
+import { LogOut, Pencil, Trash2, Users, BookOpen, ChevronRight } from 'lucide-react'
 import { bannerIconFor, formatRelativeTime } from '@/lib/tavernUtils'
 import { pluralize } from '@/lib/format'
 import { IconButton } from '@/components/ui/icon-button'
@@ -39,6 +39,7 @@ export function CampaignChronicleCard({
   onEnter,
   onEdit,
   onDelete,
+  onLeave,
 }: {
   id: string
   title: string
@@ -53,8 +54,11 @@ export function CampaignChronicleCard({
   onEnter: () => void
   onEdit: () => void
   onDelete: () => void
+  /** Absent when there is nobody else to leave it to. */
+  onLeave?: () => void
 }) {
   const BannerIcon = bannerIconFor(id)
+  const buttons = (onLeave ? 1 : 0) + (userRole === 'ADMIN' ? 2 : 0)
   const hasImage = heroImageStatus === 'READY' && !!heroImageUrl
 
   return (
@@ -88,8 +92,21 @@ export function CampaignChronicleCard({
         </div>
       )}
 
-      {userRole === 'ADMIN' && (
+      {buttons > 0 && (
         <div className="absolute right-3 top-3 z-10 flex gap-2 opacity-80 transition-opacity group-hover:opacity-100">
+          {onLeave && (
+            <IconButton
+              icon={LogOut}
+              label="Leave campaign"
+              size="sm"
+              className="border border-myth-border/70 bg-myth-canvas/70 backdrop-blur-sm hover:border-myth-border-strong"
+              onClick={(e) => {
+                e.stopPropagation()
+                onLeave()
+              }}
+            />
+          )}
+          {userRole === 'ADMIN' && (<>
           <IconButton
             icon={Pencil}
             label="Edit campaign"
@@ -112,6 +129,7 @@ export function CampaignChronicleCard({
               onDelete()
             }}
           />
+          </>)}
         </div>
       )}
 
@@ -123,11 +141,10 @@ export function CampaignChronicleCard({
             min-w-0 + break-words on the title because a long unbroken
             campaign name is the realistic overflow case in a 2-up grid
             at 390px, and the sigil must not be what gets squeezed. */}
-        {/* pr-[5.5rem] for admins reserves the width of the two floating
-            Edit/Delete buttons, which are absolutely positioned in this
+        {/* The padding reserves the width of the floating buttons, which are absolutely positioned in this
             same top-right corner. Without it a title long enough to wrap
             ran straight under them. */}
-        <div className={`flex items-start gap-3 ${userRole === 'ADMIN' ? 'pr-[5.5rem]' : ''}`}>
+        <div className={`flex items-start gap-3 ${['', 'pr-11', 'pr-[5.5rem]', 'pt-11'][buttons]}`}>
           <span
             aria-hidden
             className="mt-0.5 inline-flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-myth-gold/40 bg-myth-canvas/70 text-myth-gold backdrop-blur-sm"

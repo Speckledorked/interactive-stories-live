@@ -23,6 +23,7 @@ describeIfDb('an insulted aide (real database)', () => {
     const campaign = await prisma.campaign.create({ data: { title: 'Grudge Test', aiSystemPrompt: 'test', initialWorldSeed: 'test' } })
     campaignId = campaign.id
     userId = (await prisma.user.create({ data: { email: `grudge-${campaignId}@test.invalid`, password: 'x' } })).id
+    await prisma.campaignMembership.create({ data: { campaignId, userId } })
     await prisma.worldMeta.create({ data: { campaignId } })
   })
   afterAll(async () => {

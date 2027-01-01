@@ -26,6 +26,7 @@ describeIfDb('offers from the world (real database)', () => {
 
   async function world(resources = 60) {
     const { id: campaignId } = await prisma.campaign.create({ data: { title: 'Offers Test', aiSystemPrompt: 'test', initialWorldSeed: 'test' } })
+    await prisma.campaignMembership.create({ data: { campaignId, userId } })
     campaigns.push(campaignId)
     await prisma.worldMeta.create({ data: { campaignId, simulationTurn: 10 } })
     const ash = await prisma.faction.create({ data: { campaignId, name: 'House Ash', isDiscovered: true, resources } })

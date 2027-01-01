@@ -279,9 +279,7 @@ export async function createSceneMemory(
       involvedCharacterIds: characterIds,
       involvedNpcIds: involvedEntities?.npcIds || [],
       involvedFactionIds: involvedEntities?.factionIds || [],
-      // Scene.location was a column nothing ever wrote (dropped
-      // 20260820140000): this line always produced [], and now says so.
-      locationTags: [],
+      locationTags: await placesOf(characterIds),
       importance,
       emotionalTone,
       tags,
@@ -290,6 +288,16 @@ export async function createSceneMemory(
     console.error('Error creating scene memory:', error);
     // Don't throw - memory creation failures shouldn't block gameplay
   }
+}
+
+/** Where the people in a scene are standing once it has been applied. */
+async function placesOf(characterIds: string[]): Promise<string[]> {
+  if (characterIds.length === 0) return [];
+  const standing = await prisma.character.findMany({
+    where: { id: { in: characterIds }, currentLocation: { not: null } },
+    select: { currentLocation: true },
+  });
+  return [...new Set(standing.map((c) => c.currentLocation!))];
 }
 
 // ============================================================================

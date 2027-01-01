@@ -242,6 +242,15 @@ export async function retrieveRelevantHistory(
         WHERE "campaignId" = ${campaignId} AND embedding IS NOT NULL
         ORDER BY embedding <=> ${embeddingString}::vector
         LIMIT ${candidatePoolSize}
+      ),
+      -- How recent a scene is, counted in scenes. turnNumber is the world's
+      -- clock, so to somebody back after a month their last scene looked
+      -- older than every rumor that came in while they were gone.
+      played AS (
+        SELECT id, row_number() OVER (ORDER BY "createdAt")::float / count(*) OVER () AS recency
+        FROM campaign_memories
+        -- memory-fog-exempt: ids and positions only, joined to rows the predicate below has checked.
+        WHERE "campaignId" = ${campaignId} AND "memoryType" = 'SCENE' AND "archivedAt" IS NULL
       )
       -- Non-indexed stage: operates on the already-small candidate set
       -- above, so filtering it further and blending in recency here costs
@@ -254,7 +263,10 @@ export async function retrieveRelevantHistory(
         -- multiply onto it instead of silently discarding the blend back
         -- down to raw similarity.
         similarity * ${1 - opts.recencyBias} +
-        ("turnNumber"::float / GREATEST((SELECT MAX("turnNumber") FROM campaign_memories WHERE "campaignId" = ${campaignId}), 1)) * ${opts.recencyBias}
+        COALESCE(
+          (SELECT recency FROM played WHERE played.id = candidates.id),
+          "turnNumber"::float / GREATEST((SELECT MAX("turnNumber") FROM campaign_memories WHERE "campaignId" = ${campaignId}), 1)
+        ) * ${opts.recencyBias}
         as "relevanceScore"
       FROM candidates
       WHERE
@@ -348,54 +360,36 @@ async function recordMemoryRetrievals(campaignId: string, memoryIds: string[]): 
   `;
 }
 
+/** Enough of the latest narration to say what is going on, and no more. */
+const QUERY_NARRATION_CHARS = 1200;
+
 /**
- * Build a search query from current scene context
+ * What to search memory and lore for: what the players just did, then what was
+ * happening around them, then who in it is named.
  *
- * Combines scene intro, stakes, player actions, NPC goals, and faction plans
- * into a coherent query for semantic search. Exported so
- * sceneResolutionRequest.ts can build the query once and pass it to both
- * retrieveRelevantHistory (via precomputedQuery) and loreRetrieval.ts's
- * retrieveRelevantLore, rather than each deriving its own from the same
- * context.
+ * The campaign's whole cast used to be in here with their goals and plans,
+ * which was most of the text, so a search for what somebody did came back as a
+ * search for everybody. Exported so sceneResolutionRequest.ts can build it once
+ * for both memory and lore.
  */
 export function buildSearchQuery(context: RetrievalContext): string {
+  const { currentScene, playerActions, npcs, factions } = context;
   const parts: string[] = [];
 
-  // Scene intro and stakes
-  if (context.currentScene.sceneIntroText) {
-    parts.push(context.currentScene.sceneIntroText);
-  }
+  const actions = playerActions.map((a) => a.actionText).join(' ');
+  if (actions) parts.push(actions);
 
-  if (context.currentScene.stakes) {
-    parts.push(`Stakes: ${context.currentScene.stakes}`);
-  }
+  const narration = (currentScene.sceneResolutionText || currentScene.sceneIntroText || '').slice(-QUERY_NARRATION_CHARS);
+  if (narration) parts.push(narration);
 
-  // Player actions
-  if (context.playerActions.length > 0) {
-    const actions = context.playerActions
-      .map(a => a.actionText)
-      .join(' ');
-    parts.push(`Player actions: ${actions}`);
-  }
+  if (currentScene.stakes) parts.push(`Stakes: ${currentScene.stakes}`);
 
-  // NPCs and their goals
-  if (context.npcs.length > 0) {
-    const npcContext = context.npcs
-      .map(n => `${n.name}: ${n.description || ''} ${n.goals || ''}`)
-      .join(' ');
-    parts.push(`NPCs present: ${npcContext}`);
-  }
-
-  // Factions and their plans
-  if (context.factions.length > 0) {
-    const factionContext = context.factions
-      .map(f => `${f.name}: ${f.goals || ''} ${f.currentPlan || ''}`)
-      .join(' ');
-    parts.push(`Factions involved: ${factionContext}`);
-  }
-
-  // Scene.location was a column nothing ever wrote (dropped 20260820140000);
-  // the `Location:` line it guarded never appeared in a single query.
+  const text = parts.join('\n').toLowerCase();
+  const named = [
+    ...npcs.map((n) => ({ name: n.name, about: n.description })),
+    ...factions.map((f) => ({ name: f.name, about: f.description })),
+  ].filter((e) => e.name && text.includes(e.name.toLowerCase()));
+  if (named.length > 0) parts.push(named.map((e) => `${e.name}: ${e.about || ''}`).join(' '));
 
   return parts.join('\n');
 }
@@ -474,13 +468,52 @@ export async function retrieveNpcHistory(
         -- checks every involved entity rather than only the named NPC.
         AND ${MEMORY_FOG_PREDICATE}
         AND ${MEMORY_LIVE_PREDICATE}
-      ORDER BY "turnNumber" DESC
+      -- Turn about: the latest thing they did with the players, then the
+      -- latest thing they did without them. By turn alone, a busy month
+      -- offstage buried every scene they had shared.
+      ORDER BY
+        row_number() OVER (PARTITION BY ("memoryType" = 'SCENE') ORDER BY "turnNumber" DESC, "createdAt" DESC),
+        ("memoryType" = 'SCENE') DESC
       LIMIT ${limit}
     `;
 
     return memories;
   } catch (error) {
     console.error('Error retrieving NPC history:', error);
+    return [];
+  }
+}
+
+/**
+ * What the players did the last few times they were somewhere. Going back to a
+ * place is a reason to remember it even when nothing said there resembles what
+ * was said before.
+ */
+export async function retrievePlaceHistory(
+  campaignId: string,
+  places: string[],
+  currentSceneId: string,
+  limit: number = 3
+): Promise<RetrievedMemory[]> {
+  if (places.length === 0) return [];
+  try {
+    return await prisma.$queryRaw<RetrievedMemory[]>`
+      SELECT
+        ${MEMORY_SEARCH_COLUMNS},
+        NULL::float as similarity
+      FROM campaign_memories
+      WHERE
+        "campaignId" = ${campaignId}
+        AND "memoryType" = 'SCENE'
+        AND "sourceId" <> ${currentSceneId}
+        AND "locationTags" && ${places}::text[]
+        AND ${MEMORY_FOG_PREDICATE}
+        AND ${MEMORY_LIVE_PREDICATE}
+      ORDER BY "createdAt" DESC
+      LIMIT ${limit}
+    `;
+  } catch (error) {
+    console.error('Error retrieving place history:', error);
     return [];
   }
 }

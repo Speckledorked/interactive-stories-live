@@ -399,6 +399,8 @@ interface CharacterConsequences {
 export interface AIGMRequest {
   campaign_universe: string
   ai_system_prompt: string
+  /** Advice about this exchange only. Never in the system prompt: see scenePrompt.ts. */
+  turn_guidance?: string
   world_summary: {
     turn_number: number
     in_game_date: string
@@ -742,8 +744,8 @@ export interface AIGMRequest {
 
 // Prompt-caching params for a scene-resolution call. Scoped per campaign,
 // not per scene: the system prompt (role/rules/mechanics/response format/
-// etc., see scenePrompt.ts) is otherwise byte-identical for the campaign's
-// entire lifetime, and it's the large majority of the input tokens on
+// etc., see scenePrompt.ts) is byte-identical from one exchange to the next
+// (scenePrompt.test.ts holds it to that), and it's the large majority of the input tokens on
 // every call — sharing one cache lineage per campaign is what lets exchange
 // 2+ of a scene, and every scene after the first, actually hit it. '24h' is
 // the longest retention gpt-5.4/gpt-5.4-mini support, so a player returning

@@ -47,7 +47,7 @@ vi.mock('../worldTurnOffscreenEvents', () => ({
 vi.mock('../tick/ambitionResolution', () => ({ resolveCompletedAmbitions: vi.fn(async () => {}) }))
 vi.mock('../tick/clockResolutionEffects', () => ({ resolveGenericClockEffects: vi.fn(async () => {}) }))
 vi.mock('@/lib/notifications/world-digest', () => ({ sendWorldDigest: vi.fn(async () => 0) }))
-vi.mock('@/lib/ai/memoryConsolidation', () => ({ consolidateOldMemories: vi.fn(async () => null) }))
+vi.mock('@/lib/ai/memoryConsolidation', () => ({ consolidateOldMemories: vi.fn(async () => null), embedMissingSceneMemories: vi.fn() }))
 vi.mock('@/lib/ai/chronicleNarration', () => ({
   buildChronicleNarrationInput: vi.fn(async () => null),
   generateChronicleNarration: vi.fn(async () => null),

@@ -27,6 +27,8 @@ vi.mock('@/lib/ai/embeddingService', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/ai/embeddingService')>()
   return {
     ...actual,
+    embedBatchWithCostTracking: vi.fn(async (_campaignId: string, texts: string[]) =>
+      texts.map(() => actual.embeddingToPostgresVector(VECTOR_A))),
     embedWithCostTracking: vi.fn(async (_campaignId: string, text: string) => {
       const vector = text.includes('TOPIC_A')
         ? VECTOR_A
@@ -327,5 +329,71 @@ describeIfDb('retrieveNpcHistory — real fog-of-war guard (#285/#327)', () => {
     const result = await retrieveNpcHistory(campaignId, knownNpc.id)
     expect(result).toHaveLength(1)
     expect(result[0].title).toBe('A memory about the known blacksmith')
+  })
+})
+
+describeIfDb('what the players did is not buried by what they missed', () => {
+  const prisma = new PrismaClient()
+  let campaignId: string
+  let npcId: string
+
+  const write = async (n: number, type: 'SCENE' | 'WORLD_EVENT', turn: number, over: Record<string, unknown> = {}) => {
+    const { createCampaignMemory } = await import('@/lib/ai/memoryCreation')
+    return createCampaignMemory({
+      campaignId, memoryType: type, sourceId: `${type}-${n}`, turnNumber: simTurn(turn), title: `${type} ${n}`,
+      summary: `TOPIC_A ${type} ${n}`, fullContext: 'x', involvedCharacterIds: [], involvedNpcIds: [npcId],
+      involvedFactionIds: [], locationTags: ['Greenstone'], importance: 'NORMAL', tags: [], ...over,
+    } as any)
+  }
+
+  beforeAll(async () => {
+    campaignId = (await prisma.campaign.create({ data: { title: 'Away', aiSystemPrompt: 't', initialWorldSeed: 't' } })).id
+    npcId = (await prisma.nPC.create({ data: { campaignId, name: 'Mara', isDiscovered: true } })).id
+    await write(1, 'SCENE', 1)
+    await write(2, 'SCENE', 2)
+    for (let i = 1; i <= 8; i++) await write(i, 'WORLD_EVENT', 90 + i)
+  })
+
+  afterAll(async () => {
+    await prisma.campaign.delete({ where: { id: campaignId } }).catch(() => {})
+    await prisma.$disconnect()
+  })
+
+  it('ranks the last scene above months of news that match as well', async () => {
+    const { retrieveRelevantHistory } = await import('@/lib/ai/memoryRetrieval')
+    const found = await retrieveRelevantHistory(
+      campaignId,
+      { currentScene: { sceneNumber: 3 }, playerActions: [], characters: [], npcs: [{ id: npcId }], factions: [] } as any,
+      { maxMemories: 3 },
+      'TOPIC_A'
+    )
+    expect(found[0].title).toBe('SCENE 2')
+  })
+
+  it('gives both halves of what somebody has been doing', async () => {
+    const { retrieveNpcHistory } = await import('@/lib/ai/memoryRetrieval')
+    const titles = (await retrieveNpcHistory(campaignId, npcId, 4)).map((m) => m.title)
+    expect(titles).toEqual(['SCENE 2', 'WORLD_EVENT 8', 'SCENE 1', 'WORLD_EVENT 7'])
+  })
+
+  it('remembers a place by what the players did there, leaving out the scene in progress', async () => {
+    const { retrievePlaceHistory } = await import('@/lib/ai/memoryRetrieval')
+    expect((await retrievePlaceHistory(campaignId, ['Greenstone'], 'SCENE-2')).map((m) => m.title)).toEqual(['SCENE 1'])
+    expect(await retrievePlaceHistory(campaignId, ['Elsewhere'], 'SCENE-2')).toEqual([])
+  })
+
+  it('never rolls a scene up, and gives one without an embedding its own back', async () => {
+    const { consolidateOldMemories, embedMissingSceneMemories } = await import('@/lib/ai/memoryConsolidation')
+    for (let i = 20; i < 24; i++) await write(i, 'WORLD_EVENT', 3)
+    await consolidateOldMemories(campaignId, simTurn(100))
+    const kept = await prisma.campaignMemory.findMany({ where: { campaignId, archivedAt: null }, select: { title: true } })
+    expect(kept.filter((m) => m.title.startsWith('SCENE'))).toHaveLength(2)
+    expect(kept.some((m) => m.title === 'WORLD_EVENT 20')).toBe(false)
+
+    await prisma.$executeRaw`UPDATE campaign_memories SET embedding = NULL WHERE "campaignId" = ${campaignId} AND "memoryType" = 'SCENE'`
+    await embedMissingSceneMemories(campaignId)
+    const [{ n }] = await prisma.$queryRaw<Array<{ n: number }>>`
+      SELECT count(*)::int AS n FROM campaign_memories WHERE "campaignId" = ${campaignId} AND "memoryType" = 'SCENE' AND embedding IS NULL`
+    expect(n).toBe(0)
   })
 })

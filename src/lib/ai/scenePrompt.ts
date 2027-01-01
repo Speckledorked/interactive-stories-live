@@ -8,6 +8,13 @@
 // locations, clocks, timeline, quests, history, lore) inline. Each section
 // below produces the exact same text it always did — this is a pure
 // extraction, not a rewrite of any prompt content.
+//
+// What changes from turn to turn lives in the USER prompt. Providers only
+// reuse an input they have already read up to the first character that
+// differs, and the rules here are most of every call. The system prompt has
+// to come out byte-identical for a campaign from one exchange to the next, so
+// nothing about this exchange, this roll or this scene's history goes in it.
+// scenePrompt.test.ts holds it to that.
 
 import { LAWS, LAW_KINDS } from '@/lib/game/laws'
 import { NO_PERSONIFICATION_RULE } from './proseRules'
@@ -128,7 +135,7 @@ function buildSceneProgressLedgerSection(ledger: AIGMRequest['scene_progress_led
   }
   const currentState = lines.length > 0 ? lines.join('\n') + '\n\n' : "Nothing recorded yet — this is the scene's first exchange, or nothing significant has happened yet.\n\n"
   return `<scene_progress_ledger>
-${currentState}This ledger is the authoritative record of what THIS scene has already established/resolved — treat it as fact, not the raw recent-prose excerpt below, which exists only for tone and phrasing continuity. Update it via scene_progress in your response: new_established_facts/new_resolved_beats for anything new (short and atomic — "The bridge is out," not a paragraph), active_conflict when it genuinely changes (omit it if it hasn't changed — repeating the same value is not an update), npc_intentions for any NPC whose immediate goal this scene just changed. A quiet exchange with nothing new to report sends none of this — that's honest, not an error.
+${currentState}This ledger is the authoritative record of what THIS scene has already established/resolved — treat it as fact, not the raw recent prose in <current_scene>, which exists only for tone and phrasing continuity. Update it via scene_progress in your response: new_established_facts/new_resolved_beats for anything new (short and atomic — "The bridge is out," not a paragraph), active_conflict when it genuinely changes (omit it if it hasn't changed — repeating the same value is not an update), npc_intentions for any NPC whose immediate goal this scene just changed. A quiet exchange with nothing new to report sends none of this — that's honest, not an error.
 </scene_progress_ledger>`
 }
 
@@ -265,7 +272,7 @@ GOOD: the player swings and misses; the guard's cudgel cracks into their ribs. "
 
 Report the beat in scene_progress: a blow landed, ground gained or lost, a truth admitted are each a new_resolved_beat. That is how the engine knows a long fight is moving and not stalled.
 
-If a pacing instruction above tells you to resolve the obstacle, do that within this one beat.
+If you are told to resolve the obstacle this exchange, do that within this one beat.
 </turn_scope>`
 }
 
@@ -521,24 +528,25 @@ Each character's "Standing:" line is their social position with the world's fact
 // (Scene.progressState.recentMoves, see worldUpdaters/sceneProgress.ts and
 // moveVariety.ts) so the nudge is grounded in what THIS scene has actually
 // used, not a generic instruction repeated identically every exchange.
-function buildMechanicalOutcomesSection(recentMoves: string[]): string {
-  const recentMovesLine = recentMoves.length > 0
-    ? `\nAlready used earlier in this scene, avoid repeating: ${recentMoves.join('; ')}.`
+function buildRecentMovesSection(recentMoves: string[]): string {
+  return recentMoves.length > 0
+    ? `<recent_moves>\nAlready used earlier in this scene, avoid repeating: ${recentMoves.join('; ')}.\n</recent_moves>`
     : ''
-  return `<mechanical_outcomes>
+}
+
+const MECHANICAL_OUTCOMES = `<mechanical_outcomes>
 Some player actions arrive with a MECHANICAL OUTCOME line — the game engine already rolled the dice for that action. This outcome is BINDING:
 - STRONG HIT: the attempt succeeds cleanly. Don't undercut it with hidden costs the roll didn't earn.
 - WEAK HIT: the attempt succeeds, but ALWAYS with a real cost, complication, or hard choice — never a clean win. Pick ONE move below, varied scene to scene rather than reaching for the same one every time:
   escalate danger (this success makes the situation more urgent or dangerous) · extract a cost (something is spent, broken, or used up to make it work) · create urgency (a clock starts or shortens) · force a choice (they get this, but only by giving up something else right now) · reveal an unwelcome truth (the success itself surfaces bad news) · split their attention (a second problem demands them at the same moment).
 - MISS: it goes wrong. Make a hard GM move against them — pick ONE below, varied scene to scene, never "nothing happens":
   inflict harm · destroy or disable equipment · drain a tracked resource · begin to capture or separate them from the group · advance a threat clock · trigger a flaw, condition, or vulnerability already established for them · turn their own action back on them · reveal a consequence of something they did earlier · force an immediate hard choice under pressure · create a moral complication where the "win" costs someone else something.
-Vary which move you reach for scene to scene — repeating the same one (harm, harm, harm) reads as a rut, not tension.${recentMovesLine}
+Vary which move you reach for scene to scene — repeating the same one (harm, harm, harm) reads as a rut, not tension. <recent_moves> lists the ones this scene has already used.
 Actions without a MECHANICAL OUTCOME line are yours to adjudicate freely (dialogue, planning, low-stakes activity).
 NEVER mention dice, rolls, moves, hits, or misses in scene_text — express outcomes purely through the fiction; the move names above are categories for YOUR planning, never vocabulary that reaches the page. The engine's outcome decides HOW WELL it went; you decide what that looks like.
 
 AFTER writing scene_text, report back what you actually narrated: set outcome_echo to one entry per character who had a MECHANICAL OUTCOME line, with the band your prose actually depicts for them. Report what you WROTE, not what you were told — if your narration ended up depicting a clean success where the outcome said MISS, say strongHit here. This is a self-check the engine reads to measure how well outcomes are being honored; copying the given band without looking at your own prose defeats the entire purpose and makes the measurement worthless. It never changes the scene, and there is no penalty for an honest mismatch. For a weakHit/miss entry, also set move_used to which move above you actually picked (the exact phrase, e.g. "extract a cost" or "inflict harm") — this is how variety actually gets measured instead of assumed; omit it for strongHit, which has no move to pick.
 </mechanical_outcomes>`
-}
 
 const CAPABILITIES_SECTION = `<capabilities>
 Each player character's sheet shows their KNOWLEDGE of this world's systems, not a fixed class. Their entry lists: Abilities (what they can do, with a skill band), "Aware of but cannot do" (glimpsed), and "Systems this character knows exist".
@@ -559,11 +567,40 @@ CAPABILITY CHANGES — report what the fiction did via capability_changes inside
 You decide WHAT happened; the game engine decides how much growth it's worth. Do not narrate sudden mastery — growth is slow, and the engine will cap it regardless of what the prose claims.
 </capabilities>`
 
-// #115: scene-wide tone/pacing framing derived from the WORST band any
-// rolled action this exchange landed on (see selectPrimaryOutcomeBand) —
-// distinct from <mechanical_outcomes> above, which governs each
-// individual action's outcome. This is about how the exchange as a whole
-// should be PACED, not what any one action's result was.
+const CAMPAIGN_MEMORY = `<campaign_memory>
+CAMPAIGN MEMORY & LONG-FORM CONTINUITY:
+Where the world state lists campaign history, it is what this campaign remembers that bears on the
+current scene.
+
+USE THESE MEMORIES TO:
+- **Reference past events** when NPCs or factions appear ("Remember when...")
+- **Maintain character arc continuity** across dozens of scenes
+- **Honor promises, debts, and consequences** from earlier scenes
+- **Create callbacks** to important moments (even from Scene 1!)
+- **Build on established relationships** and conflicts
+- **Track long-running threats** and faction plans
+
+MEMORY IMPORTANCE LEVELS:
+- **CRITICAL**: Campaign-defining moments that should heavily influence your responses
+- **MAJOR**: Significant events that should be referenced when relevant
+- **NORMAL**: Standard events to consider for continuity
+- **MINOR**: Background context
+
+The **relevance** percentage shows how related each memory is to the current scene.
+Prioritize memories with:
+- Higher relevance (80%+ are very related)
+- Higher importance (CRITICAL > MAJOR > NORMAL > MINOR)
+- Recent turn numbers when breaking ties
+
+**IMPORTANT**: Weave memories naturally into the narrative. Don't just list them -
+have NPCs reference past events, show consequences of earlier choices, and create
+a sense of persistent world that remembers player actions.
+
+Example: Instead of "You see Marcus the merchant," write "Marcus the merchant eyes
+you warily, clearly still nursing a grudge from when you exposed his smuggling operation
+three weeks ago (Scene 12)."
+</campaign_memory>`
+
 const VOICES_SECTION = `<voices>
 VOICES lists how the people here speak. It is theirs for good:
 - Write every line they say in it, so a reader could tell who is talking with the names removed. Two people in one scene never share a rhythm.
@@ -596,6 +633,11 @@ NPCs lie on purpose when they have a reason to. LIES lists the ones in play and 
 - Never decide for a player character that they believe something, or that they see through it without cause.
 </lies>`
 
+// #115: scene-wide tone/pacing framing derived from the WORST band any
+// rolled action this exchange landed on (see selectPrimaryOutcomeBand) —
+// distinct from <mechanical_outcomes> above, which governs each
+// individual action's outcome. This is about how the exchange as a whole
+// should be PACED, not what any one action's result was.
 function buildOutcomeBandSection(band: ActionMechanics['outcome'] | null): string {
   if (!band) return ''
 
@@ -768,49 +810,50 @@ Be creative, dramatic, and true to the ${universe} universe while maintaining ga
  */
 export function buildSystemPrompt(request: AIGMRequest): string {
   const isSoloScene = (request.world_summary?.characters?.length ?? 0) === 1
-  return `${buildRoleSection(request.campaign_universe)}
+  return joinSections([
+    buildRoleSection(request.campaign_universe),
+    CRITICAL_INSTRUCTIONS,
+    STORYTELLING_PRINCIPLES,
+    PLAYER_CHARACTER_CONTROL,
+    RESPONSE_FORMAT,
+    MECHANICS,
+    CHARACTER_CHANGES,
+    DEBTS_SECTION,
+    FACTION_STANDING_SECTION,
+    MECHANICAL_OUTCOMES,
+    CAPABILITIES_SECTION,
+    VOICES_SECTION,
+    SECRETS_SECTION,
+    NPC_TRACKING,
+    RELATIONSHIPS_SECTION,
+    CAMPAIGN_MEMORY,
+    // The same for a campaign until somebody changes a setting.
+    buildCampaignPrinciplesSection(request.ai_system_prompt),
+    buildCorruptionSection(request.corruption_theme),
+    request.play_style_guidance ? `<play_style>\n${request.play_style_guidance}\n</play_style>` : '',
+    buildAdvancementSection(request.advancement_track),
+    buildSafetySection(request.safety_lines, request.safety_veils),
+    buildImportantSection(request.campaign_universe),
+    // The same until the scene ends, or somebody joins or leaves it.
+    buildNarrativeVoiceSection(isSoloScene),
+    buildTurnScopeSection(request.is_scene_ending ?? false),
+  ])
+}
 
-${buildNarrativeVoiceSection(isSoloScene)}
-${buildCampaignPrinciplesSection(request.ai_system_prompt)}
+function joinSections(sections: string[]): string {
+  return sections.map((section) => section.trim()).filter(Boolean).join('\n\n')
+}
 
-${CRITICAL_INSTRUCTIONS}
-
-${STORYTELLING_PRINCIPLES}
-${buildSceneProgressLedgerSection(request.scene_progress_ledger)}
-${buildPacingSection(request.current_exchange_number ?? 0, request.last_progress_exchange)}
-${buildSceneEndingSection(request.is_scene_ending ?? false, request.scene_stakes)}
-
-${PLAYER_CHARACTER_CONTROL}
-
-${buildTurnScopeSection(request.is_scene_ending ?? false)}
-
-${RESPONSE_FORMAT}
-
-${MECHANICS}
-
-${CHARACTER_CHANGES}
-
-${DEBTS_SECTION}
-
-${FACTION_STANDING_SECTION}
-
-${buildMechanicalOutcomesSection(request.scene_progress_ledger?.recent_moves ?? [])}
-${buildOutcomeBandSection(selectPrimaryOutcomeBand(request.action_mechanics ?? []))}
-
-${CAPABILITIES_SECTION}
-
-${VOICES_SECTION}
-
-${SECRETS_SECTION}
-${buildCorruptionSection(request.corruption_theme)}
-${request.play_style_guidance ? `<play_style>\n${request.play_style_guidance}\n</play_style>\n` : ''}${buildAdvancementSection(request.advancement_track)}
-${buildSafetySection(request.safety_lines, request.safety_veils)}
-
-${NPC_TRACKING}
-
-${RELATIONSHIPS_SECTION}
-
-${buildImportantSection(request.campaign_universe)}`
+/** What the storyteller is told about this exchange and no other. Exported for tests. */
+export function buildThisExchange(request: AIGMRequest): string {
+  return joinSections([
+    request.turn_guidance ? `<exchange_guidance>\n${request.turn_guidance.trim()}\n</exchange_guidance>` : '',
+    buildSceneProgressLedgerSection(request.scene_progress_ledger),
+    buildRecentMovesSection(request.scene_progress_ledger?.recent_moves ?? []),
+    buildPacingSection(request.current_exchange_number ?? 0, request.last_progress_exchange),
+    buildSceneEndingSection(request.is_scene_ending ?? false, request.scene_stakes),
+    buildOutcomeBandSection(selectPrimaryOutcomeBand(request.action_mechanics ?? [])),
+  ])
 }
 
 // ---------------------------------------------------------------------------
@@ -1208,6 +1251,8 @@ ${buildCampaignSummarySection(world_summary._campaignSummary)}${buildHistorySect
 <current_scene>
 ${current_scene_intro}
 </current_scene>
+
+${buildThisExchange(request)}
 
 <player_actions>
 ${PLAYER_TEXT_PROMPT_RULE}

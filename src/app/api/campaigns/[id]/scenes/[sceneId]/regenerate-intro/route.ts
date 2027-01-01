@@ -12,6 +12,7 @@ import { requireAuth } from '@/lib/auth'
 import { ErrorResponse } from '@/types/api'
 import { prisma } from '@/lib/prisma'
 import { generateNewSceneIntro } from '@/lib/ai/worldState'
+import { freeToBegin, standWhereItOpens } from '@/lib/game/sceneOpening'
 import { AI_ACTION_LIMIT, checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { isWorldSeeding, SEEDING_MESSAGE } from '@/lib/lore/seedingGate'
 import PusherServer from '@/lib/realtime/pusher-server'
@@ -78,16 +79,19 @@ export async function POST(
     // split-party/Character-Focused scene stays scoped to the same
     // characters; an open scene stays open).
     const characterIds = (scene.participants as any)?.characterIds as string[] | undefined
+    const cast = characterIds?.length ? characterIds : await freeToBegin(campaignId)
 
     const resting = await refuseWhileResting('The opening you have is untouched.')
     if (resting) return resting
 
-    const newIntroText = await generateNewSceneIntro(campaignId, characterIds, sceneId)
+    const opening = await generateNewSceneIntro(campaignId, cast?.length ? cast : undefined, sceneId)
 
     const updatedScene = await prisma.scene.update({
       where: { id: sceneId },
-      data: { sceneIntroText: newIntroText }
+      data: { sceneIntroText: opening.text }
     })
+    await standWhereItOpens(campaignId, cast, opening)
+      .catch((error) => console.error('⚠️  Could not place the characters (non-critical):', error))
 
     try {
       const pusher = PusherServer()

@@ -182,11 +182,21 @@ describe('the scene opener reads the durable record (#445)', () => {
     // no scene at all. Same fail-open posture as every other enrichment here.
     db.worldEvent.findMany.mockRejectedValue(new Error('db down'))
 
-    await expect(generateNewSceneIntro('camp1')).resolves.toBe('Rain on the flagstones.')
+    await expect(generateNewSceneIntro('camp1')).resolves.toEqual({ text: 'Rain on the flagstones.', place: null })
   })
 
   it('omits the section entirely when nothing happened', async () => {
     await generateNewSceneIntro('camp1')
     expect(promptSent()).not.toContain('OFFSCREEN DEVELOPMENTS')
+  })
+})
+
+describe('where the scene opens', () => {
+  it('is asked for, handed back, and never shown to players', async () => {
+    vi.mocked(callChatCompletion).mockResolvedValue({
+      ok: true, status: 200, content: 'Rain on the flagstones.\n\nPLACE: The Docks', usage: { prompt_tokens: 1, completion_tokens: 1 },
+    } as never)
+    expect(await generateNewSceneIntro('camp1')).toEqual({ text: 'Rain on the flagstones.', place: 'The Docks' })
+    expect(promptSent()).toContain('write PLACE:')
   })
 })

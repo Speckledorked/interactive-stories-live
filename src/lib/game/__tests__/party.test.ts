@@ -50,6 +50,10 @@ describe('who a scene waits on', () => {
   it('does not count an earlier exchange', () => {
     expect(stillToAct({ currentExchange: 1, playerActions: [acted('Ash'), acted('Bo', 1)] }, party).map((c) => c.id)).toEqual(['Ash'])
   })
+  it('leaves out anyone in a scene of their own', () => {
+    const open = {}
+    expect(stillToAct(open, party, [open, scoped('Bo')]).map((c) => c.id)).toEqual(['Ash'])
+  })
   it('is only its own people in a scene made for some', () => {
     expect(stillToAct(scoped('Bo'), party).map((c) => c.id)).toEqual(['Bo'])
   })

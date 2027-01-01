@@ -70,11 +70,12 @@ export function whereEverybodyIs(groups: PlaceGroup[], knownPlaces: { id: string
 }
 
 /** Characters whose player still has to act before the scene moves on. */
-export function stillToAct(scene: PartyScene, party: PartyMember[]): PartyMember[] {
+export function stillToAct(scene: PartyScene, party: PartyMember[], activeScenes: PartyScene[] = []): PartyMember[] {
   const { scoped, characterIds = [] } = roster(scene)
+  const elsewhere = new Set(activeScenes.filter((s) => s !== scene).flatMap((s) => roster(s).characterIds ?? []))
   const needed = scoped
     ? party.filter((c) => characterIds.includes(c.id))
-    : living(party).filter((c) => canAct((c.harm ?? 0) as HarmLevel, parseHarmState(c.conditions).conditions))
+    : living(party).filter((c) => !elsewhere.has(c.id) && canAct((c.harm ?? 0) as HarmLevel, parseHarmState(c.conditions).conditions))
   const acted = new Set((scene.playerActions ?? [])
     .filter((a) => a.exchangeNumber === (scene.currentExchange ?? 0)).map((a) => a.userId))
   return needed.filter((c) => !acted.has(c.userId))

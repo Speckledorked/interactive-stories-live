@@ -11,7 +11,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('@/lib/prisma', () => ({
   prisma: {
-    scene: { findUnique: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
+    scene: { findMany: vi.fn(async () => []), findUnique: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
     playerAction: { create: vi.fn(), findMany: vi.fn() },
     character: { findMany: vi.fn() },
     campaignMembership: { findMany: vi.fn() },

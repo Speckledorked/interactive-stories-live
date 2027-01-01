@@ -18,6 +18,7 @@ import { loadAbsenceJournal } from '@/lib/game/absenceJournalQuery'
 import { describeJournalEntry } from '@/lib/game/absenceJournal'
 import { chatApiKey } from '@/lib/ai/provider'
 import { openOpeningQuest } from '@/lib/game/openingQuest'
+import { PLACE_RULE, newToTheParty, newcomerOpening, splitPlace } from '@/lib/game/sceneOpening'
 
 /**
  * #445: how many durable-record lines the opener is given.
@@ -35,9 +36,9 @@ const MAX_JOURNAL_LINES_IN_INTRO = 4
  * This is called when starting a fresh scene after the previous one resolved
  *
  * @param campaignId - Campaign ID
- * @returns AI-generated scene intro text
+ * @returns The opening as players read it, and the place it opens
  */
-export async function generateNewSceneIntro(campaignId: string, characterIds?: string[], sceneId?: string): Promise<string> {
+export async function generateNewSceneIntro(campaignId: string, characterIds?: string[], sceneId?: string): Promise<{ text: string; place: string | null }> {
   console.log('🎭 Generating new scene intro')
   // A split-party or Character-Focused scene only introduces the
   // characters actually in it — otherwise every living character's
@@ -324,6 +325,14 @@ If they have a location, start there mid-scene. If they have enemies, maybe hint
 
 Example: Instead of "You check your sword as you remember your oath of vengeance," write "The blade catches firelight from the distant campfires. Three days of tracking, and finally, smoke on the horizon."`
 
+  // Everybody is new to a first scene, and its own guidance covers that.
+  const joining = lastScene && campaign.characters.length > 1
+    ? await newToTheParty(campaignId, lastScene.createdAt, characterIds).catch((error: unknown) => {
+        console.error('Could not tell who is new (non-critical):', error)
+        return []
+      })
+    : []
+
   const voices = voicesHere(
     entities.npcs,
     worldSummaryData.npcs.filter((n) => n.importance >= 3 || n.has_history),
@@ -339,7 +348,7 @@ ${worldSummaryData.the_dead?.length ? 'Nobody in the_dead is alive: do not write
 
 LAST SCENE RESOLUTION:
 ${lastScene?.sceneResolutionText || 'This is the first scene of the campaign. There is no prior action to continue from - the character has not yet set foot in the story.'}
-${offscreenFalloutText}${voices.length > 0 ? `\n\nVOICES (anybody here who speaks sounds like this, and never has it described):\n${voices.map((v) => `- ${v}`).join('\n')}` : ''}${safetyText}
+${offscreenFalloutText}${voices.length > 0 ? `\n\nVOICES (anybody here who speaks sounds like this, and never has it described):\n${voices.map((v) => `- ${v}`).join('\n')}` : ''}${safetyText}${newcomerOpening(joining)}
 
 Generate an engaging, atmospheric scene introduction that:
 
@@ -347,7 +356,7 @@ ${openingGuidance}
 
 ${NO_PERSONIFICATION_RULE}
 
-Write ONLY the scene introduction. No JSON, no meta-commentary, no character sheets.`
+Write ONLY the scene introduction. No JSON, no meta-commentary, no character sheets. ${PLACE_RULE}`
 
   try {
     // Same model order as scene narration, so an outage costs a player a
@@ -358,7 +367,7 @@ Write ONLY the scene introduction. No JSON, no meta-commentary, no character she
       systemPrompt: 'You are an evocative, atmospheric storyteller and game master. You show, don\'t tell. You create tension through imagery and implication, not explanation.',
       userPrompt: prompt,
       temperature: 0.9, // Higher creativity for more varied, atmospheric openings
-      maxTokens: 600, // Shorter, punchier scenes (2-3 paragraphs)
+      maxTokens: 630, // Shorter, punchier scenes (2-3 paragraphs)
     })
     let model = AI_MODELS.FLAGSHIP
     let result = await introWith(model)
@@ -372,7 +381,7 @@ Write ONLY the scene introduction. No JSON, no meta-commentary, no character she
       throw new Error(`OpenAI API error: ${result.status}`)
     }
 
-    const sceneIntro = result.content.trim()
+    const opening = splitPlace(result.content)
 
     await recordAICost({
       campaignId,
@@ -380,14 +389,14 @@ Write ONLY the scene introduction. No JSON, no meta-commentary, no character she
       sceneId,
       requestType: 'scene_intro',
       inputTokens: result.usage.prompt_tokens || estimateTokenCount(prompt),
-      outputTokens: result.usage.completion_tokens || estimateTokenCount(sceneIntro),
+      outputTokens: result.usage.completion_tokens || estimateTokenCount(result.content),
       responseTimeMs: Date.now() - startTime,
       success: true
     }).catch(console.error)
 
-    console.log('✅ Scene intro generated:', truncateWithEllipsis(sceneIntro, 100))
+    console.log('✅ Scene intro generated:', truncateWithEllipsis(opening.text, 100))
 
-    return sceneIntro
+    return opening
   } catch (error) {
     console.error('❌ Scene intro generation failed:', error)
     // The fallback below is what players see as the "generic opening" —
@@ -400,6 +409,6 @@ Write ONLY the scene introduction. No JSON, no meta-commentary, no character she
       ? `${characterNames} find themselves at a crossroads in the ${campaign.universe}. The path ahead is shrouded in uncertainty, but action is required. What will ${campaign.characters.length > 1 ? 'they' : characterNames} do?`
       : `The story begins in the ${campaign.universe}. Danger and opportunity await in equal measure. What will you do?`
 
-    return fallbackIntro
+    return { text: fallbackIntro, place: null }
   }
 }

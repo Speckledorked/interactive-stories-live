@@ -397,6 +397,10 @@ model Campaign {
   // admin. An unknown value plays as standard.
   playStyle String @default("standard")
 
+  // Whether the first scene opens on a quest that shows new players around
+  // (lib/game/openingQuest.ts). Read once, before that scene.
+  openingQuest Boolean @default(true)
+
   // The world map's named waters, [{ name, x, y }] in Location.mapX/mapY
   // units. Null until the world has been charted from its geography
   // (game/worldMap/chart.ts), and an empty list once it has and has none.
@@ -727,6 +731,8 @@ model Quest {
 
   /// Set when what happened in the world raised it (lib/game/offers.ts).
   needKind     String?
+  /// What an opening quest is there to show a new player. Never sent to one.
+  teaches      String[] @default([])
   /// The road, place, war, person or faction it is about.
   needTargetId String?
   offeredTurn  Int? // world turn

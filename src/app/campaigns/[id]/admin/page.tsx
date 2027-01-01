@@ -28,6 +28,7 @@ import {
   worldSeedSummary,
   moderationSummary,
   playStyleSummary,
+  openingQuestSummary,
   simulationSummary,
   hasPaidGenerators,
 } from '@/lib/admin/settingSummaries'
@@ -82,6 +83,7 @@ interface Campaign {
   initialWorldSeed: string
   contentModerationLevel: string
   playStyle?: string
+  openingQuest?: boolean
   corruptionTheme?: unknown
   scenes?: unknown[]
   worldMeta?: {
@@ -588,6 +590,7 @@ export default function AdminPage() {
           initialWorldSeed: campaign.initialWorldSeed,
           contentModerationLevel: campaign.contentModerationLevel,
           playStyle: campaign.playStyle,
+          openingQuest: campaign.openingQuest,
         }),
       })
 
@@ -1262,6 +1265,18 @@ export default function AdminPage() {
                     ))}
                   </Select>
                 </SettingDisclosure>
+
+                {!campaign.scenes?.length && (
+                  <SettingDisclosure title="Opening Quest" summary={openingQuestSummary(campaign.openingQuest)}>
+                    <label className="flex cursor-pointer items-center gap-2 text-sm text-myth-ink-muted">
+                      <Checkbox
+                        checked={campaign.openingQuest !== false}
+                        onChange={(e) => setCampaign({ ...campaign, openingQuest: e.target.checked })}
+                      />
+                      Open with a quest that shows new players around
+                    </label>
+                  </SettingDisclosure>
+                )}
 
                 <SettingDisclosure
                   title="Content Moderation"

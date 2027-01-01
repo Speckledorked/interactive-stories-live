@@ -57,6 +57,12 @@ export function playStyleSummary(value: string | null | undefined): string {
   return `${style.label}. ${style.summary}`
 }
 
+export function openingQuestSummary(on: boolean | null | undefined): string {
+  return on === false
+    ? 'Off. The first scene opens on whatever suits the characters'
+    : 'On. Somebody asks for a small favor in the first scene, and doing it teaches the world'
+}
+
 export function simulationSummary(settings: SimulationSummaryInput): string {
   const factions = settings.factionCap ?? settings.defaultFactionCap
   const npcs = settings.npcCap ?? settings.defaultNpcCap

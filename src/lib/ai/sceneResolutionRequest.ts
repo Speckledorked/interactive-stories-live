@@ -12,6 +12,7 @@ import { retrieveRelevantHistory, retrieveNpcHistory, retrievePlaceHistory, buil
 import { retrieveCrossEntityHistory, generateEntityPairs } from './crossEntityRecall'
 import { retrieveRelevantLore, recordLoreCitations } from './loreRetrieval' // Imported lore RAG (see lib/lore/)
 import { secretsForScene } from '@/lib/game/secrets'
+import { openingGuidance, openOpeningQuest } from '@/lib/game/openingQuest'
 import { liesForScene } from '@/lib/game/lies'
 import { voicesHere } from '@/lib/game/voices'
 import { playStyleFor } from '@/lib/game/playStyles'
@@ -206,7 +207,8 @@ export async function buildSceneResolutionRequest(
   }
 
   // Combine all guidance
-  const fullGuidance = exchangeGuidance + additionalGuidance
+  const openingQuest = await openOpeningQuest(campaignId)
+  const fullGuidance = [exchangeGuidance + additionalGuidance, openingQuest && openingGuidance(openingQuest)].filter(Boolean).join('\n\n')
 
   // Build complete scene context including previous resolutions
   // This ensures the AI sees what already happened in the scene

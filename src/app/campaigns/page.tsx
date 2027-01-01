@@ -286,6 +286,7 @@ function CreateCampaignModal({
   })
   // Empty means MythOS picks the one that suits the premise.
   const [playStyle, setPlayStyle] = useState('')
+  const [openingQuest, setOpeningQuest] = useState(true)
   const [loreUrl, setLoreUrl] = useState('')
   const [loreCrawlWiki, setLoreCrawlWiki] = useState(true)
   const [showAdvanced, setShowAdvanced] = useState(false)
@@ -322,6 +323,7 @@ function CreateCampaignModal({
         description: formData.description
       }
       if (playStyle) payload.playStyle = playStyle
+      if (!openingQuest) payload.openingQuest = false
 
       if (selectedTemplate) {
         payload.templateId = selectedTemplate
@@ -542,6 +544,17 @@ function CreateCampaignModal({
                 </Select>
                 <p className="mt-1 text-xs text-myth-ink-faint">
                   {playStyle ? playStyleFor(playStyle).summary : 'Picked to suit your description. You can change it later.'}
+                </p>
+              </div>
+
+              <div>
+                <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-myth-ink-muted">
+                  <Checkbox checked={openingQuest} onChange={(e) => setOpeningQuest(e.target.checked)} />
+                  Open with a quest that shows you around
+                </label>
+                <p className="mt-1 text-xs text-myth-ink-faint">
+                  Somebody asks for a small favor in your first scene, and doing it teaches you how this world
+                  works. Turn it off if you already know your way around.
                 </p>
               </div>
 

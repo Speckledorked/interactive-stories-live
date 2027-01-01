@@ -62,7 +62,7 @@ export async function GET(
     const because = new Map((await tellEvents(campaignId, membership.role, causes)).map((step) => [step.id, step.text]))
 
     return NextResponse.json({
-      quests: quests.map(({ needKind: _kind, needTargetId: _target, offeredTurn: _turn, causeEventId, ...q }) => ({
+      quests: quests.map(({ needKind: _kind, needTargetId: _target, offeredTurn: _turn, teaches: _teaches, causeEventId, ...q }) => ({
         ...q,
         because: causeEventId && because.has(causeEventId) ? { eventId: causeEventId, text: because.get(causeEventId) } : null,
         giverPortraitUrl: (q.givenByNpcId && portraitById.get(q.givenByNpcId)) || null,

@@ -9,7 +9,8 @@
 // first give the party a quest. Everyone else waits for a button.
 
 import { prisma } from '@/lib/prisma'
-import { buildPortraitPrompt, generatePortraitImage } from '@/lib/ai/imageGeneration'
+import { buildPortraitPrompt, generatePortraitImage, pictureRefused, type PortraitPromptInput } from '@/lib/ai/imageGeneration'
+import { plainLooks } from '@/lib/ai/portraitLooks'
 import { moderatePlayerText } from '@/lib/ai/moderation'
 import { deletePortrait, uploadPortrait } from '@/lib/blob/portraitStorage'
 import { kickInternalWorker } from '@/lib/jobs/kickInternalWorker'
@@ -23,10 +24,10 @@ function saveUrl(kind: PortraitKind, id: string, url: string) {
     : prisma.nPC.updateMany({ where: { id }, data: { portraitUrl: url, portraitStatus: 'READY' } })
 }
 
-function saveFailure(kind: PortraitKind, id: string) {
+function saveFailure(kind: PortraitKind, id: string, portraitStatus: 'FAILED' | 'BLOCKED') {
   return kind === 'character'
-    ? prisma.character.updateMany({ where: { id }, data: { portraitStatus: 'FAILED' } })
-    : prisma.nPC.updateMany({ where: { id }, data: { portraitStatus: 'FAILED' } })
+    ? prisma.character.updateMany({ where: { id }, data: { portraitStatus } })
+    : prisma.nPC.updateMany({ where: { id }, data: { portraitStatus } })
 }
 
 /** Take on painting one. False when it is already being painted or was finished within the last day. */
@@ -35,7 +36,7 @@ export async function claimPortrait(kind: PortraitKind, id: string): Promise<boo
   const where = {
     id,
     OR: [
-      { portraitStatus: { in: ['NONE', 'FAILED'] } },
+      { portraitStatus: { in: ['NONE', 'FAILED', 'BLOCKED'] } },
       { portraitStatus: 'PENDING', portraitRequestedAt: { lt: new Date(now - PORTRAIT_STALE_MS) } },
       { portraitStatus: 'READY', portraitRequestedAt: { lt: new Date(now - PORTRAIT_REPAINT_MS) } },
     ],
@@ -56,6 +57,18 @@ export async function requestPortrait(kind: PortraitKind, id: string): Promise<b
   if (!(await claimPortrait(kind, id))) return false
   await kickInternalWorker('/api/internal/generate-portrait', { kind, id }, () => generatePortrait(kind, id))
   return true
+}
+
+/** Painted as described; if the provider refuses that, once more from plainer words. */
+async function paint(campaignId: string, sitter: PortraitPromptInput) {
+  try {
+    return await generatePortraitImage(campaignId, buildPortraitPrompt(sitter))
+  } catch (error) {
+    if (!pictureRefused(error)) throw error
+    const looks = await plainLooks(campaignId, sitter)
+    if (!looks) throw error
+    return generatePortraitImage(campaignId, buildPortraitPrompt({ name: null, pronouns: null, looks, universe: null }))
+  }
 }
 
 /** Paints and stores one portrait. Never throws; a failure leaves any older portrait in place. */
@@ -88,20 +101,20 @@ export async function generatePortrait(kind: PortraitKind, id: string): Promise<
       throw new Error(verdict.flagged ? `Description refused: ${verdict.categories.join(', ')}` : 'Moderation unavailable')
     }
 
-    const prompt = buildPortraitPrompt({
+    const { imageBuffer, contentType } = await paint(subject.campaignId, {
       name: subject.name,
       pronouns: subject.pronouns,
       looks,
       universe: subject.campaign.universe,
     })
-    const { imageBuffer, contentType } = await generatePortraitImage(subject.campaignId, prompt)
     const url = await uploadPortrait(kind, id, imageBuffer, contentType)
     await saveUrl(kind, id, url)
     if (subject.portraitUrl) await deletePortrait(subject.portraitUrl)
     return 'painted'
   } catch (error) {
     console.error(`Portrait failed for ${kind} ${id}:`, error)
-    await saveFailure(kind, id).catch(console.error)
+    refused ||= pictureRefused(error)
+    await saveFailure(kind, id, refused ? 'BLOCKED' : 'FAILED').catch(console.error)
     return refused ? 'refused' : 'failed'
   }
 }

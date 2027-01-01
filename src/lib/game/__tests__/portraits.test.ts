@@ -7,13 +7,16 @@ vi.mock('@/lib/prisma', () => {
 vi.mock('@/lib/ai/imageGeneration', () => ({
   buildPortraitPrompt: vi.fn().mockReturnValue('a prompt'),
   generatePortraitImage: vi.fn(),
+  pictureRefused: (e: any) => e?.status === 400,
 }))
+vi.mock('@/lib/ai/portraitLooks', () => ({ plainLooks: vi.fn() }))
 vi.mock('@/lib/ai/moderation', () => ({ moderatePlayerText: vi.fn() }))
 vi.mock('@/lib/blob/portraitStorage', () => ({ uploadPortrait: vi.fn(), deletePortrait: vi.fn() }))
 vi.mock('@/lib/jobs/kickInternalWorker', () => ({ kickInternalWorker: vi.fn() }))
 
 import { prisma } from '@/lib/prisma'
 import { buildPortraitPrompt, generatePortraitImage } from '@/lib/ai/imageGeneration'
+import { plainLooks } from '@/lib/ai/portraitLooks'
 import { moderatePlayerText } from '@/lib/ai/moderation'
 import { deletePortrait, uploadPortrait } from '@/lib/blob/portraitStorage'
 import { kickInternalWorker } from '@/lib/jobs/kickInternalWorker'
@@ -63,14 +66,42 @@ describe('generatePortrait', () => {
   })
 
   it.each([
-    ['flagged', { flagged: true, categories: ['sexual'] }],
-    ['unchecked', { flagged: false, categories: [], unavailable: true }],
-  ])('never sends %s text to be painted', async (_label, verdict) => {
+    ['flagged', { flagged: true, categories: ['sexual'] }, 'BLOCKED'],
+    ['unchecked', { flagged: false, categories: [], unavailable: true }, 'FAILED'],
+  ])('never sends %s text to be painted', async (_label, verdict, portraitStatus) => {
     db.character.findUnique.mockResolvedValue(wren)
     ;(moderatePlayerText as any).mockResolvedValue(verdict)
     await generatePortrait('character', 'c1')
     expect(generatePortraitImage).not.toHaveBeenCalled()
-    expect(db.character.updateMany).toHaveBeenCalledWith({ where: { id: 'c1' }, data: { portraitStatus: 'FAILED' } })
+    expect(db.character.updateMany).toHaveBeenCalledWith({ where: { id: 'c1' }, data: { portraitStatus } })
+  })
+
+  const refusal = Object.assign(new Error('blocked'), { status: 400 })
+
+  it('tries once more in plainer words, without the name, when the picture is refused', async () => {
+    db.character.findUnique.mockResolvedValue(wren)
+    ;(generatePortraitImage as any).mockRejectedValueOnce(refusal)
+    ;(plainLooks as any).mockResolvedValue('A tall person with grey eyes')
+    expect(await generatePortrait('character', 'c1')).toBe('painted')
+    expect(buildPortraitPrompt).toHaveBeenLastCalledWith({
+      name: null, pronouns: null, looks: 'A tall person with grey eyes', universe: null,
+    })
+  })
+
+  it('says it was the description when that is refused too, and stops', async () => {
+    db.character.findUnique.mockResolvedValue(wren)
+    ;(generatePortraitImage as any).mockRejectedValue(refusal)
+    ;(plainLooks as any).mockResolvedValue('A tall person')
+    expect(await generatePortrait('character', 'c1')).toBe('refused')
+    expect(generatePortraitImage).toHaveBeenCalledTimes(2)
+    expect(db.character.updateMany).toHaveBeenCalledWith({ where: { id: 'c1' }, data: { portraitStatus: 'BLOCKED' } })
+  })
+
+  it('does not reword when the service was only down', async () => {
+    db.character.findUnique.mockResolvedValue(wren)
+    ;(generatePortraitImage as any).mockRejectedValue(new Error('down'))
+    expect(await generatePortrait('character', 'c1')).toBe('failed')
+    expect(plainLooks).not.toHaveBeenCalled()
   })
 
   it('keeps the old portrait when a repaint fails', async () => {

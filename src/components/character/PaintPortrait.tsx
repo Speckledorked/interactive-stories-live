@@ -3,9 +3,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { authenticatedFetch } from '@/lib/clientAuth'
-import type { PortraitKind, PortraitState } from '@/lib/game/portraitTypes'
+import type { PortraitKind, PortraitState, PortraitStatus } from '@/lib/game/portraitTypes'
 
 const POLL_MS = 4000
+
+const WENT_WRONG: Partial<Record<PortraitStatus, string>> = {
+  FAILED: 'The portrait did not come through. Try again.',
+  BLOCKED: 'This portrait was refused because of something in the description. Change how they are described, then try again.',
+}
 
 // Asks for a portrait and waits for it. Also picks up one already being
 // painted when the page opens, such as a character's first.
@@ -41,7 +46,6 @@ export function PaintPortrait({
         if (stopped || next.status === 'PENDING') return
         setStatus(next.status)
         if (next.status === 'READY' && next.url) onPaintedRef.current(next.url)
-        else setError('The portrait did not come through. Try again.')
       } catch {
         // Offline for a moment: the next tick asks again.
       }
@@ -56,6 +60,8 @@ export function PaintPortrait({
     return <p className="text-xs italic text-myth-ink-faint" role="status">Painting the portrait…</p>
   }
   if (!canPaint) return null
+
+  const problem = error || WENT_WRONG[status]
 
   const paint = async () => {
     setError('')
@@ -77,7 +83,7 @@ export function PaintPortrait({
       <Button type="button" variant="ghost" size="sm" onClick={paint}>
         {initial.url || status === 'READY' ? 'Repaint portrait' : 'Paint a portrait'}
       </Button>
-      {error && <p className="mt-1 text-xs text-myth-danger" role="alert">{error}</p>}
+      {problem && <p className="mt-1 text-xs text-myth-danger" role="alert">{problem}</p>}
     </div>
   )
 }

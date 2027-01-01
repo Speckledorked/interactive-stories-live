@@ -2,7 +2,8 @@
 // stay free of server imports.
 
 export type PortraitKind = 'character' | 'npc'
-export type PortraitStatus = 'NONE' | 'PENDING' | 'READY' | 'FAILED'
+/** BLOCKED: refused for how they are described, so only new words will help. FAILED may work next time. */
+export type PortraitStatus = 'NONE' | 'PENDING' | 'READY' | 'FAILED' | 'BLOCKED'
 
 /** What a client needs to show one portrait. */
 export interface PortraitState {

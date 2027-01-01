@@ -31,7 +31,7 @@ export interface ReleaseNote {
   id: string
   /** The release this shipped in, e.g. '1.0'. */
   version: string
-  /** ISO YYYY-MM-DD. Display only; ordering comes from array position. */
+  /** ISO YYYY-MM-DD. The day it is shown under; ordering comes from array position. */
   date: string
   title: string
   body: string[]
@@ -54,6 +54,15 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
       'What they offer is what they have. A faction pays out of its own stores. Somebody with nothing will owe you, and you can call that in later.',
       'Answer in a scene. Saying no costs you nothing. If the trouble ends without you, or you leave them waiting too long, they stop asking.',
       'Nobody asks a party they have cause to hate.',
+    ],
+  },
+  {
+    id: 'shorter-updates',
+    version: '1.4',
+    date: '2027-01-01',
+    title: 'A shorter updates page',
+    body: [
+      'Updates are now one a day. Open a day for its changes, and a change to read about it.',
     ],
   },
   {
@@ -840,15 +849,15 @@ export function latestReleaseNotes(count: number): readonly ReleaseNote[] {
 }
 
 /**
- * Notes grouped by release, newest release first, preserving the order
- * within each. Used by /updates; the homepage shows a flat list instead.
+ * One update per day, newest first, preserving the order within each. Used by
+ * /updates; the homepage shows a flat list instead.
  */
-export function releaseNotesByVersion(): { version: string; date: string; notes: ReleaseNote[] }[] {
-  const groups: { version: string; date: string; notes: ReleaseNote[] }[] = []
+export function releaseNotesByDay(): { version: string; date: string; notes: ReleaseNote[] }[] {
+  const days: { version: string; date: string; notes: ReleaseNote[] }[] = []
   for (const note of RELEASE_NOTES) {
-    const existing = groups.find((g) => g.version === note.version)
+    const existing = days.find((d) => d.date === note.date)
     if (existing) existing.notes.push(note)
-    else groups.push({ version: note.version, date: note.date, notes: [note] })
+    else days.push({ version: note.version, date: note.date, notes: [note] })
   }
-  return groups
+  return days
 }

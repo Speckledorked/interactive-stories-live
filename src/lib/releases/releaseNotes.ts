@@ -49,6 +49,14 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'no-more-stuck-zoom',
+    version: '1.4',
+    date: '2027-01-01',
+    title: 'No more stuck zoom on iPhone',
+    gist: 'Tapping a text box on a phone should no longer zoom the page in and leave the side cut off.',
+    body: ['You can still pinch to zoom whenever you want to.'],
+  },
+  {
     id: 'new-faces-walk-in',
     version: '1.4',
     date: '2027-01-01',

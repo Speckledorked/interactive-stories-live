@@ -340,6 +340,20 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* iPhone zooms the whole page in when a field with text under 16px gets
+ * focus, and the zoom can outlast the page it happened on. FIELD_BASE sizes
+ * its own fields by screen width, which misses fields styled by hand and a
+ * phone held sideways. !important, to win over a text-sm on the field. Never
+ * fix this in the viewport tag: that takes pinch zoom away from people who
+ * need it. */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
 /* There is deliberately no @layer components block here anymore.
  *
  * Sixteen component classes used to live at this point in the file, all

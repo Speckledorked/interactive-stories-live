@@ -83,7 +83,7 @@ export function WorldToday({
 
   return (
     <aside className={`rounded-xl border border-myth-border bg-myth-surface p-5 ${className}`}>
-      <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-myth-ink">
+      <h2 className="hidden items-center sm:flex gap-2 font-display text-lg font-semibold text-myth-ink">
         <Sun className="h-5 w-5 text-myth-gold" />
         The World Today
       </h2>

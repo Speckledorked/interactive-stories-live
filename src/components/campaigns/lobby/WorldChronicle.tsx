@@ -9,7 +9,7 @@ import { SectionHeader } from '@/components/ui/section-header'
 export function WorldChronicle({ narration }: { narration: string | null }) {
   return (
     <div className="space-y-3">
-      <SectionHeader as="h2" title="Word From the World" />
+      <SectionHeader as="h2" className="hidden sm:flex" title="Word From the World" />
       {narration ? (
         <p className="max-w-[75ch] leading-relaxed text-myth-ink-muted">{narration}</p>
       ) : (

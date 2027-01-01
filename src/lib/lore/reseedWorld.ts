@@ -514,6 +514,8 @@ export async function reseedWorldFromLore(campaignId: string, options: ReseedOpt
               startingTie: (a.startingTie as object | null) || undefined,
               backstoryPrompts: a.backstoryPrompts,
               glimpseCapabilityKeys: a.glimpseCapabilityKeys,
+              startingTier: a.startingTier,
+              startingCapabilityKeys: a.startingCapabilityKeys,
             })),
           }),
         ])

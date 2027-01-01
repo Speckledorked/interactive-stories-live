@@ -111,10 +111,13 @@ async function applyAbilities(campaignId: string, found: WorldAbility[], madeUp:
     const edges = resolvePrerequisiteLinks(now.map((n) => ({ ...n, requires: requires.get(n.key) }))).filter((l) => fresh.has(l.key))
     await tx.capabilityPrerequisite.createMany({ data: edges.map((l) => ({ capabilityId: idOf.get(l.key)!, prerequisiteCapabilityId: idOf.get(l.prerequisiteKey)! })), skipDuplicates: true })
 
-    const cards = await tx.campaignArchetype.findMany({ where: { campaignId }, select: { id: true, glimpseCapabilityKeys: true } })
+    const cards = await tx.campaignArchetype.findMany({ where: { campaignId }, select: { id: true, glimpseCapabilityKeys: true, startingCapabilityKeys: true } })
+    const current = (keys: string[]) => [...new Set(keys.map((k) => newKey.get(k) ?? k).filter((k) => idOf.has(k)))]
     for (const card of cards) {
-      const keys = [...new Set(card.glimpseCapabilityKeys.map((k) => newKey.get(k) ?? k).filter((k) => idOf.has(k)))]
-      if (keys.join() !== card.glimpseCapabilityKeys.join()) await tx.campaignArchetype.update({ where: { id: card.id }, data: { glimpseCapabilityKeys: keys } })
+      const [glimpsed, starting] = [current(card.glimpseCapabilityKeys), current(card.startingCapabilityKeys)]
+      if (glimpsed.join() !== card.glimpseCapabilityKeys.join() || starting.join() !== card.startingCapabilityKeys.join()) {
+        await tx.campaignArchetype.update({ where: { id: card.id }, data: { glimpseCapabilityKeys: glimpsed, startingCapabilityKeys: starting } })
+      }
     }
     return changes
   }, { timeout: 20_000 })

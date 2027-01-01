@@ -321,7 +321,10 @@ export async function createCampaign(input: CreateCampaignInput) {
           startingGear: (a.startingGear as object | null) || undefined,
           startingTie: (a.startingTie as object | null) || undefined,
           backstoryPrompts: a.backstoryPrompts,
-          glimpseCapabilityKeys: a.glimpseCapabilityKeys
+          glimpseCapabilityKeys: a.glimpseCapabilityKeys,
+          // A world shared before cards had these carries neither.
+          startingTier: a.startingTier ?? null,
+          startingCapabilityKeys: a.startingCapabilityKeys ?? [],
         }))
       })
       console.log(`🎭 Seeded ${worldExtras.archetypes.length} origin archetypes`)

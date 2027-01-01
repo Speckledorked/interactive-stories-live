@@ -16,6 +16,7 @@ import { claimPortrait, generatePortrait } from '../portraits'
 import { chartWorld } from '../worldMap/chart'
 import { nameTheWorld } from '../worldName'
 import { settleIdentity } from '../worldIdentity'
+import { placeCards } from '../cardStarts'
 import { fillWorldExtras } from '../worldExtrasBackfill'
 import { unpainted, wikiImports, wikisToRevisit } from './missing'
 import type { UpdateStep, UpdateStepKey } from './steps'
@@ -129,9 +130,13 @@ async function moves(campaignId: string): Promise<Outcome> {
 
 async function origins(campaignId: string): Promise<Outcome> {
   const filled = await fillWorldExtras(campaignId)
-  if (filled.status === 'complete') return { note: 'These were already in place.' }
-  if (filled.status !== 'filled') throw new StepProblem('Nothing usable came back.', true)
+  if (filled.status !== 'filled' && filled.status !== 'complete') throw new StepProblem('Nothing usable came back.', true)
+  const placed = await placeCards(campaignId)
+  if (placed === null) throw new StepProblem('Where each origin card begins could not be worked out.', true)
+  const starts = placed > 0 && `a fitting start for ${count(placed, 'origin card')}`
+  if (filled.status === 'complete') return { note: starts ? `Added ${starts}.` : 'These were already in place.' }
   const added = [
+    starts,
     filled.archetypesCreated > 0 && count(filled.archetypesCreated, 'origin card'),
     filled.advancementTrackSet && 'ranks to rise through', filled.corruptionThemeSet && `a price for power (${filled.corruptionThemeName})`,
   ].filter(Boolean)

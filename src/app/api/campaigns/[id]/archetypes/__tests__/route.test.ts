@@ -8,7 +8,11 @@ import { NextRequest } from 'next/server'
 vi.mock('@/lib/auth', () => ({ getUser: vi.fn() }))
 vi.mock('@/lib/db/campaignAccess', () => ({ getCampaignMembership: vi.fn() }))
 vi.mock('@/lib/prisma', () => ({
-  prisma: { campaignArchetype: { findMany: vi.fn() } },
+  prisma: {
+    campaignArchetype: { findMany: vi.fn() },
+    campaignCapability: { findMany: vi.fn().mockResolvedValue([]) },
+    campaign: { findUnique: vi.fn() },
+  },
 }))
 
 import { getUser } from '@/lib/auth'
@@ -43,11 +47,12 @@ describe('GET', () => {
   })
 
   it('returns the campaign\'s archetypes', async () => {
-    db.campaignArchetype.findMany.mockResolvedValue([{ id: 'a1', name: 'The Outsider' }])
+    db.campaignArchetype.findMany.mockResolvedValue([{ id: 'a1', name: 'The Outsider', originFamiliarity: 'OUTSIDER', startingTier: null, startingCapabilityKeys: [] }])
+    db.campaign.findUnique.mockResolvedValue({ advancementTrack: { tiers: [{ key: 'iron', label: 'Iron' }, { key: 'bronze', label: 'Bronze' }] } })
     const response = await GET(req(), { params: { id: 'camp1' } })
     const body = await response.json()
     expect(response.status).toBe(200)
-    expect(body.archetypes).toEqual([{ id: 'a1', name: 'The Outsider' }])
+    expect(body.archetypes).toMatchObject([{ id: 'a1', name: 'The Outsider', startingTier: 'none', startsAs: 'Begins without a rank.' }])
   })
 
   it('returns 500 on an unexpected error', async () => {

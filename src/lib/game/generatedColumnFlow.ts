@@ -154,6 +154,9 @@ export const GENERATED_COLUMN_FLOWS: DataFlow[] = [
       'src/lib/game/worldUpdaters/characters.ts': 'consume',
       'src/lib/game/stateUpdater.ts': 'consume',
       'src/lib/game/characterCreation.ts': 'consume',
+      // Which rank each origin card begins at, and the cards as players pick them.
+      'src/lib/game/cardStarts.ts': 'consume',
+      'src/app/api/campaigns/[id]/archetypes/route.ts': 'consume',
       // The creation wizard's established-start section: the campaign page
       // hands the track down as a prop, and the form renders the rank picker
       // and slot-group counters from it. Declared the day they were added —

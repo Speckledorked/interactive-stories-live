@@ -49,6 +49,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'starts-that-fit',
+    version: '1.4',
+    date: '2027-01-01',
+    title: 'Characters start where their story does',
+    gist: 'Ready-made characters now begin at a rank and with abilities that fit who they are, in every world.',
+    body: [
+      'A hopeful, a trained student and a seasoned hunter no longer start level. Each ready-made character says what rank they begin at and what they can already do.',
+      'Building a character in detail, you can now also choose to begin with no rank at all, wherever you come from.',
+      'For a world you already have, the admin presses the update button on the campaign page.',
+    ],
+  },
+  {
     id: 'outsiders-start-unranked',
     version: '1.4',
     date: '2027-01-01',

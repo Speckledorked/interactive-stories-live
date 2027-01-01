@@ -5,6 +5,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getUser } from '@/lib/auth'
+import { parseAdvancementTrack } from '@/lib/game/advancementTrack'
+import { cardStart, openPowers } from '@/lib/game/cardStarts'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
 
 export async function GET(
@@ -23,12 +25,17 @@ export async function GET(
       return NextResponse.json({ error: 'Not a member of this campaign' }, { status: 403 })
     }
 
-    const archetypes = await prisma.campaignArchetype.findMany({
-      where: { campaignId },
-      orderBy: { createdAt: 'asc' },
-    })
+    const [cards, campaign, powers] = await Promise.all([
+      prisma.campaignArchetype.findMany({
+        where: { campaignId },
+        orderBy: { createdAt: 'asc' },
+      }),
+      prisma.campaign.findUnique({ where: { id: campaignId }, select: { advancementTrack: true } }),
+      openPowers(campaignId),
+    ])
+    const track = parseAdvancementTrack(campaign?.advancementTrack)
 
-    return NextResponse.json({ archetypes })
+    return NextResponse.json({ archetypes: cards.map((card) => ({ ...card, ...cardStart(card, powers, track) })) })
   } catch (error) {
     console.error('Get archetypes error:', error)
     return NextResponse.json({ error: 'Failed to get archetypes' }, { status: 500 })

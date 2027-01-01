@@ -2,6 +2,7 @@
 
 import { prisma } from '@/lib/prisma'
 import { isStockAbility } from '@/lib/templates/campaign-templates'
+import { parseAdvancementTrack } from '../advancementTrack'
 import { attributesFromLore } from '../worldIdentity'
 import { strangers } from '../homeWorld'
 import { playStyleFor } from '../playStyles'
@@ -47,7 +48,7 @@ export const unpainted = (campaignId: string, statuses: string[], take: number) 
 ])
 
 export async function missingFrom(campaignId: string): Promise<{ missing: UpdateStepKey[]; prompt: boolean }> {
-  const [campaign, updates, wikis, lore, reseed, abilities, moves, origins, places, voiceless, [characters, npcs], outsiders, abroad] = await Promise.all([
+  const [campaign, updates, wikis, lore, reseed, abilities, moves, origins, unplaced, places, voiceless, [characters, npcs], outsiders, abroad] = await Promise.all([
     prisma.campaign.findUnique({
       where: { id: campaignId },
       select: { playStyle: true, statLabels: true, worldRules: true, corruptionTheme: true, advancementTrack: true, harmTheme: true, mapSeas: true, worldName: true, heroImageUrl: true, heroImageStatus: true },
@@ -60,6 +61,7 @@ export async function missingFrom(campaignId: string): Promise<{ missing: Update
     prisma.campaignCapability.findMany({ where: { campaignId }, select: { name: true, domain: true } }),
     prisma.move.findMany({ where: { campaignId, baseMoveKey: { not: null } }, select: { baseMoveKey: true } }),
     prisma.campaignArchetype.count({ where: { campaignId } }),
+    prisma.campaignArchetype.count({ where: { campaignId, startingTier: null } }),
     prisma.location.count({ where: { campaignId } }),
     prisma.nPC.count({ where: { campaignId, isAlive: true, importance: { gte: NOTABLE }, voice: null } }),
     unpainted(campaignId, ['NONE'], 1),
@@ -86,7 +88,10 @@ export async function missingFrom(campaignId: string): Promise<{ missing: Update
     identity,
     // Naming the attributes can leave moves that speak of the old ones.
     moves: identity || playStyleFor(campaign.playStyle).moves.some((m) => !flavored.has(m.key)) || (!campaign.worldRules && !lastDone('moves')),
-    origins: origins === 0 || (!lastDone('origins') && !(campaign.corruptionTheme && campaign.advancementTrack && campaign.harmTheme)),
+    origins: origins === 0 ||
+      // Cards from before they said what rank they begin with.
+      (unplaced > 0 && (parseAdvancementTrack(campaign.advancementTrack)?.tiers.length ?? 0) > 0) ||
+      (!lastDone('origins') && !(campaign.corruptionTheme && campaign.advancementTrack && campaign.harmTheme)),
     map: revisit || (campaign.mapSeas === null && places > 0) || outsiders > 0 ||
       // Two maps to choose between, and one of them has no name.
       (campaign.worldName === null && abroad > 0),

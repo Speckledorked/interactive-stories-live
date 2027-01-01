@@ -114,7 +114,7 @@ export function questGiverUpdateData(link: QuestGiverLink): {
   }
 }
 
-export type QuestStatus = 'ACTIVE' | 'COMPLETED' | 'FAILED' | 'ABANDONED'
+export type QuestStatus = 'ACTIVE' | 'COMPLETED' | 'FAILED' | 'ABANDONED' | 'OFFERED' | 'LAPSED'
 
 // #281 (adversarial audit, Finding #12): the concurrency guard in
 // worldUpdaters/quests.ts protects against a RACE (two resolutions
@@ -152,14 +152,15 @@ export type QuestStatus = 'ACTIVE' | 'COMPLETED' | 'FAILED' | 'ABANDONED'
 export function isLegalQuestStatusTransition(from: QuestStatus, to: QuestStatus): boolean {
   if (from === to) return false
   if (from === 'COMPLETED') return false
-  if (to === 'COMPLETED' && from !== 'ACTIVE') return false
+  // Somebody may do what was asked without ever saying they would.
+  if (to === 'COMPLETED' && from !== 'ACTIVE' && from !== 'OFFERED') return false
   if (to === 'ACTIVE' && isTerminalQuestStatus(from)) return false
   return true
 }
 
 /** A status a quest cannot come back from within one scene's updates. */
 export function isTerminalQuestStatus(status: QuestStatus): boolean {
-  return status === 'COMPLETED' || status === 'FAILED' || status === 'ABANDONED'
+  return status === 'COMPLETED' || status === 'FAILED' || status === 'ABANDONED' || status === 'LAPSED'
 }
 
 /**

@@ -228,6 +228,8 @@ export const EVENT_CAUSES: Record<string, CauseRule> = {
   'npc.promiseKept': (c) => [{ type: 'npc.promiseMade', target: [c.entityId], newValue: [String(c.previousValue)] }],
   'npc.promiseBroken': (c) => [{ type: 'npc.promiseMade', target: [c.entityId], newValue: [String(c.previousValue)] }],
   // related: whoever used to be offering it.
+  // An offer always names its event.
+  'quest.offered': () => [],
   'quest.giver': (_c, related) => [died(related), collapsed(related)],
 }
 

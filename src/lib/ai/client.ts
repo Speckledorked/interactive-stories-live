@@ -597,6 +597,8 @@ export interface AIGMRequest {
       objective: string | null
       given_by: string | null
       recent_progress: string | null
+      /** Nobody has said yes yet. What is offered for it. */
+      offered?: string
     }>
     relevant_campaign_history?: Array<{
       turn: number

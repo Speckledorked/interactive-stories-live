@@ -1030,12 +1030,23 @@ function buildTimelineSection(events: WorldSummary['recent_timeline_events']): s
   ).join('\n')
 }
 
-function buildQuestsSection(quests: WorldSummary['quests']): string {
-  return quests && quests.length > 0 ? `
+function buildQuestsSection(all: WorldSummary['quests']): string {
+  const quests = all?.filter((q) => q.offered === undefined)
+  return buildOffersSection(all?.filter((q) => q.offered !== undefined) ?? []) + (quests && quests.length > 0 ? `
 ACTIVE QUESTS (open undertakings — advance or close these via quest_changes; don't re-register them):
 ${quests.map(q =>
   `• ${q.name}: ${q.objective || q.description}${q.given_by ? ` (for ${q.given_by})` : ''}${q.recent_progress ? ` | Last progress: ${q.recent_progress}` : ''}`
 ).join('\n')}
+` : '')
+}
+
+function buildOffersSection(offers: NonNullable<WorldSummary['quests']>): string {
+  return offers.length > 0 ? `
+ASKED OF THE PARTY (somebody wants their help, and nobody has said yes or no):
+${offers.map((q) => `• ${q.name}: ${q.description} What they want: ${q.objective}. What they can give: ${q.offered}`).join('\n')}
+- The one asking brings it up if they are in the scene. If they are not, somebody who knows of it may, or a message may, when there is a natural moment for it. Say what is wrong and what they can give in that person's own words. Ask once, and do not press
+- When a character says they will do it, report that quest by its exact name with status ACTIVE. When they refuse, ABANDONED, which costs them nothing here. Talk about terms is neither. What is offered is all there is: they can be talked into a promise or a favor, not into gold they do not have
+- If the party simply does what was wanted, report COMPLETED as for any quest
 ` : ''
 }
 

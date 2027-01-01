@@ -13,6 +13,12 @@ vi.mock('@/lib/prisma', () => ({
   prisma: { quest: { findMany: vi.fn() }, nPC: { findMany: vi.fn() } },
 }))
 
+vi.mock('@/lib/api/worldEventFog', () => ({ buildWorldEventFog: vi.fn(async () => (e: { id: string }) => e.id !== 'hidden') }))
+vi.mock('@/lib/game/eventTrace', () => ({
+  getTraceEvent: vi.fn(async (_c: string, id: string) => ({ id })),
+  tellEvents: vi.fn(async (_c: string, _r: string, events: Array<{ id: string }>) => events.map((e) => ({ id: e.id, text: 'Goods have stopped reaching Fordwick.' }))),
+}))
+
 import { getUser } from '@/lib/auth'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
 import { prisma } from '@/lib/prisma'
@@ -49,7 +55,7 @@ describe('GET', () => {
     const response = await GET(req(), { params: { id: 'camp1' } })
     const body = await response.json()
     expect(response.status).toBe(200)
-    expect(body.quests).toEqual([{ id: 'q1', name: 'Find the Amulet', giverPortraitUrl: null }])
+    expect(body.quests).toEqual([{ id: 'q1', name: 'Find the Amulet', because: null, giverPortraitUrl: null }])
     expect(db.quest.findMany).toHaveBeenCalledWith({ where: { campaignId: 'camp1' }, orderBy: { updatedAt: 'desc' } })
   })
 
@@ -65,5 +71,13 @@ describe('GET', () => {
     db.quest.findMany.mockRejectedValue(new Error('db down'))
     const response = await GET(req(), { params: { id: 'camp1' } })
     expect(response.status).toBe(500)
+  })
+
+  it('says what raised a quest, unless the viewer may not know of it, and keeps the workings back', async () => {
+    const quest = (id: string, causeEventId: string | null) => ({ id, causeEventId, needKind: 'ROAD', needTargetId: 'r1', offeredTurn: 4, givenByNpcId: null })
+    db.quest.findMany.mockResolvedValue([quest('a', 'seen'), quest('b', 'hidden'), quest('c', null)])
+    const { quests } = await (await GET(req(), { params: { id: 'camp1' } })).json()
+    expect(quests.map((q: any) => q.because)).toEqual([{ eventId: 'seen', text: 'Goods have stopped reaching Fordwick.' }, null, null])
+    expect(Object.keys(quests[0])).not.toEqual(expect.arrayContaining(['needKind']))
   })
 })

@@ -4,8 +4,9 @@
 // matched by name like NPCs/factions). See #4/#41
 // (stateUpdater decomposition).
 
-import { Prisma } from '@prisma/client'
+import { Prisma, type Quest } from '@prisma/client'
 import type { WorldUpdates } from '@/lib/ai/schema'
+import { applyDebtChanges } from '../debts'
 import { applyQuestRewardGrant } from '../questRewards'
 import { appendBounded, QUEST_PROGRESS_BOUNDS } from '../textAppend'
 import { questObjectiveKey, resolveQuestGiver, questGiverUpdateData, isLegalQuestStatusTransition, MAX_QUEST_REWARD_GOLD_PER_SCENE, type QuestStatus } from '../quests'
@@ -226,7 +227,9 @@ export async function applyQuestChanges(
           `  🚫 quest "${existing.name}" was registered and reported as ${changes.status} in the same batch — left ACTIVE; a reward for it must come through a real completion`
         )
       }
-      const reportedStatus = sameBatchResolution ? undefined : changes.status
+      // Saying no to somebody who asked breaks no promise, so it costs nothing.
+      const turnedDown = existing.status === 'OFFERED' && (changes.status === 'ABANDONED' || changes.status === 'FAILED')
+      const reportedStatus = sameBatchResolution ? undefined : turnedDown ? 'LAPSED' : changes.status
 
       let justCompleted = reportedStatus === 'COMPLETED' && existing.status !== 'COMPLETED'
       // Same once-only shape as justCompleted, and for the same reason: a
@@ -256,7 +259,8 @@ export async function applyQuestChanges(
           // failure-cost lookups below already use.
           const giverNpcId = (updateData.givenByNpcId as string | null | undefined) ?? existing.givenByNpcId
           const acquisition = becomingActive
-            ? await questAcquisitionAllowed(existing, giverNpcId)
+            // Somebody asking because their town is wrecked is not refused for it.
+            ? await questAcquisitionAllowed(existing, existing.needKind ? null : giverNpcId)
             : { allowed: true }
           if (becomingActive && !acquisition.allowed) {
             console.log(`  🌑 "${existing.name}" refused to this party — ${acquisition.reason}`)
@@ -313,12 +317,18 @@ export async function applyQuestChanges(
       // Deterministic reward payout: only fires the first time this
       // quest transitions to COMPLETED, never on a repeated report of an
       // already-completed quest — see lib/game/questRewards.ts.
+      if (justCompleted && existing.needKind && existing.rewardGold === null && existing.givenBy) {
+        await oweTheParty(tx, campaignId, existing, currentTurnNumber)
+      }
       if (justCompleted && changes.reward_grant) {
         // The quest's resolved giver faction funds the payout when the
         // grant doesn't name a payer — including a giver linked earlier in
         // this same batch, hence updateData over the stale row.
         const payerFactionId =
-          (updateData.givenByFactionId as string | null | undefined) ?? existing.givenByFactionId
+          (updateData.givenByFactionId as string | null | undefined) ?? existing.givenByFactionId ??
+          (existing.rewardGold !== null && existing.givenByNpcId
+            ? (await tx.nPC.findUnique({ where: { id: existing.givenByNpcId }, select: { factionId: true } }))?.factionId
+            : null)
         const rewardLog = await applyQuestRewardGrant(
           tx, campaignId, existing.name, changes.reward_grant, payerFactionId, currentTurnNumber, rewardBudget
         )
@@ -412,4 +422,15 @@ export async function applyQuestChanges(
   }
 
   return { worldChanges }
+}
+
+/** What somebody with nothing to pay with promised instead: they owe whoever helped. */
+async function oweTheParty(tx: Db, campaignId: string, quest: Quest, currentTurn: number) {
+  const party = await tx.character.findMany({ where: { campaignId, isAlive: true }, orderBy: { id: 'asc' } })
+  for (const character of party) {
+    await applyDebtChanges(tx, { campaignId, character, relationships: {} }, [{
+      counterparty_name: quest.givenBy!, counterparty_type: quest.givenByNpcId ? 'npc' : 'faction', direction: 'owed_to_character', action: 'incur',
+      description: `Helped when they asked: ${quest.name}`, reason: 'Promised when they asked',
+    }], currentTurn, 0)
+  }
 }

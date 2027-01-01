@@ -44,6 +44,19 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'quests-from-the-world',
+    version: '1.4',
+    date: '2027-01-01',
+    title: 'People ask for your help',
+    body: [
+      'When the world goes wrong for somebody you know of, they may ask you to do something about it: a road that has closed, a town in ruins, people fleeing, a war they did not start, a friend who died, stores that have run out.',
+      'Your Quests page shows who is asking, what for, and what happened to make them ask. Open the reason to follow it back.',
+      'What they offer is what they have. A faction pays out of its own stores. Somebody with nothing will owe you, and you can call that in later.',
+      'Answer in a scene. Saying no costs you nothing. If the trouble ends without you, or you leave them waiting too long, they stop asking.',
+      'Nobody asks a party they have cause to hate.',
+    ],
+  },
+  {
     id: 'prices-follow-supply',
     version: '1.4',
     date: '2026-12-31',

@@ -686,6 +686,10 @@ enum QuestStatus {
   COMPLETED
   FAILED
   ABANDONED
+  /// Somebody is asking. Nobody has said yes.
+  OFFERED
+  /// An offer that came to nothing.
+  LAPSED
 }
 
 model Quest {
@@ -717,6 +721,16 @@ model Quest {
   givenByFaction   Faction? @relation("QuestGiverFaction", fields: [givenByFactionId], references: [id], onDelete: SetNull)
   reward           String? // what was promised, if anything (free text)
 
+  /// Set when what happened in the world raised it (lib/game/offers.ts).
+  needKind     String?
+  /// The road, place, war, person or faction it is about.
+  needTargetId String?
+  offeredTurn  Int? // world turn
+  /// What was offered out of the asker's stores. Null when they can only owe.
+  rewardGold   Int?
+  causeEventId String?
+  causeEvent   WorldEvent? @relation("QuestRaisedBy", fields: [causeEventId], references: [id], onDelete: SetNull)
+
   // Corruption gate (#83). min = only the marked may pass; max = the
   // marked are turned away. Null on both (the default) means ungated.
   // Enforced at a BOUNDARY only — never re-evaluated against state a
@@ -740,6 +754,7 @@ model Quest {
   // (same migration) — see NPC's identical comment for why this can't be a
   // plain Prisma @@unique.
 
+  @@unique([campaignId, objectiveKey], map: "Quest_campaignId_objectiveKey_key")
   // Was indexed-only, not unique: this project's build command used to be
   // `prisma db push`, and Prisma classifies adding a unique constraint as a
   // potentially-destructive change it refuses without --accept-data-loss.
@@ -754,7 +769,7 @@ model Quest {
   // race that check has, not the primary defense — and the create call now
   // catches a unique-violation and leaves the quest unkeyed rather than
   // aborting the whole scene-resolution transaction.
-  @@unique([campaignId, objectiveKey], map: "Quest_campaignId_objectiveKey_key")
+  @@index([causeEventId])
   @@index([campaignId, status])
   @@index([givenByNpcId])
   @@index([givenByFactionId])
@@ -1334,7 +1349,7 @@ model Debt {
   toldAt DateTime?
 
   description String // what the favor was — the fiction that created it
-  status      DebtStatus @default(OUTSTANDING)
+  status      DebtStatus   @default(OUTSTANDING)
   resolution  String? // how it ended, in words
   outcome     DebtOutcome?
 
@@ -3446,8 +3461,8 @@ model DowntimeActivity {
   status      ActivityStatus @default(ACTIVE)
 
   // AI-determined properties
-  estimatedDays  Int
-  currentDay     Int      @default(0)
+  estimatedDays   Int
+  currentDay      Int      @default(0)
   // On WorldMeta.totalElapsedGameHours. Null on activities from before
   // downtime kept the world's time, until the clock next moves.
   startedAtHours  Float?
@@ -3459,13 +3474,13 @@ model DowntimeActivity {
   // Character.resources, items from Character.inventory, favor as an
   // incurred Debt); requiresQuest spawns a real, tracked Quest rather than
   // gating completion on it.
-  costs          Json?
-  requirements   String[] // Prerequisites
-  skillsInvolved String[] // Skills being used
-  riskLevel      String? // low, medium, high
+  costs           Json?
+  requirements    String[] // Prerequisites
+  skillsInvolved  String[] // Skills being used
+  riskLevel       String? // low, medium, high
   // Set when costs.requiresQuest spawned a real Quest — informational
   // link, not an enforced completion gate (see costs comment above).
-  linkedQuestId  String?
+  linkedQuestId   String?
 
   outcomes     Json? // Potential outcomes
   finalOutcome String? @db.Text
@@ -4268,6 +4283,8 @@ model WorldEvent {
   // What led to this, and what it led to.
   causes    WorldEventCause[] @relation("effect")
   effects   WorldEventCause[] @relation("cause")
+
+  questsRaised Quest[] @relation("QuestRaisedBy")
 
   @@unique([campaignId, dedupeKey])
   @@index([campaignId, turnNumber])

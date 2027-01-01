@@ -12,6 +12,7 @@ import { authenticatedFetch, isAuthenticated } from '@/lib/clientAuth'
 import { TavernPage } from '@/components/tavern/TavernPage'
 import { TavernHeader } from '@/components/tavern/TavernHeader'
 import { SectionHeader } from '@/components/ui/section-header'
+import { GiveCredit } from '@/components/admin/GiveCredit'
 import { HEADER_OFFSET } from '@/components/tavern/headerOffset'
 
 interface CohortMetric {
@@ -40,6 +41,8 @@ interface UserCampaignListingEntry {
   email: string
   name: string | null
   createdAt: string
+  balanceCents: number
+  playsFree: boolean
   campaigns: Array<{ id: string; title: string; createdAt: string }>
 }
 interface CampaignCostEntry {
@@ -56,6 +59,7 @@ interface CampaignCostSummary {
   topCampaigns: CampaignCostEntry[]
 }
 interface AnalyticsData {
+  aiCreditDollars: number | null
   funnel: {
     signups: number
     campaignsCreated: number
@@ -158,6 +162,21 @@ export default function AnalyticsDashboardPage() {
 
         {data && (
           <div className="space-y-8">
+            <section>
+              <SectionHeader as="h2" title="AI credit" />
+              <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <StatTile
+                  label="Left in Vercel"
+                  value={data.aiCreditDollars === null ? 'Unknown' : `$${data.aiCreditDollars.toFixed(2)}`}
+                  sublabel={
+                    data.aiCreditDollars !== null && data.aiCreditDollars <= 0
+                      ? 'Turns are being saved until you add more'
+                      : undefined
+                  }
+                />
+              </div>
+            </section>
+
             {/* Funnel */}
             <section>
               <SectionHeader as="h2" title="Activation Funnel" />
@@ -342,6 +361,7 @@ export default function AnalyticsDashboardPage() {
                     <tr className="border-b border-myth-border text-left text-xs text-myth-ink-faint">
                       <th className="px-3 py-2 font-medium">User</th>
                       <th className="px-3 py-2 font-medium">Joined</th>
+                      <th className="px-3 py-2 font-medium">Credit</th>
                       <th className="px-3 py-2 font-medium">Campaigns</th>
                     </tr>
                   </thead>
@@ -354,6 +374,9 @@ export default function AnalyticsDashboardPage() {
                         </td>
                         <td className="px-3 py-2 text-xs text-myth-ink-faint whitespace-nowrap">
                           {new Date(u.createdAt).toLocaleDateString()}
+                        </td>
+                        <td className="px-3 py-2">
+                          <GiveCredit userId={u.userId} who={u.name || u.email} balanceCents={u.balanceCents} playsFree={u.playsFree} />
                         </td>
                         <td className="px-3 py-2">
                           {u.campaigns.length === 0 ? (

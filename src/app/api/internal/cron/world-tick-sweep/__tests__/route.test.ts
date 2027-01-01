@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest } from 'next/server'
 
 vi.mock('@/lib/game/worldTurnSweep', () => ({ sweepWorldTurnsForAllCampaigns: vi.fn() }))
-vi.mock('@/lib/game/resolutionQueue', () => ({ sweepGloballyStuckResolutionJobs: vi.fn() }))
+vi.mock('@/lib/game/resolutionQueue', () => ({ sweepGloballyStuckResolutionJobs: vi.fn(), resumeSavedTurns: vi.fn() }))
 // #408: the sweep now prunes the history it just added to, scoped to the
 // campaigns that actually ticked.
 vi.mock('@/lib/game/retention', () => ({ pruneCampaignHistory: vi.fn(), pruneGlobalTables: vi.fn() }))

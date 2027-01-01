@@ -2,6 +2,7 @@
 // Start a new scene (creates scene intro using AI)
 // POST /api/campaigns/:id/start-scene
 
+import { refuseWhileResting } from '@/lib/api/resting'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/auth'
 import { ErrorResponse } from '@/types/api'
@@ -112,6 +113,9 @@ export async function POST(
         { status: 402 }
       )
     }
+
+    const resting = await refuseWhileResting('Your story is safe.')
+    if (resting) return resting
 
     // 4. Create new scene (this generates the intro)
     console.log('🤖 Generating new scene...')

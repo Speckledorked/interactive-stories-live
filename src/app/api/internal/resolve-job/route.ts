@@ -6,7 +6,8 @@
 // user token.
 
 import { NextRequest, NextResponse } from 'next/server'
-import { processResolutionJob, internalJobSecret, sweepGloballyStuckResolutionJobs } from '@/lib/game/resolutionQueue'
+import { watchCredit } from '@/lib/payment/creditWatch'
+import { resumeSavedTurns, processResolutionJob, internalJobSecret, sweepGloballyStuckResolutionJobs } from '@/lib/game/resolutionQueue'
 
 // The whole point of this route: a ceiling high enough for the real
 // pipeline (~150s resolution + world turn) with room to spare.
@@ -38,6 +39,8 @@ export async function POST(request: NextRequest) {
   // a detached promise finishes; the sweep is already fully guarded
   // against throwing, so awaiting it costs a little latency, never safety.
   await sweepGloballyStuckResolutionJobs()
+  await watchCredit()
+  if (result.status === 'completed') await resumeSavedTurns()
 
   return NextResponse.json(result)
 }

@@ -13,7 +13,8 @@
 
 import { prisma } from '@/lib/prisma'
 import type { Prisma } from '@prisma/client'
-import { checkBalance, chargeUpTo, formatCurrency } from '@/lib/payment/service'
+import { platformAdminIds } from '@/lib/auth/platformAdmin'
+import { checkBalance, chargeUpTo, recordFreeTurn, formatCurrency } from '@/lib/payment/service'
 import { reportError } from '@/lib/monitoring'
 import { pluralize } from '@/lib/format'
 
@@ -106,10 +107,13 @@ async function resolvePayerIds(
   return payerIds
 }
 
+/** Whoever runs the site pays for the AI itself, so is never charged to play. */
 async function checkPayersCanAfford(
-  payerIds: string[],
+  everyone: string[],
   costPerPlayer: number
 ): Promise<BillingResult> {
+  const free = await platformAdminIds()
+  const payerIds = everyone.filter(id => !free.includes(id))
   const payerUsers = await prisma.user.findMany({
     where: { id: { in: payerIds } },
     select: { id: true, name: true, email: true },
@@ -184,7 +188,7 @@ export async function preflightPlayerAction(sceneId: string, userId: string): Pr
   const costPerPlayer = Math.ceil(dueCents / payerIds.length)
 
   const check = await checkBalance(userId, costPerPlayer)
-  if (!check.sufficient) {
+  if (!check.sufficient && !(await platformAdminIds()).includes(userId)) {
     return {
       ok: false,
       error: 'Insufficient balance',
@@ -290,15 +294,18 @@ export async function chargeForSceneResolution(
 
       const costPerPlayer = Math.ceil(dueCents / payerIds.length)
       const newRawCents = rawCostCents - (settledRawCents ?? 0)
+      const line = `Scene #${scene.sceneNumber} (${payerIds.length} ${pluralize(payerIds.length, 'player')}, AI cost $${(newRawCents / 100).toFixed(4)})`
+      const settled = { sceneId, campaignId, rawCostCents }
+      const free = await platformAdminIds()
       let shortfallCents = 0
       for (const uid of payerIds) {
-        const taken = await chargeUpTo(
-          tx,
-          uid,
-          costPerPlayer,
-          `Scene #${scene.sceneNumber} (${payerIds.length} ${pluralize(payerIds.length, 'player')}, AI cost $${(newRawCents / 100).toFixed(4)})`,
-          { sceneId, campaignId, rawCostCents }
-        )
+        // Still a row, or the next paying player to join would be billed for
+        // everything played before they arrived. Nobody else's share grows.
+        if (free.includes(uid)) {
+          await recordFreeTurn(tx, uid, line, settled)
+          continue
+        }
+        const taken = await chargeUpTo(tx, uid, costPerPlayer, line, settled)
         shortfallCents += costPerPlayer - taken
       }
       if (shortfallCents > 0) {

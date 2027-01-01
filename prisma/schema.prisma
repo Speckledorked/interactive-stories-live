@@ -87,6 +87,8 @@ enum NotificationType {
   // distinct from WORLD_EVENT since a milestone is about the party's own
   // chronicle, not something that happened in the simulated world.
   CAMPAIGN_MILESTONE
+  // For whoever runs the site, never for players (see payment/creditWatch.ts).
+  PLATFORM_ALERT
 }
 
 enum NotificationStatus {

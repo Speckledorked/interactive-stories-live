@@ -101,6 +101,7 @@ export function cueForNotificationType(type: string): SoundId | null {
     case 'WHISPER_RECEIVED':
       return 'whisper'
     case 'SAFETY_ALERT':
+    case 'PLATFORM_ALERT':
       return 'critical-moment'
     case 'WORLD_EVENT':
     case 'CAMPAIGN_MILESTONE':

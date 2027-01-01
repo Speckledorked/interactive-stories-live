@@ -30,6 +30,15 @@ vi.mock('../worldTurn', () => ({
   runWorldTurnIfDue: vi.fn().mockResolvedValue({ ran: false }),
 }))
 
+vi.mock('@/lib/ai/providerCredit', async (original) => ({
+  ...(await original<object>()),
+  outOfCredit: vi.fn().mockResolvedValue(false),
+  creditLeft: vi.fn().mockResolvedValue(null),
+}))
+const trigger = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/realtime/pusher-server', () => ({ default: () => ({ trigger }) }))
+
+import { OutOfCreditError, creditLeft, outOfCredit } from '@/lib/ai/providerCredit'
 import { prisma } from '@/lib/prisma'
 import { resolveScene } from '../sceneResolver'
 import { runWorldTurnIfDue } from '../worldTurn'
@@ -38,6 +47,8 @@ import {
   answerWaitingActions,
   enqueueSceneResolution,
   processResolutionJob,
+  resumeSavedTurns,
+  SAVED_TURN,
   classifyStaleJob,
   kickJob,
   MAX_ATTEMPTS,
@@ -238,5 +249,47 @@ describe('classifyStaleJob (pure recovery decisions)', () => {
         now
       )
     ).toBe('fail')
+  })
+})
+
+describe('turns saved while there is no credit', () => {
+  const claimed = (job: object = {}) => {
+    db.resolutionJob.updateMany.mockResolvedValue({ count: 1 })
+    db.resolutionJob.findUnique.mockResolvedValue({
+      id: 'job1', campaignId: 'camp1', sceneId: 'scene1', attempts: MAX_ATTEMPTS, lastError: null, ...job,
+    })
+  }
+  const kept = { where: { id: 'job1' }, data: { status: 'PENDING', lastError: SAVED_TURN, attempts: { decrement: 1 } } }
+
+  it('keeps the turn without trying, and tells the players once', async () => {
+    ;(outOfCredit as any).mockResolvedValueOnce(true).mockResolvedValueOnce(true)
+    claimed()
+    expect((await processResolutionJob('job1')).status).toBe('saved')
+    claimed({ lastError: SAVED_TURN })
+    await processResolutionJob('job1')
+    expect(resolveScene).not.toHaveBeenCalled()
+    expect(db.resolutionJob.update).toHaveBeenCalledWith(kept)
+    expect(trigger).toHaveBeenCalledTimes(1)
+    expect(trigger).toHaveBeenCalledWith(expect.any(String), 'scene:turn-saved', { sceneId: 'scene1' })
+  })
+
+  it('keeps it even on its last attempt when the credit goes partway, charging nobody', async () => {
+    claimed()
+    ;(resolveScene as any).mockRejectedValueOnce(new OutOfCreditError())
+    expect((await processResolutionJob('job1')).status).toBe('saved')
+    expect(db.resolutionJob.update).toHaveBeenCalledWith(kept)
+    expect(chargeForSceneResolution).not.toHaveBeenCalled()
+  })
+
+  it('sends every saved turn on its way once there is credit, and not before', async () => {
+    db.resolutionJob.findMany.mockResolvedValue([{ id: 'job1' }, { id: 'job2' }])
+    for (const dollars of [null, 0, -1]) {
+      ;(creditLeft as any).mockResolvedValueOnce(dollars)
+      await resumeSavedTurns()
+    }
+    expect(fetch).not.toHaveBeenCalled()
+    ;(creditLeft as any).mockResolvedValueOnce(20)
+    await resumeSavedTurns()
+    expect(fetch).toHaveBeenCalledTimes(2)
   })
 })

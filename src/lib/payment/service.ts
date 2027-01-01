@@ -105,6 +105,19 @@ export async function chargeUpTo(
   return taken
 }
 
+/** Mark a turn as settled for someone who plays free: a line on the ledger for nothing. */
+export async function recordFreeTurn(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  description: string,
+  metadata: Prisma.InputJsonObject
+): Promise<void> {
+  const { balance } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { balance: true } })
+  await tx.transaction.create({
+    data: { userId, type: 'DEBIT', amount: 0, balanceBefore: balance, balanceAfter: balance, description, metadata }
+  })
+}
+
 /**
  * Check if user has sufficient balance for an operation
  * @param userId - The user's ID

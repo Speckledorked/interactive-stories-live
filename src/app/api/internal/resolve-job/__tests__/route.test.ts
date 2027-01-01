@@ -12,6 +12,7 @@ vi.mock('@/lib/game/resolutionQueue', () => ({
   processResolutionJob: vi.fn(),
   internalJobSecret: vi.fn(() => 'internal-secret'),
   sweepGloballyStuckResolutionJobs: vi.fn(),
+  resumeSavedTurns: vi.fn(),
 }))
 
 import { processResolutionJob, sweepGloballyStuckResolutionJobs } from '@/lib/game/resolutionQueue'

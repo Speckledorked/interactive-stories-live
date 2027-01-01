@@ -111,6 +111,8 @@ const SUGGESTION_ICONS: Record<ActionSuggestion['kind'], React.ComponentType<{ c
   observe: Eye,
 }
 
+const SAVED_TURN_CHECK_MS = 60_000
+
 export default function StoryPage() {
   const router = useRouter()
   const params = useParams()
@@ -181,6 +183,7 @@ export default function StoryPage() {
   const [showInsufficientFunds, setShowInsufficientFunds] = useState(false)
   const [insufficientFundsDetails, setInsufficientFundsDetails] = useState('')
   const [resolvingMessage, setResolvingMessage] = useState('')
+  const [turnSaved, setTurnSaved] = useState(false)
 
   const user = getUser()
   const isAdmin = campaign?.userRole === 'ADMIN'
@@ -254,6 +257,7 @@ export default function StoryPage() {
       if (!sceneResponse.ok) throw new Error('Failed to load scenes')
       const sceneData = await sceneResponse.json()
       setActiveScenes(sceneData.scenes || [])
+      setTurnSaved(Boolean(sceneData.turnSaved))
       const loadedImages: Record<string, string> = {}
       for (const s of sceneData.scenes || []) {
         if (s.sceneImage?.status === 'COMPLETED' && s.sceneImage?.imageUrl) {
@@ -327,6 +331,14 @@ export default function StoryPage() {
       setLoading(false)
     }
   }
+
+  // Asking is also what sends a saved turn on its way.
+  useEffect(() => {
+    if (!turnSaved) return
+    const again = setInterval(loadData, SAVED_TURN_CHECK_MS)
+    return () => clearInterval(again)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only while one is waiting
+  }, [turnSaved])
 
   const loadTurnInfo = async (sceneId: string) => {
     try {
@@ -446,6 +458,14 @@ export default function StoryPage() {
       setResolvingMessage('') // Clear resolving message
       setSuccess('')
       // Refresh data so scene resolution appears
+      loadData()
+    })
+
+    // MythOS cannot answer yet, so the turn waits
+    channel.bind('scene:turn-saved', () => {
+      setResolvingMessage('')
+      setSuccess('')
+      setTurnSaved(true)
       loadData()
     })
 
@@ -1105,6 +1125,11 @@ export default function StoryPage() {
           {success && (
             <div className="bg-myth-good/10 border border-myth-good/30 text-myth-good px-4 py-3 rounded-lg">
               {success}
+            </div>
+          )}
+          {turnSaved && !resolvingMessage && (
+            <div role="status" className="bg-myth-info/10 border border-myth-info/30 text-myth-info px-4 py-3 rounded-lg">
+              MythOS is resting. Your turn is saved and will be answered by itself. You can close this and come back.
             </div>
           )}
           {resolvingMessage && (

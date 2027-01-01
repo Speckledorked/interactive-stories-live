@@ -16,6 +16,7 @@ interface BalanceDisplayProps {
 export default function BalanceDisplay({ userId }: BalanceDisplayProps) {
   const [balance, setBalance] = useState<number>(0)
   const [balanceFormatted, setBalanceFormatted] = useState<string>('$0.00')
+  const [playsFree, setPlaysFree] = useState(false)
   const [showAddFunds, setShowAddFunds] = useState(false)
 
   useEffect(() => {
@@ -29,6 +30,7 @@ export default function BalanceDisplay({ userId }: BalanceDisplayProps) {
         const data = await response.json()
         setBalance(data.balance)
         setBalanceFormatted(data.balanceFormatted)
+        setPlaysFree(data.playsFree)
       }
     } catch (err) {
       console.error('Failed to load balance:', err)
@@ -40,6 +42,8 @@ export default function BalanceDisplay({ userId }: BalanceDisplayProps) {
     if (balance < 100) return 'text-myth-warn' // A handful of turns left
     return 'text-myth-good'
   }
+
+  if (playsFree) return <p className="text-sm text-myth-ink-muted">You play free.</p>
 
   return (
     <div className="relative">

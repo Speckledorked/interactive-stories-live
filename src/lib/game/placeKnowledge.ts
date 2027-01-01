@@ -143,6 +143,9 @@ export function hear(known: Beliefs, news: News, places: ReadonlyMap<string, Pla
       now.conditionScore = Math.max(0, Math.min(100, perceivedConditionScore(figure, news.distorted, news.distortionFlavor)))
     } else if (event.type === 'location_population.population' && !Number.isNaN(figure)) {
       now.population = figure
+    } else if (event.type === 'location.supply') {
+      const road = event.relatedIds[1]
+      now.shutRoutes = [...now.shutRoutes.filter((r) => r !== road), ...(event.newValue === 'CUT' ? [road] : [])]
     } else if (event.type.startsWith('faction.')) {
       // Who fought over it and who came out holding it is the news itself.
       now.ownerFactionId = place.ownerFactionId

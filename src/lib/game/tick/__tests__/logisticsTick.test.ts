@@ -382,7 +382,10 @@ describe('tickLogistics (DB handler)', () => {
     expect(prisma.supplyRoute.update).toHaveBeenCalledWith({ where: { id: 'route1' }, data: { isBlockaded: true } })
     // The route is blockaded THIS tick, so no extraction happens this turn.
     expect(prisma.faction.findUnique).not.toHaveBeenCalled()
-    expect(result.changes).toEqual([])
+    // Whoever the goods were going to hears that they have stopped.
+    expect(result.changes).toMatchObject([
+      { entityType: 'LOCATION', entityId: 'loc2', field: 'supply', newValue: 'CUT', relatedIds: ['loc1', 'route1'], reason: 'Goods from Ore Hills no longer reach Ashcrown Hold because of the fighting' },
+    ])
   })
 
   it('lifts a blockade once its war is no longer ESCALATING', async () => {

@@ -65,8 +65,8 @@ export function EntityConnectionRow({ connections }: { connections: EntityConnec
     )
   }
 
-  const { routes, cutOff, fleeingTo } = connections
-  if (routes.length === 0 && fleeingTo.length === 0) return null
+  const { routes, cutOff, fleeingTo, supply } = connections
+  if (routes.length === 0 && fleeingTo.length === 0 && !supply) return null
   const open = routes.filter((r) => !r.blockaded).map((r) => r.to)
   const blockaded = routes.filter((r) => r.blockaded).map((r) => r.to)
   return (
@@ -74,6 +74,7 @@ export function EntityConnectionRow({ connections }: { connections: EntityConnec
       {/* Said first and said plainly. A place whose every known route is
           blockaded is starving, and that is the one piece of logistics
           state with immediate consequences for anyone standing in it. */}
+      {supply && <p className="text-xs leading-relaxed text-myth-ink-muted">{supply}</p>}
       {cutOff && <TagRow tags={['Cut off']} />}
       <NameLine label="Supplied from" names={open} />
       <NameLine label="Cut off from" names={blockaded} />

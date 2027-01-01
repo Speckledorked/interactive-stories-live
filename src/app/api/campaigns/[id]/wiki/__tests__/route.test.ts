@@ -28,6 +28,7 @@ vi.mock('@/lib/prisma', () => ({
     factionDebt: { findMany: vi.fn() },
     supplyRoute: { findMany: vi.fn() },
     populationFlightEvent: { groupBy: vi.fn() },
+    worldMeta: { findUnique: vi.fn(async () => ({ simulationTurn: 4 })) },
   },
 }))
 
@@ -304,7 +305,7 @@ describe('GET entity stats', () => {
       { id: 'w1', entryType: 'LOCATION', name: 'Kel Marsh', summary: 's', importance: 'normal' },
     ])
     db.location.findMany.mockResolvedValue([
-      { name: 'Kel Marsh', conditionScore: 10, isContested: true, weather: 'STORM', weatherSeverity: 4 },
+      { name: 'Kel Marsh', resourceSlots: [], conditionScore: 10, isContested: true, weather: 'STORM', weatherSeverity: 4 },
     ])
 
     const response = await GET(getRequest('?type=LOCATION'), { params: { id: 'camp1' } })
@@ -404,8 +405,8 @@ describe('GET — connections (#521)', () => {
   it("reports a location cut off when every route it knows of is blockaded", async () => {
     db.wikiEntry.findMany.mockResolvedValue([{ entryType: 'LOCATION', name: 'Thornkeep' }])
     db.location.findMany.mockResolvedValue([
-      { id: 'loc-keep', name: 'Thornkeep' },
-      { id: 'loc-mill', name: 'Sutter Mill' },
+      { id: 'loc-keep', name: 'Thornkeep', conditionScore: 65, resourceSlots: [] },
+      { id: 'loc-mill', name: 'Sutter Mill', conditionScore: 65, resourceSlots: ['grain'] },
     ])
     db.supplyRoute.findMany.mockResolvedValue([
       { fromLocationId: 'loc-keep', toLocationId: 'loc-mill', isBlockaded: true },
@@ -416,6 +417,7 @@ describe('GET — connections (#521)', () => {
 
     expect(entry.connections.cutOff).toBe(true)
     expect(entry.connections.routes).toEqual([{ to: 'Sutter Mill', blockaded: true }])
+    expect(entry.connections.supply).toBe('Very short of food and goods from elsewhere. Nothing is getting through from Sutter Mill.')
   })
 
   it("names an NPC's allies but not one the party has never met", async () => {

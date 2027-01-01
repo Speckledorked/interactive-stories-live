@@ -454,6 +454,7 @@ INVENTORY: items_add, items_remove, items_modify (quantity_delta)
 
 RESOURCES: gold_delta, contacts_add/remove
 - Example: {"gold_delta": -50, "contacts_add": ["Old Marta, the fence"]}
+- GOODS AND PRICES HERE, beside the place the party is in, is what is short there and why. Settle what the thing would cost in an ordinary town (a price the story has already given for it, from before the shortage, is that ordinary price and not today's), then charge what it says for goods of that kind: the price named in the scene and gold_delta are both the raised one. Sellers know why and say so in their own way. Where it says ordinary sellers have none, they have none: the party goes without, finds another way, or makes a deal. What the party sells of the short goods fetches more too. Never give anybody a figure for how much prices have risen
 - Faction reputation goes through standing_changes (see below), not here — there is no separate reputation field.
 
 CONSEQUENCES (enemies, long-term threats): open threads the fiction owes a follow-through, not permanent flavor text. Each character's "Consequences:" line lists what's currently open — read it before deciding whether to add another.
@@ -1005,7 +1006,7 @@ function buildLocationsSection(locations: WorldSummary['locations'], factions: W
     ? locations.map(l => {
       const owner = l.owner_faction_id ? factions.find(f => f.id === l.owner_faction_id) : null
       const ownerPart = owner ? ` | Controlled by ${owner.name}${l.is_contested ? ' (CONTESTED)' : ''}` : ''
-      return `• ${l.name}${l.type !== 'unknown' ? ` [${l.type}]` : ''}${l.description ? ` - ${l.description}` : ''}${l.known_to ? ` | KNOWN TO: ${l.known_to}` : ''}${l.party_is_here ? ' | THE PARTY IS HERE' : ''}${l.law ? ` | LAW IN FORCE HERE: ${l.law}` : ''}${l.ground ? ` | Lies ${l.ground}` : ''}${l.state ? ` | Right now: ${l.state}` : ''}${l.weather ? ` | Weather: ${l.weather}${l.weather_severity ? ` (severity ${l.weather_severity}/5)` : ''} — reference this, don't invent different weather` : ''}${ownerPart}`
+      return `• ${l.name}${l.type !== 'unknown' ? ` [${l.type}]` : ''}${l.description ? ` - ${l.description}` : ''}${l.known_to ? ` | KNOWN TO: ${l.known_to}` : ''}${l.party_is_here ? ' | THE PARTY IS HERE' : ''}${l.law ? ` | LAW IN FORCE HERE: ${l.law}` : ''}${l.prices ? ` | GOODS AND PRICES HERE: ${l.prices}` : ''}${l.ground ? ` | Lies ${l.ground}` : ''}${l.state ? ` | Right now: ${l.state}` : ''}${l.weather ? ` | Weather: ${l.weather}${l.weather_severity ? ` (severity ${l.weather_severity}/5)` : ''} — reference this, don't invent different weather` : ''}${ownerPart}`
     }).join('\n')
     : '(none discovered yet)'
 }

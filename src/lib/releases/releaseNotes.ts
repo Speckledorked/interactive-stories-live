@@ -49,6 +49,19 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'party-apart',
+    version: '1.4',
+    date: '2027-01-01',
+    title: 'The story page knows your whole party again',
+    gist: 'Follow a split party in separate scenes, pick who the next scene follows, and see who everyone is waiting on.',
+    body: [
+      'When your party is in different places, the story page says who is where and lets you follow each of them in a scene of their own. Parts of this were built before but never showed up.',
+      'Between scenes you can choose who the next one follows.',
+      'While a scene waits, it tells you by name who still has to act. Scenes running side by side are labelled by who is in them, and the date in the world shows beside the scene.',
+      'You are only told where someone is if your character knows the place.',
+    ],
+  },
+  {
     id: 'leave-campaign',
     version: '1.4',
     date: '2027-01-01',

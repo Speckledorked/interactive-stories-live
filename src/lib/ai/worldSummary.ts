@@ -229,7 +229,7 @@ export async function buildOptimizedWorldSummary(
     // Open quests, so the AI advances/closes them instead of forgetting
     // or duplicating them (quest_changes in world_updates).
     prisma.quest.findMany({
-      where: { campaignId, status: 'ACTIVE' },
+      where: { campaignId, status: { in: ['ACTIVE', 'OFFERED'] } },
       orderBy: { createdAt: 'asc' }
     })
   ])
@@ -492,7 +492,7 @@ export async function buildWorldSummaryForAI(
     // Open quests, so the AI advances/closes them instead of forgetting
     // or duplicating them (quest_changes in world_updates).
     prisma.quest.findMany({
-      where: { campaignId, status: 'ACTIVE' },
+      where: { campaignId, status: { in: ['ACTIVE', 'OFFERED'] } },
       orderBy: { createdAt: 'asc' }
     })
   ])

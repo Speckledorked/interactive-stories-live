@@ -285,7 +285,8 @@ export function mapQuestsForPrompt(quests: any[]) {
     description: q.description,
     objective: q.objective,
     given_by: q.givenBy,
-    recent_progress: lastProgressBeat(q.progressLog)
+    recent_progress: lastProgressBeat(q.progressLog),
+    ...(q.status === 'OFFERED' ? { offered: q.reward as string } : {}),
   }))
 }
 

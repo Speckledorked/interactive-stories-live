@@ -342,6 +342,7 @@ const PHRASINGS: Record<string, Phrasing> = {
     down: (n) => `${n} is emptier than it was.`,
     flat: (n) => `People moved through ${n} — it is busier or emptier than it was.`,
   },
+  'quest.offered': { kind: 'place', flat: (n) => `Somebody is asking for help: ${n}.` },
   'location.supply': {
     kind: 'place',
     values: {
@@ -384,6 +385,8 @@ const PHRASINGS: Record<string, Phrasing> = {
  */
 export const SILENT_TYPES = new Set([
   'faction.agendaContinued',
+  // The quest page says it.
+  'quest.lapsed',
   'faction.beliefVector',
   'faction.clockResolutionEffect',
   'npc.secretShared',

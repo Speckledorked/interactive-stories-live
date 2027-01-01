@@ -7,11 +7,12 @@ import { fontDisplay } from '@/lib/fonts'
 import { TavernPage } from '@/components/tavern/TavernPage'
 import { TavernHeader } from '@/components/tavern/TavernHeader'
 import { TavernNav } from '@/components/tavern/TavernNav'
+import { EventTrace } from '@/components/world/EventTrace'
 import { EmptyState } from '@/components/ui/empty-state'
 import CharacterAvatar from '@/components/character/CharacterAvatar'
 import { HEADER_OFFSET } from '@/components/tavern/headerOffset'
 
-type QuestStatus = 'ACTIVE' | 'COMPLETED' | 'FAILED' | 'ABANDONED'
+type QuestStatus = 'OFFERED' | 'ACTIVE' | 'COMPLETED' | 'FAILED' | 'ABANDONED' | 'LAPSED'
 
 interface Quest {
   id: string
@@ -21,6 +22,7 @@ interface Quest {
   givenBy: string | null
   giverPortraitUrl?: string | null
   reward: string | null
+  because?: { eventId: string; text: string } | null
   status: QuestStatus
   progressLog: string | null
   createdAt: string
@@ -37,13 +39,18 @@ interface Campaign {
 }
 
 const STATUS_GROUPS: { status: QuestStatus; label: string }[] = [
+  { status: 'OFFERED', label: 'Asked of you' },
   { status: 'ACTIVE', label: 'Active' },
   { status: 'COMPLETED', label: 'Completed' },
   { status: 'FAILED', label: 'Failed' },
   { status: 'ABANDONED', label: 'Abandoned' },
+  { status: 'LAPSED', label: 'Passed by' },
 ]
 
-const STATUS_BADGE: Record<QuestStatus, string> = {
+/** Asked for, and never taken on. */
+const isAsk = (status: QuestStatus) => status === 'OFFERED' || status === 'LAPSED'
+
+const STATUS_BADGE: Partial<Record<QuestStatus, string>> = {
   ACTIVE: 'text-myth-info bg-myth-info/10 border-myth-info/30',
   COMPLETED: 'text-myth-good bg-myth-good/10 border-myth-good/30',
   FAILED: 'text-myth-danger bg-myth-danger/10 border-myth-danger/30',
@@ -67,6 +74,7 @@ export default function QuestsPage() {
   const [quests, setQuests] = useState<Quest[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [traced, setTraced] = useState<Record<string, boolean>>({})
 
   useEffect(() => {
     if (!isAuthenticated()) {
@@ -142,7 +150,7 @@ export default function QuestsPage() {
         {quests.length === 0 ? (
           <EmptyState
             title="No quests yet"
-            description="Quests appear here once one's given to the party in a scene"
+            description="They come from the people you meet, and from people who hear of you and need help"
           />
         ) : (
           <div className="space-y-8">
@@ -165,9 +173,11 @@ export default function QuestsPage() {
                         <div key={quest.id} className="py-5 first:pt-0">
                           <div className="mb-2 flex items-start justify-between gap-4">
                             <h3 className={`${fontDisplay.className} text-lg font-semibold text-myth-ink`}>{quest.name}</h3>
-                            <span className={`text-xs font-medium border rounded px-2 py-1 whitespace-nowrap ${STATUS_BADGE[quest.status]}`}>
-                              {quest.status.charAt(0) + quest.status.slice(1).toLowerCase()}
-                            </span>
+                            {STATUS_BADGE[quest.status] && (
+                              <span className={`text-xs font-medium border rounded px-2 py-1 whitespace-nowrap ${STATUS_BADGE[quest.status]}`}>
+                                {quest.status.charAt(0) + quest.status.slice(1).toLowerCase()}
+                              </span>
+                            )}
                           </div>
 
                           <p className="mb-3 whitespace-pre-wrap text-sm leading-relaxed text-myth-ink-muted">
@@ -176,7 +186,7 @@ export default function QuestsPage() {
 
                           {quest.objective && (
                             <p className="mb-1 text-sm text-myth-ink-muted">
-                              <span className="text-myth-ink-faint">Objective: </span>{quest.objective}
+                              <span className="text-myth-ink-faint">{isAsk(quest.status) ? 'What they want: ' : 'Objective: '}</span>{quest.objective}
                             </p>
                           )}
                           {quest.givenBy && (
@@ -184,13 +194,25 @@ export default function QuestsPage() {
                               {quest.giverPortraitUrl && (
                                 <CharacterAvatar name={quest.givenBy} imageUrl={quest.giverPortraitUrl} size="sm" />
                               )}
-                              <p><span className="text-myth-ink-faint">Given by: </span>{quest.givenBy}</p>
+                              <p><span className="text-myth-ink-faint">{isAsk(quest.status) ? 'Asked by: ' : 'Given by: '}</span>{quest.givenBy}</p>
                             </div>
                           )}
                           {quest.reward && (
                             <p className="mb-1 text-sm text-myth-ink-muted">
-                              <span className="text-myth-ink-faint">Reward: </span>{quest.reward}
+                              <span className="text-myth-ink-faint">{isAsk(quest.status) ? 'What they can give: ' : 'Reward: '}</span>{quest.reward}
                             </p>
+                          )}
+
+                          {quest.because && (
+                            <details className="mb-1 text-sm text-myth-ink-muted" onToggle={(e) => { const { open } = e.currentTarget; setTraced((was) => ({ ...was, [quest.id]: open })) }}>
+                              <summary className="flex min-h-[44px] cursor-pointer items-center hover:text-myth-ink">
+                                <span><span className="text-myth-ink-faint">Because: </span><span className="underline decoration-dotted underline-offset-4">{quest.because.text}</span></span>
+                              </summary>
+                              {traced[quest.id] && <EventTrace campaignId={campaignId} eventId={quest.because.eventId} className="" />}
+                            </details>
+                          )}
+                          {quest.status === 'OFFERED' && (
+                            <p className="mt-2 text-sm italic text-myth-ink-faint">Say yes, say no or ask for more in a scene. They will not wait forever.</p>
                           )}
 
                           {lastBeat && (

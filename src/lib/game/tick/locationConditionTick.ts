@@ -29,7 +29,7 @@ const REBUILD_RECOVERY = 2
 const REBUILD_COST = 1
 // The bottom of the STABLE band: the point where a place counts as back on
 // its feet. The same bar migrationTick calls a viable place to live.
-const STABLE_MIN = 50
+export const STABLE_MIN = 50
 
 /**
  * Pure: which places are being rebuilt this turn, as location id to owner

@@ -25,6 +25,7 @@ import { tellOfDeaths } from '@/lib/notifications/death-notices'
 import { tellOfFavors } from '@/lib/notifications/favor-notices'
 import { tellOfBrokenWords } from '@/lib/notifications/pledge-notices'
 import { tellOfLaws } from '@/lib/notifications/law-notices'
+import { tellOfOffers } from '@/lib/notifications/offer-notices'
 import { sendWorldDigest } from '@/lib/notifications/world-digest'
 import { buildChronicleNarrationInput, deriveChronicleGlance } from './chronicleContext'
 import { generateChronicleNarration } from '@/lib/ai/chronicleNarration'
@@ -257,6 +258,7 @@ export async function runWorldTurn(campaignId: string) {
     await tellLeaders(campaignId, tickChanges)
     await tellOfLeverage(campaignId)
     await tellOfLaws(campaignId, tickChanges)
+    await tellOfOffers(campaignId, tickChanges)
     await tellOfBrokenWords(campaignId)
     await tellOfFavors(campaignId, tickChanges)
     // A resumed turn told them the first time round.

@@ -12,6 +12,8 @@ import { getUser } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { visibleTo } from '@/lib/api/visibility'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
+import { buildWorldEventFog } from '@/lib/api/worldEventFog'
+import { getTraceEvent, tellEvents } from '@/lib/game/eventTrace'
 
 export async function GET(
   request: NextRequest,
@@ -53,9 +55,16 @@ export async function GET(
       : []
     const portraitById = new Map(givers.map((g) => [g.id, g.portraitUrl]))
 
+    // What raised it, where the viewer may know of it.
+    const causeIds = quests.flatMap((q) => q.causeEventId ?? [])
+    const isVisible = causeIds.length ? await buildWorldEventFog(campaignId, membership.role) : () => false
+    const causes = (await Promise.all(causeIds.map((id) => getTraceEvent(campaignId, id)))).flatMap((e) => (e && isVisible(e) ? [e] : []))
+    const because = new Map((await tellEvents(campaignId, membership.role, causes)).map((step) => [step.id, step.text]))
+
     return NextResponse.json({
-      quests: quests.map((q) => ({
+      quests: quests.map(({ needKind: _kind, needTargetId: _target, offeredTurn: _turn, causeEventId, ...q }) => ({
         ...q,
+        because: causeEventId && because.has(causeEventId) ? { eventId: causeEventId, text: because.get(causeEventId) } : null,
         giverPortraitUrl: (q.givenByNpcId && portraitById.get(q.givenByNpcId)) || null,
       })),
     })

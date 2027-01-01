@@ -8,6 +8,8 @@ import { CommandPaletteProvider } from '@/contexts/CommandPaletteContext'
 import { ErrorHandlerInit } from './ErrorHandlerInit'
 import { NativePushBridge } from './NativePushBridge'
 import { OrientationGate } from '@/components/tutorial/OrientationGate'
+import { WhatsNewGate } from '@/components/releases/WhatsNewGate'
+import { RELEASE_NOTES } from '@/lib/releases/releaseNotes'
 import { getAppUrl } from '@/lib/appUrl'
 import { fontDisplay, fontSans, fontMono } from '@/lib/fonts'
 import { THEME_INIT_SCRIPT } from '@/lib/theme'
@@ -105,6 +107,7 @@ export default function RootLayout({
             signed out, so /login and /signup are unaffected without a
             route allowlist. */}
         <OrientationGate />
+        <WhatsNewGate latest={RELEASE_NOTES[0].id} />
         <CommandPaletteProvider>
           <main className="w-full px-4 py-8">
             {children}

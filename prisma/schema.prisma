@@ -249,6 +249,10 @@ model User {
   // a flash of the overlay while the fetch is in flight.
   orientationSeenAt DateTime?
 
+  // The newest release note this user has been shown (an id from
+  // lib/releases/releaseNotes.ts). Null means none yet.
+  lastUpdateSeen String?
+
   // Account security: email verification + password reset.
   // Tokens are UUIDs looked up via findFirst on plain indexes — not
   // @unique, because prisma db push conservatively flags adding a unique

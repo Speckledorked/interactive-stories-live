@@ -46,13 +46,15 @@ export function DiceTray({ rolls }: { rolls: ShownRoll[] }) {
     setReduce(mq.matches)
   }, [])
 
+  // The same rolls are read again while a turn is told. Only new ones tumble.
+  const which = rolls.map((roll) => roll.id).join()
   useEffect(() => {
     setReady(false)
-    if (rolls.length === 0) return
+    if (!which) return
     if (reduce) { setReady(true); return }
     const t = window.setTimeout(() => setReady(true), 1100)
     return () => window.clearTimeout(t)
-  }, [rolls, reduce])
+  }, [which, reduce])
 
   if (rolls.length === 0) return null
 

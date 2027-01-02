@@ -162,6 +162,8 @@ export const GENERATED_COLUMN_FLOWS: DataFlow[] = [
       'src/lib/ai/originCard.ts': 'consume',
       // Which rank each origin card begins at, and the cards as players pick them.
       'src/lib/game/cardStarts.ts': 'consume',
+      // What a rank is built on, offered to be tapped.
+      'src/lib/game/rankPowers.ts': 'consume',
       'src/app/api/campaigns/[id]/archetypes/route.ts': 'consume',
       // The creation wizard's established-start section: the campaign page
       // hands the track down as a prop, and the form renders the rank picker

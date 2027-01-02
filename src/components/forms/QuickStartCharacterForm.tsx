@@ -36,10 +36,12 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SpinnerBlock } from '@/components/ui/spinner'
 import { authenticatedFetch } from '@/lib/clientAuth'
+import { PowerChoices } from '@/components/character/PowerChoices'
 import { addCards, loadArchetypes, waitForCards } from '@/lib/clientArchetypes'
 import {
   archetypeLoadout,
   isQuickStartable,
+  withPower,
   type ArchetypeCard,
 } from '@/lib/game/archetypeLoadout'
 
@@ -197,8 +199,8 @@ export default function QuickStartCharacterForm({
         {archetypes.map((card) => {
           const chosen = card.id === chosenId
           return (
+            <div key={card.id}>
             <button
-              key={card.id}
               type="button"
               onClick={() => setChosenId(card.id)}
               aria-pressed={chosen}
@@ -212,6 +214,17 @@ export default function QuickStartCharacterForm({
               <p className="mt-1 text-sm leading-relaxed text-myth-ink-muted">{card.description}</p>
               {card.startsAs && <p className="mt-1.5 text-xs italic text-myth-ink-muted">{card.startsAs}</p>}
             </button>
+            {chosen && card.powers && card.powers.length > 1 && (
+              <div className="px-1 py-3">
+                <PowerChoices
+                  label="One is chosen for you. Tap another if it suits them better."
+                  options={card.powers}
+                  value={card.powerId ?? null}
+                  onChange={(id) => setArchetypes((cards) => cards.map((c) => (c.id === card.id ? withPower(c, id) : c)))}
+                />
+              </div>
+            )}
+            </div>
           )
         })}
         {another && (

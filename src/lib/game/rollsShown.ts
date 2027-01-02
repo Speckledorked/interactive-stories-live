@@ -1,4 +1,4 @@
-// The latest persisted rolls of a scene, as this viewer may see them.
+// The persisted rolls of the turn on screen, as this viewer may see them.
 
 import { prisma } from '@/lib/prisma'
 import { isCampaignAdmin, type CampaignRole } from '@/lib/api/visibility'
@@ -11,16 +11,20 @@ export async function rollsShownFor(
 ): Promise<ShownRoll[] | null> {
   const scene = await prisma.scene.findUnique({
     where: { id: sceneId },
-    select: { campaignId: true },
+    select: { campaignId: true, status: true, currentExchange: true },
   })
   if (!scene || scene.campaignId !== campaignId) return null
 
   const actions = await prisma.playerAction.findMany({
-    where: { sceneId, rollMade: { not: null } },
-    select: { rollMade: true, exchangeNumber: true },
+    where: { sceneId },
+    select: { rollMade: true, exchangeNumber: true, status: true },
   })
-  const latest = actions.reduce((most, a) => Math.max(most, a.exchangeNumber ?? 0), -1)
-  const rollIds = actions.filter((a) => (a.exchangeNumber ?? 0) === latest).map((a) => a.rollMade!)
+  // The turn being decided, or else the last one told. Often nobody rolled in
+  // it, and then there are no dice: never the ones from a turn before.
+  const exchange = scene.status === 'RESOLVING'
+    ? scene.currentExchange ?? 0
+    : actions.reduce((most, a) => (a.status === 'resolved' ? Math.max(most, a.exchangeNumber ?? 0) : most), -1)
+  const rollIds = actions.flatMap((a) => (a.rollMade && (a.exchangeNumber ?? 0) === exchange ? [a.rollMade] : []))
 
   const [moves, saves] = await Promise.all([
     rollIds.length === 0
@@ -46,11 +50,7 @@ export async function rollsShownFor(
     }),
   ])
 
-  const exchange = latest < 0 ? null : latest
-  const death = saves.filter((row) => {
-    const receipt = row.receipt as { exchange?: number } | null
-    return exchange === null || receipt?.exchange === exchange
-  })
+  const death = saves.filter((row) => (row.receipt as { exchange?: number } | null)?.exchange === exchange)
 
   const admin = isCampaignAdmin(viewer.role)
   return [...moves, ...death]

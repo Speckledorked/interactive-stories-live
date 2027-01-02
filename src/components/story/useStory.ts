@@ -6,7 +6,7 @@
 import type { StoryCharacter, StoryScene } from '@/lib/game/activeScene'
 import type { StoryClock } from '@/components/scene/ActiveClocksPanel'
 import type { StoryEvent } from '@/components/scene/RecentTimelinePanel'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { authenticatedFetch, isAuthenticated, getUser, setLastCampaignId } from '@/lib/clientAuth'
 import type { MapData } from '@/lib/maps/map-service'
@@ -121,8 +121,12 @@ export function useStory() {
       .catch(() => {})
   }, [campaignId])
 
+  // Live messages are handled by what was there when the page opened, before
+  // the setting was read, so it is looked up each time.
+  const wantsDice = useRef(false)
+  wantsDice.current = showDiceTray
   const loadRolls = async (sceneId: string) => {
-    if (!showDiceTray) { setShownRolls([]); return }
+    if (!wantsDice.current) { setShownRolls([]); return }
     try {
       const response = await authenticatedFetch(`/api/campaigns/${campaignId}/scenes/${sceneId}/rolls`)
       if (!response.ok) return

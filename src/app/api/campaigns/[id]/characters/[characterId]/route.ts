@@ -16,6 +16,9 @@ import type { GeneratedCalendar } from '@/lib/game/calendar'
 import { summarizeStandings } from '@/lib/game/standing'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
 import { hasBeenInAScene, wordsProblem } from '@/lib/game/ownWords'
+import { parseAdvancementTrack, rankLacks } from '@/lib/game/advancementTrack'
+import { openPowers } from '@/lib/game/cardStarts'
+import { rankChoices } from '@/lib/game/rankPowers'
 import { isWordField } from '@/lib/game/wordLimits'
 import { ensureContactNpcStubs } from '@/lib/wiki/contactNpcStubs'
 
@@ -101,6 +104,12 @@ export async function GET(
     const isAdmin = membership.role === UserRole.ADMIN
     const canEdit = character.userId === user.userId || isAdmin
 
+    const track = parseAdvancementTrack(campaignRow?.advancementTrack)
+    const unlocked = capabilityRows.filter((row) => row.state === 'UNLOCKED')
+    const unsettled = canEdit && rankLacks(track, character.advancementTier, unlocked.map((row) => row.capability.domain))
+      ? rankChoices(track, await openPowers(campaignId), unlocked.map((row) => row.capabilityId))
+      : []
+
     // All campaign members can view any character in the campaign
     // (Editing is still restricted to owner/admin - see PATCH handler)
     return NextResponse.json({
@@ -108,6 +117,7 @@ export async function GET(
       capabilitySummary,
       debtSummary,
       canEdit,
+      ...(unsettled.length > 0 ? { rankChoices: unsettled.map(({ id, name, description }) => ({ id, name, description })) } : {}),
       backstoryAddOnly: canEdit && !isAdmin && (await hasBeenInAScene(campaignId, characterId)),
       promises: [...pledgesForSheet(
         pledgeRows,

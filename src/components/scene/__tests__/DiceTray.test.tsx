@@ -25,6 +25,17 @@ describe('DiceTray', () => {
     expect(screen.queryByText(/= 10/)).toBeNull()
   })
 
+  it('stays settled when the same roll is read again, and tumbles for another', () => {
+    const { rerender } = render(<DiceTray rolls={[roll]} />)
+    act(() => { vi.advanceTimersByTime(1100) })
+    rerender(<DiceTray rolls={[{ ...roll }]} />)
+    expect(screen.getAllByText(/4 and 5/).length).toBeGreaterThan(0)
+    rerender(<DiceTray rolls={[{ ...roll, id: 'r2', dice: [1, 6] }]} />)
+    expect(screen.queryByText(/1 and 6/)).toBeNull()
+    act(() => { vi.advanceTimersByTime(1100) })
+    expect(screen.getByText(/1 and 6/)).toBeTruthy()
+  })
+
   it('skips the tumble when the player prefers reduced motion', async () => {
     window.matchMedia = vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }) as any
     render(<DiceTray rolls={[roll]} />)

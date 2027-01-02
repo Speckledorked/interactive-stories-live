@@ -61,6 +61,30 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     ],
   },
   {
+    id: 'spent-is-spent',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'What you use up comes off your sheet',
+    gist: 'Throw it, drink it or hand it over, and your sheet keeps up with the story.',
+    body: [
+      'Sometimes the story had you throw or use something and your sheet still showed it. When you say you are doing something with a thing you carry, MythOS now checks what became of it.',
+      'Something handed to another player\'s character turns up on their sheet.',
+      'Setting a thing down within reach, or putting it away, does not lose it.',
+    ],
+  },
+  {
+    id: 'premades-come-ready',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'Premade characters come ready',
+    gist: 'Pick a premade character with a rank and the power behind it is chosen already. Tap to change it.',
+    body: [
+      'Where a rank is built on a power, a premade character who holds one now arrives with that power. If you would rather they had another, tap it. There is nothing to type.',
+      'If your character already has a rank and no power, their page now asks which it is. Tap one and it is theirs.',
+      'For a world that was already running, the admin has to press Update this world once.',
+    ],
+  },
+  {
     id: 'write-your-character',
     version: '1.4',
     date: '2027-01-02',

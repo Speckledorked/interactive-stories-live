@@ -6,10 +6,11 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { authenticatedFetch } from '@/lib/clientAuth'
+import { PowerChoices } from '@/components/character/PowerChoices'
 import { addCards, loadArchetypes, waitForCards } from '@/lib/clientArchetypes'
 import { foldStats, gatherStats, statLabelFor, StatKey } from '@/lib/game/statLabels'
 import { IconButton } from '@/components/ui/icon-button'
-import { archetypeLoadout, type ArchetypeCard } from '@/lib/game/archetypeLoadout'
+import { archetypeLoadout, type ArchetypeCard, withPower } from '@/lib/game/archetypeLoadout'
 import { isBeforeRanks, NO_RANK, parseAdvancementTrack, rankLacks, rankless, rankNeedsText, startingTierKey, UNPLACED_TIER_LABEL } from '@/lib/game/advancementTrack'
 import { CONSEQUENCE_LABELS } from '@/lib/game/consequenceLabels'
 import { Textarea } from '@/components/ui/textarea'
@@ -598,6 +599,20 @@ export default function EnhancedCreateCharacterForm({
                     <p className="text-xs text-myth-ink-faint">Build every detail yourself.</p>
                   </button>
                 </div>
+                {selectedArchetype?.powers && selectedArchetype.powers.length > 1 && (
+                  <div className="mt-3">
+                    <PowerChoices
+                      label="One is chosen for you. Tap another if it suits them better."
+                      options={selectedArchetype.powers}
+                      value={selectedArchetype.powerId ?? null}
+                      onChange={(id) => {
+                        const card = withPower(selectedArchetype, id)
+                        setArchetypes((cards) => cards.map((c) => (c.id === card.id ? card : c)))
+                        setStartingCapabilityIds(card.startingCapabilityIds ?? [])
+                      }}
+                    />
+                  </div>
+                )}
                 {anotherCard && (
                   <p role="status" className="mt-2 text-sm italic text-myth-ink-muted">Somebody else is on their way.</p>
                 )}

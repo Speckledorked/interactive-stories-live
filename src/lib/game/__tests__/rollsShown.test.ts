@@ -15,10 +15,10 @@ const db = prisma as any
 
 beforeEach(() => {
   vi.clearAllMocks()
-  db.scene.findUnique.mockResolvedValue({ campaignId: 'camp1' })
+  db.scene.findUnique.mockResolvedValue({ campaignId: 'camp1', status: 'AWAITING_ACTIONS', currentExchange: 3 })
   db.playerAction.findMany.mockResolvedValue([
-    { rollMade: 'r-old', exchangeNumber: 1 },
-    { rollMade: 'r-new', exchangeNumber: 2 },
+    { rollMade: 'r-old', exchangeNumber: 1, status: 'resolved' },
+    { rollMade: 'r-new', exchangeNumber: 2, status: 'resolved' },
   ])
   db.diceRoll.findMany.mockImplementation(async ({ where }: any) => {
     if (where.rollType === 'death_save') return []
@@ -41,6 +41,24 @@ describe('rollsShownFor', () => {
       where: expect.objectContaining({ id: { in: ['r-new'] } }),
     }))
     expect(rolls).toEqual([expect.objectContaining({ id: 'r-new', dice: [5, 4], band: 'full' })])
+  })
+
+  it('shows no dice from a turn before, whether this one is told without a roll or still being decided', async () => {
+    const before = await db.playerAction.findMany()
+    const death = { id: 'd', rollType: 'death_save', dice: [1, 2], modifier: 0, total: 3, outcome: 'miss', description: null, isSecret: false, userId: 'u1', character: { name: 'Kess' }, receipt: { exchange: 2 } }
+    db.diceRoll.findMany.mockImplementation(async ({ where }: any) => (where.rollType === 'death_save' ? [death] : []))
+    const look = () => rollsShownFor('camp1', 'scene1', { userId: 'u1', role: 'PLAYER' })
+    expect(await look()).toHaveLength(1)
+    // Somebody has already acted in the next one.
+    db.playerAction.findMany.mockResolvedValue([...before, { rollMade: null, exchangeNumber: 3, status: 'pending' }])
+    expect(await look()).toHaveLength(1)
+    db.scene.findUnique.mockResolvedValue({ campaignId: 'camp1', status: 'RESOLVING', currentExchange: 3 })
+    expect(await look()).toEqual([])
+    db.scene.findUnique.mockResolvedValue({ campaignId: 'camp1', status: 'AWAITING_ACTIONS', currentExchange: 4 })
+    db.playerAction.findMany.mockResolvedValue([...before, { rollMade: null, exchangeNumber: 3, status: 'resolved' }])
+    db.diceRoll.findMany.mockClear()
+    expect(await look()).toEqual([])
+    expect(db.diceRoll.findMany).toHaveBeenCalledTimes(1)
   })
 
   it('hides a secret roll from everybody but the one who made it', async () => {

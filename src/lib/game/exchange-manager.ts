@@ -2,7 +2,8 @@
 // Phase 16: Exchange-Based Action System for PbtA-style freeform combat
 // Manages action exchanges without strict turn order
 
-import { waitsFor } from './party'
+import { asJson } from './characterData'
+import { roster, waitsFor } from './party'
 import { played } from './present'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
@@ -18,6 +19,12 @@ export interface ExchangeState {
   actionsThisExchange: number
   timestamp: Date
 }
+
+/** Null until a scene's first action. */
+const savedState = (scene: { exchangeState: Prisma.JsonValue }) => scene.exchangeState as unknown as ExchangeState | null
+
+/** An action with who took it. */
+export type ExchangeAction = Prisma.PlayerActionGetPayload<{ include: { character: true; user: true } }>
 
 /**
  * Action Priority for complex exchanges
@@ -84,7 +91,7 @@ export class ExchangeManager {
       where: { id: this.sceneId },
       data: {
         currentExchange: currentExchangeNumber,
-        exchangeState: exchangeState as any
+        exchangeState: asJson(exchangeState)
       }
     })
 
@@ -136,7 +143,7 @@ export class ExchangeManager {
         data: { exchangeNumber }
       })
 
-      const currentState = (liveScene.exchangeState as any as ExchangeState) || {
+      const currentState = savedState(liveScene) || {
         playersActed: [],
         exchangeNumber,
         isComplete: false,
@@ -157,7 +164,7 @@ export class ExchangeManager {
 
       const result = await prisma.scene.updateMany({
         where: { id: this.sceneId, updatedAt: liveScene.updatedAt },
-        data: { exchangeState: currentState as any }
+        data: { exchangeState: asJson(currentState) }
       })
 
       if (result.count > 0) {
@@ -218,15 +225,14 @@ export class ExchangeManager {
       return false
     }
 
-    const currentState = scene.exchangeState as any as ExchangeState
+    const currentState = savedState(scene)
 
     if (!currentState) {
       return true // No exchange state, can resolve
     }
 
     // Get active characters in this scene
-    const participants = scene.participants as any
-    const joined: string[] = participants?.characterIds || []
+    const joined = roster(scene).characterIds ?? []
     // The dead, the departed and anybody who is down are not waited for.
     const activeCharacterIds = waitsFor(scene.campaign.characters.filter((c) => joined.includes(c.id))).map((c) => c.id)
 
@@ -302,7 +308,7 @@ export class ExchangeManager {
       throw new Error('Scene not found')
     }
 
-    const currentState = (scene.exchangeState as any as ExchangeState) || {
+    const currentState = savedState(scene) || {
       playersActed: [],
       // See the comment in recordAction() — `?? 0` (not `|| 1`) to
       // preserve a legitimate exchange 0.
@@ -325,7 +331,7 @@ export class ExchangeManager {
     await db.scene.update({
       where: { id: this.sceneId },
       data: {
-        exchangeState: currentState as any
+        exchangeState: asJson(currentState)
       }
     })
   }
@@ -333,7 +339,7 @@ export class ExchangeManager {
   /**
    * Get actions organized by priority for complex exchange resolution
    */
-  async getActionsByPriority(): Promise<Record<ActionPriority, any[]>> {
+  async getActionsByPriority(): Promise<Record<ActionPriority, ExchangeAction[]>> {
     const actions = await prisma.playerAction.findMany({
       where: {
         sceneId: this.sceneId,
@@ -359,7 +365,7 @@ export class ExchangeManager {
     })
 
     // Group by priority
-    const grouped: Record<ActionPriority, any[]> = {
+    const grouped: Record<ActionPriority, ExchangeAction[]> = {
       [ActionPriority.IMMEDIATE_COMBAT]: [],
       [ActionPriority.MOVEMENT]: [],
       [ActionPriority.SOCIAL]: [],
@@ -460,7 +466,7 @@ export class ExchangeManager {
       throw new Error('Scene not found')
     }
 
-    const currentState = (scene.exchangeState as any as ExchangeState) || {
+    const currentState = savedState(scene) || {
       playersActed: [],
       // See the comment in recordAction() — `?? 0` (not `|| 1`) to
       // preserve a legitimate exchange 0.
@@ -471,8 +477,7 @@ export class ExchangeManager {
       timestamp: new Date()
     }
 
-    const participants = scene.participants as any
-    const totalPlayers = participants?.characterIds?.length || 0
+    const totalPlayers = roster(scene).characterIds?.length ?? 0
 
     return {
       exchangeNumber: currentState.exchangeNumber,

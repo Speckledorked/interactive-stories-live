@@ -31,7 +31,8 @@ import { proficiencyBand, ProficiencyBand } from './capabilities'
 import { effectiveStandingModifier } from './standing'
 import { crimesHere, lawBinds } from './laws'
 import { checkCorruptionGate } from './corruptionGates'
-import { conditionStatModifier } from './harm'
+import { dataOf } from './characterData'
+import { conditionStatModifier, parseHarmState } from './harm'
 import { gatherStats, governingStat, statLabelFor, statsForPrompt, type StatKey, type StoredStatLabels } from './statLabels'
 import { reflectedRapportModifier, describeReflectedRapport } from './socialTies'
 import { TIE_INCLUDE, npcTies } from './tieGraph'
@@ -574,7 +575,7 @@ export function computeMechanics(
   // someone and genuinely hurts you talking to them, and a single
   // undirected number could express neither.
   const conditionStatMod = conditionStatModifier(
-    (character.conditions as any[] | null)?.map((c) => ({ ...c, statModifiers: gatherStats(c?.statModifiers, context.statLabels) })) as any,
+    character.conditions?.map((c) => ({ ...c, statModifiers: gatherStats(c?.statModifiers, context.statLabels) })),
     statKey
   )
 
@@ -687,7 +688,7 @@ export interface DroppedClassification {
 }
 
 export function parseClassifications(
-  raw: any,
+  raw: unknown,
   actionCount: number,
   // The real rosters this campaign has. Omitted means "don't re-verify",
   // which is the right degradation for callers with no roster to check
@@ -1120,8 +1121,8 @@ async function rollActions(
       moveFlavorRows.map(m => [m.baseMoveKey as string, { name: m.name, outcomes: sanitizeMoveOutcomes(m.outcomes) }])
     )
     const characters: CharacterForRoll[] = characterRows.map(c => {
-      const perks = ((c.perks as any) || []) as Array<{ id: string; name: string; description: string }>
-      const moves = ((c.moves as any) || []) as Array<{ id: string; name: string; trigger: string }>
+      const perks = dataOf(c, 'perks') ?? []
+      const moves = dataOf(c, 'moves') ?? []
       const signatures: SignatureForRoll[] = [
         // A perk has no separate trigger field — its own description IS
         // the trigger text (e.g. "+1 forward when you have time to
@@ -1133,13 +1134,13 @@ async function rollActions(
       return {
         id: c.id,
         name: c.name,
-        stats: (c.stats as Record<string, number> | null) || null,
+        stats: dataOf(c, 'stats'),
         harm: c.harm,
         corruption: c.corruption,
-        pendingBargainOffer: (c.pendingBargain as any)?.offer || null,
-        capabilities: c.capabilities as any,
-        relationships: (c.relationships as any) || null,
-        conditions: ((c.conditions as any)?.conditions || []) as Array<{ rollModifier?: number }>,
+        pendingBargainOffer: dataOf(c, 'pendingBargain')?.offer || null,
+        capabilities: c.capabilities,
+        relationships: dataOf(c, 'relationships'),
+        conditions: parseHarmState(c.conditions).conditions,
         signatures,
         currentZone: c.currentZone,
         zoneMetadata: c.zoneMetadata,

@@ -3,15 +3,14 @@
 // two builders (a relevance-filtered one for large campaigns, a full one
 // for small campaigns), moved out of worldState.ts's original single file.
 
+import type { Character, Faction, NPC } from '@prisma/client'
 import { theDead } from './theDead'
+import { dataOf } from '@/lib/game/characterData'
 import { played, theDeparted } from '@/lib/game/present'
 import { betweenScenes } from '@/lib/downtime/betweenScenes'
 import { RULE_FOR_PROMPT } from './factionRuleForPrompt'
 import { pactsForPrompt } from '@/lib/game/pacts'
-import { NPC_PLEDGE_SELECT } from '@/lib/game/npcPledges'
-import { PLEDGE_SELECT } from '@/lib/game/pledges'
 import { loadPledgeNews } from '@/lib/game/pledgeNews'
-import { WAR_ARMIES_FOR_PROMPT } from './armiesForPrompt'
 import { loadPlacesForPrompt } from './placesForPrompt'
 import { loadWarOrigins } from '@/lib/game/warOrigins'
 import { prisma } from '@/lib/prisma'
@@ -23,6 +22,8 @@ import {
   MAX_NPCS_IN_PROMPT,
   MAX_FACTIONS_IN_PROMPT,
   MAX_QUESTS_IN_PROMPT,
+  CHARACTER_FOR_PROMPT,
+  WAR_FOR_PROMPT,
   mapCharactersForPrompt,
   mapNpcsForPrompt,
   mapFactionsForPrompt,
@@ -62,6 +63,9 @@ export const RECENT_WITNESS_WINDOW_TURNS = 300
 // large, never for one within the simulation's normal design envelope.
 const NPC_QUERY_BACKSTOP = 500
 const FACTION_QUERY_BACKSTOP = 200
+
+/** The rows a summary was made from, for whoever needs more than it says. */
+export interface SummaryEntities { characters: Character[]; npcs: NPC[]; factions: Faction[] }
 
 /**
  * Shared between both builders below. Scoped to `characterIds` only — a
@@ -184,7 +188,7 @@ export async function buildOptimizedWorldSummary(
   participantCharacterIds?: string[] | null,
   /** The scene's text, so whoever is in it is described however minor they are. */
   sceneText = ''
-): Promise<{ worldSummary: AIGMRequest['world_summary'], entities: { characters: any[], npcs: any[], factions: any[] } }> {
+): Promise<{ worldSummary: AIGMRequest['world_summary'], entities: SummaryEntities }> {
   console.log('🎯 Building optimized world summary with location filtering')
 
   // Get optimized context from context manager
@@ -198,22 +202,7 @@ export async function buildOptimizedWorldSummary(
     }),
     prisma.character.findMany({
       where: { campaignId, isAlive: true, ...played(campaignId) },
-      include: {
-        user: { select: { email: true } },
-        // Knowledge-relative sheet: what each character knows exists /
-        // can do — the prompt gates narration on this per character.
-        capabilities: { include: { capability: true } },
-        // Debt economy: open favors are leverage the AI should play with.
-        // #221: bounded and ordered most-recent-first — a debt-heavy
-        // campaign was an unbounded prompt-growth risk with no cap at all.
-        debts: { where: { status: 'OUTSTANDING' }, orderBy: { createdAt: 'desc' }, take: 20 },
-        pledges: { where: { status: { in: ['OPEN', 'BROKEN', 'FAILED'] } }, orderBy: { createdAt: 'desc' }, take: 40, select: PLEDGE_SELECT },
-        promisedTo: { where: { status: { in: ['OPEN', 'BROKEN'] } }, orderBy: { createdAt: 'desc' }, take: 20, select: NPC_PLEDGE_SELECT },
-        // Faction standing: social position, shown qualitatively.
-        factionStandings: {
-          include: { faction: { select: { name: true, isActive: true, isDiscovered: true } } }
-        }
-      }
+      include: CHARACTER_FOR_PROMPT,
     }),
     prisma.nPC.findMany({ where: { campaignId }, orderBy: { importance: 'desc' }, take: NPC_QUERY_BACKSTOP }),
     prisma.faction.findMany({ where: { campaignId }, orderBy: [{ leaderCharacterId: { sort: 'asc', nulls: 'last' } }, { threatLevel: 'desc' }], take: FACTION_QUERY_BACKSTOP, include: RULE_FOR_PROMPT }),
@@ -228,7 +217,7 @@ export async function buildOptimizedWorldSummary(
     // existence isn't leaked just because it joined a known war.
     prisma.war.findMany({
       where: { campaignId, status: 'ESCALATING' },
-      include: { participants: { include: { faction: { select: { id: true, isDiscovered: true } } } }, armies: WAR_ARMIES_FOR_PROMPT }
+      include: WAR_FOR_PROMPT
     }),
     // Open quests, so the AI advances/closes them instead of forgetting
     // or duplicating them (quest_changes in world_updates).
@@ -282,7 +271,7 @@ export async function buildOptimizedWorldSummary(
 
   // Filter factions: only include active threats (4-5/5) or those mentioned in character consequences
   const characterConsequences = promptCharacters.flatMap(c => {
-    const cons = c.consequences as any
+    const cons = dataOf(c, 'consequences')
     // ACTIVE only. A resolved threat that keeps feeding the prompt is a
     // threat the fiction never actually let the character out from under.
     return [
@@ -410,7 +399,7 @@ CAMPAIGN OVERVIEW (${summary.campaignPhase} phase, ${summary.totalScenes} scenes
 
     // Use compressed timeline from context manager
     recent_timeline_events: compressedTimeline
-  } as any
+  }
 
   // Return both world summary and entities for reuse in memory retrieval.
   // clampPromptStrings applies only to worldSummary — the prompt-bound half.
@@ -441,7 +430,7 @@ export async function buildWorldSummaryForAI(
   participantCharacterIds?: string[] | null,
   /** The scene's text, so whoever is in it is described however minor they are. */
   sceneText = ''
-): Promise<{ worldSummary: AIGMRequest['world_summary'], entities: { characters: any[], npcs: any[], factions: any[] } }> {
+): Promise<{ worldSummary: AIGMRequest['world_summary'], entities: SummaryEntities }> {
   console.log('📊 Building world summary for campaign:', campaignId)
 
   // Fetch all relevant data in parallel for speed
@@ -461,19 +450,7 @@ export async function buildWorldSummaryForAI(
     prisma.worldMeta.findUnique({ where: { campaignId } }),
     prisma.character.findMany({
       where: { campaignId, isAlive: true, ...played(campaignId) },
-      include: {
-        user: { select: { email: true } },
-        // Knowledge-relative sheet — see the optimized builder above.
-        capabilities: { include: { capability: true } },
-        // Debt economy — see the optimized builder above. #221: same bound.
-        debts: { where: { status: 'OUTSTANDING' }, orderBy: { createdAt: 'desc' }, take: 20 },
-        pledges: { where: { status: { in: ['OPEN', 'BROKEN', 'FAILED'] } }, orderBy: { createdAt: 'desc' }, take: 40, select: PLEDGE_SELECT },
-        promisedTo: { where: { status: { in: ['OPEN', 'BROKEN'] } }, orderBy: { createdAt: 'desc' }, take: 20, select: NPC_PLEDGE_SELECT },
-        // Faction standing — see the optimized builder above.
-        factionStandings: {
-          include: { faction: { select: { name: true, isActive: true, isDiscovered: true } } }
-        }
-      }
+      include: CHARACTER_FOR_PROMPT,
     }),
     prisma.nPC.findMany({ where: { campaignId }, orderBy: { importance: 'desc' }, take: NPC_QUERY_BACKSTOP }),
     prisma.faction.findMany({ where: { campaignId }, orderBy: [{ leaderCharacterId: { sort: 'asc', nulls: 'last' } }, { threatLevel: 'desc' }], take: FACTION_QUERY_BACKSTOP, include: RULE_FOR_PROMPT }),
@@ -494,7 +471,7 @@ export async function buildWorldSummaryForAI(
     // participants for ally counts (see wars mapping below).
     prisma.war.findMany({
       where: { campaignId, status: 'ESCALATING' },
-      include: { participants: { include: { faction: { select: { id: true, isDiscovered: true } } } }, armies: WAR_ARMIES_FOR_PROMPT }
+      include: WAR_FOR_PROMPT
     }),
     // Open quests, so the AI advances/closes them instead of forgetting
     // or duplicating them (quest_changes in world_updates).
@@ -589,7 +566,7 @@ export async function buildWorldSummaryForAI(
     // only include discovered factions.
     wars: mapWarsForPrompt(activeWars, factions, discoveredFactionIds, simTurn(worldMeta.simulationTurn), await loadWarOrigins(campaignId, activeWars)),
     pacts: await pactsForPrompt(prisma, campaignId, worldMeta.simulationTurn),
-  } as any
+  }
 
   // Return both world summary and entities for reuse in memory retrieval.
   // See the sibling builder above for why only worldSummary is clamped.

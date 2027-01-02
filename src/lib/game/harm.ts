@@ -569,7 +569,7 @@ export function applyRecurringHarm(
 export const CONDITION_STAT_MOD_BOUND = 2
 
 export function conditionStatModifier(
-  conditions: Condition[] | null | undefined,
+  conditions: Array<Pick<Condition, 'statModifiers'>> | null | undefined,
   statKey: string
 ): number {
   if (!Array.isArray(conditions)) return 0

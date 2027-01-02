@@ -40,7 +40,7 @@ import {
   PermanentInjury,
   ResolvedCondition
 } from '../harm'
-import { resolveArmorValue } from '../inventory'
+import { resolveArmorValue, type CharacterInventory } from '../inventory'
 import { parseKnowledgeState, addKnownConcept, removeKnownConcept } from '../knowledge'
 import { applyCapabilityChanges } from '../capabilities'
 import { sceneWorldChange } from './sceneWorldEvents'
@@ -54,7 +54,7 @@ import { checkCorruptionGate, hasCorruptionGate, describeRefusal } from '../corr
 import { checkConditionGate, describeConditionRefusal } from '../conditionGates'
 import { applyConditionTemplate, stabilizeCharacter } from '../harm'
 import { applyGrantBudget, rarityPoints } from '../itemValue'
-import { itemIndex, settleLosses, SLOTS } from '../possessions'
+import { itemIndex, settleLosses, SLOTS, type Equipment, type Slot } from '../possessions'
 import { clampGoldDelta, applyGoldDelta, spendGold } from '../economy'
 import { normalizeConsequenceList, addRecord, retireAt } from '../consequenceRecords'
 import { appendBoundedProse, MAX_CHARACTER_DESCRIPTION_CHARS } from '../textAppend'
@@ -67,6 +67,7 @@ import {
 import { classifyStressEvents, decideStressDrift, StressSignal } from '../stress'
 import type { ActionMechanics } from '../resolution'
 import { recordStateMutation } from '../stateMutation'
+import { asJson, dataOf, type Consequences, type Resources } from '../characterData'
 import { resolveTierKey, tierProgress, type AdvancementTrack } from '../advancementTrack'
 
 type Db = Prisma.TransactionClient
@@ -75,8 +76,8 @@ type EquipmentSlotChange = NonNullable<NonNullable<PcChange['changes']['equipmen
 
 /** The add/replace/remove shape shared by the weapon/armor/misc equipment slots. */
 function applyEquipmentSlotChange(
-  currentEquipment: Record<string, string>,
-  slot: 'weapon' | 'armor' | 'misc',
+  currentEquipment: Equipment,
+  slot: Slot,
   change: EquipmentSlotChange,
   characterName: string,
   emoji: string
@@ -107,16 +108,16 @@ function applyEquipmentSlotChange(
  * shortest containing entry is the most specific one rather than an
  * incidentally longer entry that happens to quote the same phrase.
  */
-export function findConsequenceToRemove(
-  consequences: Record<string, unknown>,
+export function findConsequenceToRemove<K extends string>(
+  consequences: Partial<Record<K, unknown>>,
   toRemove: string
-): { key: string; index: number; matched: string } | null {
+): { key: K; index: number; matched: string } | null {
   const needle = toRemove.trim().toLowerCase()
   if (!needle) return null
 
-  let fallback: { key: string; index: number; matched: string } | null = null
+  let fallback: { key: K; index: number; matched: string } | null = null
 
-  for (const key of Object.keys(consequences)) {
+  for (const key of Object.keys(consequences) as K[]) {
     // Search the NORMALIZED list, because the normalized list is what the
     // caller retires into. Searching the raw array returned an index that
     // counted entries normalization drops (blank strings, non-records, a
@@ -174,9 +175,11 @@ export function findConsequenceToRemove(
 function buildCharacterWorldChanges(
   campaignId: string,
   character: Character,
-  updateData: Record<string, any>,
+  written: Prisma.CharacterUncheckedUpdateInput,
   reason: string
 ): WorldChange[] {
+  // Every value here was set outright, never as an increment.
+  const updateData = written as Character
   const changes: WorldChange[] = []
   const push = (
     field: string,
@@ -188,59 +191,58 @@ function buildCharacterWorldChanges(
   }
 
   if ('currentLocation' in updateData) {
-    push('location', character.currentLocation || '(unknown)', updateData.currentLocation)
+    push('location', character.currentLocation || '(unknown)', updateData.currentLocation ?? '(unknown)')
   }
   if ('harm' in updateData && (character.harm ?? 0) !== updateData.harm) {
     push('harm', character.harm ?? 0, updateData.harm)
   }
   if ('conditions' in updateData) {
     const priorNames = parseHarmState(character.conditions).conditions.map(c => c.name).join(', ') || '(none)'
-    const nextNames = (updateData.conditions?.conditions || []).map((c: Condition) => c.name).join(', ') || '(none)'
+    const nextNames = parseHarmState(updateData.conditions).conditions.map(c => c.name).join(', ') || '(none)'
     if (priorNames !== nextNames) push('conditions', priorNames, nextNames)
   }
   if ('isAlive' in updateData) {
     push('isAlive', character.isAlive ? 'alive' : 'deceased', updateData.isAlive ? 'alive' : 'deceased', 'MAJOR')
   }
   if ('advancementTier' in updateData) {
-    push('advancementTier', character.advancementTier || '(unranked)', updateData.advancementTier, 'MAJOR')
+    push('advancementTier', character.advancementTier || '(unranked)', updateData.advancementTier ?? '(unranked)', 'MAJOR')
   }
   if ('corruption' in updateData && (character.corruption ?? 0) !== updateData.corruption) {
     push('corruption', character.corruption ?? 0, updateData.corruption)
   }
   if ('knownConcepts' in updateData) {
     const priorCount = parseKnowledgeState(character.knownConcepts).concepts.length
-    const nextLabels = (updateData.knownConcepts?.concepts || []).map((c: any) => c.label).join('; ') || '(none)'
+    const nextLabels = parseKnowledgeState(updateData.knownConcepts).concepts.map(c => c.label).join('; ') || '(none)'
     push('knownConcepts', `${priorCount} known`, nextLabels)
   }
   if ('consequences' in updateData) {
-    const summarize = (c: any) =>
+    const summarize = (c: Consequences | null) =>
       `${(c?.enemies || []).length} enemies, ${(c?.longTermThreats || []).length} threats`
-    const prior = summarize(character.consequences)
-    const next = summarize(updateData.consequences)
+    const prior = summarize(dataOf(character, 'consequences'))
+    const next = summarize(dataOf(updateData, 'consequences'))
     if (prior !== next) push('consequences', prior, next)
   }
   if ('appearance' in updateData) {
-    push('appearance', character.appearance || '(none)', updateData.appearance)
+    push('appearance', character.appearance || '(none)', updateData.appearance ?? '(none)')
   }
   if ('personality' in updateData) {
-    push('personality', character.personality || '(none)', updateData.personality)
+    push('personality', character.personality || '(none)', updateData.personality ?? '(none)')
   }
   if ('equipment' in updateData) {
-    const summarize = (e: any) => `weapon: ${e?.weapon || 'none'}, armor: ${e?.armor || 'none'}, misc: ${e?.misc || 'none'}`
-    const prior = summarize(character.equipment)
-    const next = summarize(updateData.equipment)
+    const summarize = (e: Equipment | null) => `weapon: ${e?.weapon || 'none'}, armor: ${e?.armor || 'none'}, misc: ${e?.misc || 'none'}`
+    const prior = summarize(dataOf(character, 'equipment'))
+    const next = summarize(dataOf(updateData, 'equipment'))
     if (prior !== next) push('equipment', prior, next)
   }
   if ('inventory' in updateData) {
-    const count = (i: any) => (i?.items || []).length
-    const priorCount = count(character.inventory)
-    const nextCount = count(updateData.inventory)
+    const priorCount = dataOf(character, 'inventory')?.items?.length ?? 0
+    const nextCount = dataOf(updateData, 'inventory')?.items?.length ?? 0
     if (priorCount !== nextCount) push('inventory', `${priorCount} items`, `${nextCount} items`)
   }
   if ('resources' in updateData) {
-    const summarize = (r: any) => `${r?.gold ?? 0} gold, ${(r?.contacts || []).length} contacts`
-    const prior = summarize(character.resources)
-    const next = summarize(updateData.resources)
+    const summarize = (r: Resources | null) => `${r?.gold ?? 0} gold, ${(r?.contacts || []).length} contacts`
+    const prior = summarize(dataOf(character, 'resources'))
+    const next = summarize(dataOf(updateData, 'resources'))
     if (prior !== next) push('resources', prior, next)
   }
 
@@ -447,8 +449,8 @@ export async function applyCharacterChanges(
     // structured armorValue on the matching inventory item over guessing
     // from the equipped name string (see resolveArmorValue).
     if (character.isAlive && pcChange.changes.harm_damage && pcChange.changes.harm_damage > 0) {
-      const armorName = (character.equipment as any)?.armor || ''
-      const armorReduction = resolveArmorValue(character.inventory as any, armorName)
+      const armorName = dataOf(character, 'equipment')?.armor || ''
+      const armorReduction = resolveArmorValue(character.inventory as CharacterInventory | null, armorName)
       const harmResult = applyHarm(
         currentHarm as HarmLevel,
         pcChange.changes.harm_damage,
@@ -758,7 +760,7 @@ export async function applyCharacterChanges(
 
     // Phase 14: Process relationship changes
     if (pcChange.changes.relationship_changes && pcChange.changes.relationship_changes.length > 0) {
-      const currentRelationships: any = (character.relationships as any) || {}
+      const currentRelationships = regardMap(character.relationships)
       let anyRelationshipApplied = false
 
       for (const relChange of pcChange.changes.relationship_changes) {
@@ -848,7 +850,7 @@ export async function applyCharacterChanges(
       // change named an unknown NPC shouldn't rewrite the column with an
       // unchanged value.
       if (anyRelationshipApplied) {
-        updateData.relationships = currentRelationships
+        updateData.relationships = asJson(currentRelationships)
       }
     }
 
@@ -861,7 +863,7 @@ export async function applyCharacterChanges(
 
     // Phase 14: Process consequence changes
     if (pcChange.changes.consequences_add || pcChange.changes.consequences_remove) {
-      const currentConsequences: any = (character.consequences as any) || {
+      const currentConsequences: Consequences = dataOf(character, 'consequences') || {
         debts: [],
         enemies: [],
         longTermThreats: []
@@ -937,7 +939,7 @@ export async function applyCharacterChanges(
         }
       }
 
-      updateData.consequences = currentConsequences
+      updateData.consequences = asJson(currentConsequences)
     }
 
     // Process appearance changes
@@ -976,28 +978,25 @@ export async function applyCharacterChanges(
 
     // Process equipment changes
     if (pcChange.changes.equipment_changes) {
-      const currentEquipment: any = { ...((character.equipment as any) || {}) }
+      const currentEquipment: Equipment = { ...dataOf(character, 'equipment') }
       const equipChange = pcChange.changes.equipment_changes
       for (const slot of SLOTS) {
-        if (equipChange[slot]?.action === 'remove' && currentEquipment[slot]) slotsLost.push(currentEquipment[slot])
+        const held = currentEquipment[slot]
+        if (equipChange[slot]?.action === 'remove' && held) slotsLost.push(held)
       }
 
       if (equipChange.weapon) applyEquipmentSlotChange(currentEquipment, 'weapon', equipChange.weapon, character.name, '⚔️')
       if (equipChange.armor) applyEquipmentSlotChange(currentEquipment, 'armor', equipChange.armor, character.name, '🛡️')
       if (equipChange.misc) applyEquipmentSlotChange(currentEquipment, 'misc', equipChange.misc, character.name, '🎒')
 
-      updateData.equipment = currentEquipment
+      updateData.equipment = asJson(currentEquipment)
     }
 
     // Process inventory changes
     if (pcChange.changes.inventory_changes) {
-      const currentInventory: any = (character.inventory as any) || { items: [] }
+      const inventory = dataOf(character, 'inventory')
+      const currentInventory = { ...inventory, items: inventory?.items ?? [] }
       const invChange = pcChange.changes.inventory_changes
-
-      // Ensure items array exists
-      if (!currentInventory.items) {
-        currentInventory.items = []
-      }
 
       // Add items, subject to the per-arc rarity budget (#44/#47). A
       // narrator asked to reward players will reward them every scene, so
@@ -1016,9 +1015,9 @@ export async function applyCharacterChanges(
           // inventory itself rather than from a counter that can drift.
           const stamped = { ...newItem, grantedTurn: currentTurnNumber }
           // Check if item already exists, if so increase quantity
-          const existingItem = currentInventory.items.find((item: any) => item.id === newItem.id)
+          const existingItem = currentInventory.items.find((item) => item.id === newItem.id)
           if (existingItem) {
-            existingItem.quantity += newItem.quantity
+            existingItem.quantity = (existingItem.quantity ?? 1) + newItem.quantity
             // Re-stamp: a fresh grant restarts this stack's arc clock, or a
             // stack topped up every scene would evade the budget forever.
             existingItem.grantedTurn = currentTurnNumber
@@ -1051,7 +1050,7 @@ export async function applyCharacterChanges(
           const at = itemIndex(currentInventory.items, modify.id)
           const item = currentInventory.items[at]
           if (item) {
-            item.quantity += modify.quantity_delta
+            item.quantity = (item.quantity ?? 1) + modify.quantity_delta
             console.log(`  📦 ${character.name} ${modify.quantity_delta > 0 ? 'gained' : 'used'} ${Math.abs(modify.quantity_delta)}x ${item.name} (now ${item.quantity})`)
 
             // Remove item if quantity reaches 0 or below
@@ -1064,7 +1063,7 @@ export async function applyCharacterChanges(
         }
       }
 
-      updateData.inventory = currentInventory
+      updateData.inventory = asJson(currentInventory)
     }
 
     // Put away in a bag, or drawn from one: moved, not lost.
@@ -1074,15 +1073,15 @@ export async function applyCharacterChanges(
     const lost = slotsLost.filter((name) => !named(bagged, name))
     const gone = itemsGone.filter((name) => !named(drawn, name))
     if (lost.length > 0 || gone.length > 0) {
-      const carried: any = updateData.inventory ?? character.inventory
-      const settled = settleLosses((updateData.equipment ?? character.equipment ?? {}) as any, carried?.items ?? [], lost, gone)
-      updateData.equipment = settled.equipment as Prisma.InputJsonObject
-      if (carried) updateData.inventory = { ...carried, items: settled.items } as unknown as Prisma.InputJsonObject
+      const carried = dataOf(updateData, 'inventory') ?? dataOf(character, 'inventory')
+      const settled = settleLosses(dataOf(updateData, 'equipment') ?? dataOf(character, 'equipment') ?? {}, carried?.items ?? [], lost, gone)
+      updateData.equipment = asJson(settled.equipment)
+      if (carried) updateData.inventory = asJson({ ...carried, items: settled.items })
     }
 
     // Process resource changes
     if (pcChange.changes.resource_changes) {
-      const currentResources: any = (character.resources as any) || { gold: 0, contacts: [] }
+      const currentResources: Resources = dataOf(character, 'resources') || { gold: 0, contacts: [] }
       const resChange = pcChange.changes.resource_changes
 
       // Gold changes — clamped to a sane magnitude (see economy.ts) before
@@ -1135,13 +1134,13 @@ export async function applyCharacterChanges(
       if (resChange.contacts_remove) {
         if (currentResources.contacts) {
           for (const contact of resChange.contacts_remove) {
-            currentResources.contacts = currentResources.contacts.filter((c: string) => c !== contact)
+            currentResources.contacts = currentResources.contacts.filter((c) => c !== contact)
             console.log(`  🤝 ${character.name} lost contact: ${contact}`)
           }
         }
       }
 
-      updateData.resources = currentResources
+      updateData.resources = asJson(currentResources)
     }
 
     // Debt economy: favors incurred or settled by this scene's fiction —

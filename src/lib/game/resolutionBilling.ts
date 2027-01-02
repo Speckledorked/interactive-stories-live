@@ -11,6 +11,7 @@
 // replaced was disconnected from actual spend and could over- or
 // under-charge by a wide margin depending on scene length and model mix.
 
+import { roster } from './party'
 import { prisma } from '@/lib/prisma'
 import type { Prisma } from '@prisma/client'
 import { platformAdminIds } from '@/lib/auth/platformAdmin'
@@ -93,7 +94,7 @@ async function resolvePayerIds(
   scene: { currentExchange: number | null; participants: unknown },
   db: Db = prisma
 ): Promise<string[]> {
-  const participants = (scene.participants as any) || {}
+  const participants = roster(scene)
   let payerIds: string[] = participants.userIds || []
 
   if (payerIds.length === 0) {

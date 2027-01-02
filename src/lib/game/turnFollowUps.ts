@@ -6,6 +6,8 @@
 // nothing here can undo a turn or cause one to be told again: a step that
 // fails is logged, and the next one runs.
 
+import type { Prisma } from '@prisma/client'
+import type { AIGMResponse } from '@/lib/contract/narration'
 import { giveVoices } from '@/lib/ai/npcVoices'
 import { prisma } from '@/lib/prisma'
 import { truncateWithEllipsis } from '@/lib/format'
@@ -14,6 +16,7 @@ import { enrichStubNPCs, enrichStubFactions } from './stubEnrichment'
 import { CampaignHealthMonitor } from './campaign-health'
 import { needsIntervention } from './campaignHealthBands'
 import PusherServer from '@/lib/realtime/pusher-server'
+import { asJson, dataOf } from './characterData'
 import { accrueNaturalRecovery, backOnTheirFeet, parseHarmState } from './harm'
 import {
   computeOrganicGrowth,
@@ -473,7 +476,7 @@ async function checkHealth({ campaignId, turn }: SavedTurn): Promise<void> {
 export async function applyOrganicCharacterGrowth(
   campaignId: string,
   sceneId: string,
-  aiResponse: any,
+  aiResponse: Pick<AIGMResponse, 'world_updates'>,
   /** The actions this turn answered. Left out, whatever is still pending. */
   actionIds?: string[]
 ): Promise<void> {
@@ -506,7 +509,7 @@ export async function applyOrganicCharacterGrowth(
   }
 
   // Group actions by character
-  const actionsByCharacter = new Map<string, any[]>()
+  const actionsByCharacter = new Map<string, typeof currentExchangeActions>()
   for (const action of currentExchangeActions) {
     const charId = action.characterId
     if (!actionsByCharacter.has(charId)) {
@@ -523,12 +526,12 @@ export async function applyOrganicCharacterGrowth(
     // and moves are AI-authored, not inferred from action text here)
     const recentActions: RecentAction[] = actions.map(action => ({
       actionId: action.id,
-      statUsed: (action.rollResult as any)?.stat ?? null,
+      statUsed: rollOf(action)?.stat ?? null,
       outcome: inferOutcomeFromAction(action)
     }))
 
     // Update stat usage
-    let updatedStatUsage = character.statUsage as StatUsage
+    let updatedStatUsage: StatUsage = dataOf(character, 'statUsage') ?? {}
     for (const action of recentActions) {
       if (action.statUsed && action.outcome) {
         updatedStatUsage = recordStatUsage(updatedStatUsage, action.statUsed, action.outcome)
@@ -547,7 +550,7 @@ export async function applyOrganicCharacterGrowth(
 
     // Check if AI suggested growth for this character
     const aiGrowth = aiResponse.world_updates?.organic_advancement?.find(
-      (adv: any) => adv.character_id === characterId
+      (adv) => adv.character_id === characterId
     )
 
     // Merge AI and system suggestions. AI-reported perks/moves arrive as
@@ -574,7 +577,7 @@ export async function applyOrganicCharacterGrowth(
       const applied = applyOrganicGrowth(character, mergedGrowth, turnNumber)
 
       // Get or create advancement log
-      let advancementLog: AdvancementLog = (character.advancementLog as any) || createAdvancementLog()
+      let advancementLog: AdvancementLog = dataOf(character, 'advancementLog') || createAdvancementLog()
 
       // Log all stat increases, and stamp lastGrowthTurn on each one that
       // actually applied so computeOrganicGrowth's arc-cooldown gate has
@@ -642,9 +645,9 @@ export async function applyOrganicCharacterGrowth(
         data: {
           statUsage: updatedStatUsage,
           stats: applied.updatedStats,
-          perks: applied.updatedPerks as any,
-          moves: applied.updatedMoves as any,
-          advancementLog: advancementLog as any,
+          perks: asJson(applied.updatedPerks),
+          moves: asJson(applied.updatedMoves),
+          advancementLog: asJson(advancementLog),
           advancementVersion: { increment: 1 }
         }
       })
@@ -672,14 +675,18 @@ export async function applyOrganicCharacterGrowth(
   }
 }
 
+/** What the dice said of an action. Null when none were rolled. */
+const rollOf = (action: { rollResult: Prisma.JsonValue }) =>
+  action.rollResult as unknown as { stat?: string; outcome?: string } | null
+
 /**
  * Infer outcome from action
  * In production, this would be stored with dice rolls
  */
-function inferOutcomeFromAction(action: any): 'success' | 'mixed' | 'failure' | undefined {
+function inferOutcomeFromAction(action: { rollResult: Prisma.JsonValue }): 'success' | 'mixed' | 'failure' | undefined {
   // Check if there's a rollResult
-  if (action.rollResult) {
-    const result = action.rollResult
+  const result = rollOf(action)
+  if (result) {
     if (result.outcome === 'strongHit') return 'success'
     if (result.outcome === 'weakHit') return 'mixed'
     if (result.outcome === 'miss') return 'failure'
@@ -835,7 +842,7 @@ export function fallbackSummaryFromSceneText(sceneText: string): string {
 async function updateWikiEntries(
   campaignId: string,
   turnNumber: number,
-  aiResponse: any
+  aiResponse: AIGMResponse
 ): Promise<void> {
   // Get existing NPCs and Factions from database. Fog of war: only
   // discovered ones get a wiki entry — the wiki is readable by every

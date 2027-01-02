@@ -185,7 +185,7 @@ describe('determineImportance', () => {
   })
 
   it('is CRITICAL when a new timeline event mentions death', () => {
-    const aiResponse = { world_updates: { new_timeline_events: [{ title: 'The Duke\'s Death', summary_public: '', summary_gm: '', is_offscreen: false, visibility: 'PUBLIC' }] } }
+    const aiResponse = { world_updates: { new_timeline_events: [{ title: 'The Duke\'s Death', summary_public: '', summary_gm: '', is_offscreen: false, visibility: 'PUBLIC' as const }] } }
     expect(determineImportance(makeScene(), aiResponse)).toBe('CRITICAL')
   })
 
@@ -224,7 +224,7 @@ describe('extractTags', () => {
   })
 
   it('tags consequences added from pc_changes', () => {
-    const aiResponse = { world_updates: { pc_changes: [{ character_name_or_id: 'Jason', changes: { consequences_add: [{ type: 'enemy', description: 'The Iron Company wants them dead' }] } }] } }
+    const aiResponse = { world_updates: { pc_changes: [{ character_name_or_id: 'Jason', changes: { consequences_add: [{ type: 'enemy' as const, description: 'The Iron Company wants them dead' }] } }] } }
     expect(extractTags(makeScene(), aiResponse)).toContain('consequences')
   })
 

@@ -9,6 +9,8 @@ import { openaiFetch } from '@/lib/ai/openaiCompat'
 import { callChatCompletion } from './chatCompletion'
 import { buildSystemPrompt, buildUserPrompt } from './scenePrompt'
 import { validateAIResponseWithRepair, addValidationMetadata } from './validation'
+import type { CharacterData, Consequences } from '@/lib/game/characterData'
+import type { RegardMap } from '@/lib/game/regard'
 import { checkOutcomeAdherence, type OutcomeBand, type AdherenceResult } from '@/lib/game/outcomeAdherence'
 import type { MechanicsUnavailableReason } from '@/lib/game/resolution'
 import { repairUnreportedAdherence } from './outcomeEchoRepair'
@@ -31,35 +33,6 @@ export { buildSystemPrompt, buildUserPrompt }
 // circuit breaker trips) stay on console.error/warn unconditionally so
 // they still surface in prod log aggregators.
 const devLog = process.env.NODE_ENV === 'production' ? (..._args: unknown[]) => {} : console.log
-
-// PbtA stat block — see prisma/schema.prisma's Character.stats column
-// comment for the canonical shape this is read from ({cool, hard, hot,
-// sharp, weird}, each -1..3). Partial because a freshly-created character
-// can have any subset unset.
-type CharacterStatBlock = Partial<Record<'cool' | 'hard' | 'hot' | 'sharp' | 'weird', number>>
-
-// Per-NPC/faction rapport, keyed by entity id — see
-// prisma/schema.prisma's Character.relationships column comment, and
-// RelationshipForRoll in lib/game/resolution.ts which reads this same shape
-// off the DB record to compute relationshipModifier.
-type CharacterRelationshipMap = Record<string, { trust: number; tension: number; respect: number; fear: number }>
-
-// See prisma/schema.prisma's Character.consequences column comment.
-//
-// Entries are ConsequenceRecords, not strings. They were declared as
-// `string[]` for a while after they had already stopped being strings, and
-// because the declaration was wrong rather than merely loose, the compiler
-// could not flag the readers that interpolated an entry directly — three of
-// them shipped rendering "[object Object]" to players. Anything reading these
-// lists should go through activeTexts() in lib/game/consequenceRecords rather
-// than touching entries itself.
-type ConsequenceEntry = { text: string; status: 'active' | 'resolved'; since?: number; resolvedAt?: number }
-
-interface CharacterConsequences {
-  debts?: ConsequenceEntry[]
-  enemies?: ConsequenceEntry[]
-  longTermThreats?: ConsequenceEntry[]
-}
 
 /**
  * AI GM Request Structure
@@ -88,14 +61,16 @@ export interface AIGMRequest {
       // pc_changes.appearance_changes/personality_changes below.
       appearance: string | null
       personality: string | null
-      stats: CharacterStatBlock | null
+      stats: CharacterData['stats'] | null
       backstory: string | null
       goals: string | null
       location: string | null
-      relationships?: CharacterRelationshipMap | null
+      relationships?: RegardMap | null
       // The same map as one named line per person, with the reasons.
       feelings?: string[]
-      consequences?: CharacterConsequences | null
+      // Read through activeTexts(): an entry is a record, not a sentence, and
+      // three readers once showed players "[object Object]".
+      consequences?: Consequences | null
       // Current mechanical state (harm.ts) — the raw Character.harm/
       // conditions fields, passed through untyped-in-detail on purpose
       // (this prompt only ever reads them via parseHarmState/getHarmStatus,

@@ -8,7 +8,7 @@
 import { prisma } from '@/lib/prisma'
 import { AIGMRequest } from './client'
 import { ComplexExchangeResolver, NarrativeFlowManager } from '@/lib/game/complex-exchange-resolver' // Phase 16
-import { retrieveRelevantHistory, retrieveNpcHistory, retrievePlaceHistory, buildSearchQuery } from './memoryRetrieval' // Campaign Memory RAG
+import { retrieveRelevantHistory, retrieveNpcHistory, retrievePlaceHistory, buildSearchQuery, type RetrievedMemory } from './memoryRetrieval' // Campaign Memory RAG
 import { retrieveCrossEntityHistory, generateEntityPairs } from './crossEntityRecall'
 import { retrieveRelevantLore, recordLoreCitations } from './loreRetrieval' // Imported lore RAG (see lib/lore/)
 import { secretsForScene } from '@/lib/game/secrets'
@@ -19,12 +19,13 @@ import { voicesHere } from '@/lib/game/voices'
 import { playStyleFor } from '@/lib/game/playStyles'
 import { resolveActionMechanics } from '@/lib/game/resolution'
 import { rollDeathSaves, theDying } from '@/lib/game/deathSaves'
-import { isAble } from '@/lib/game/party'
+import { dataOf } from '@/lib/game/characterData'
+import { isAble, roster } from '@/lib/game/party'
 import { comingRound, sceneCast } from '@/lib/game/sceneCast'
 import { describeZone } from '@/lib/game/zones'
 import { parseCorruptionTheme, describeCorruptionForPrompt } from '@/lib/game/corruption'
 import { isEvolutionEligible } from '@/lib/game/advancement'
-import { buildOptimizedWorldSummary, buildWorldSummaryForAI } from './worldSummary'
+import { buildOptimizedWorldSummary, buildWorldSummaryForAI, type SummaryEntities } from './worldSummary'
 import { applyTokenBudget } from './tokenBudget'
 import { parseSceneProgressState } from '@/lib/game/worldUpdaters/sceneProgress'
 import { parseAdvancementTrack, tierProgress } from '@/lib/game/advancementTrack'
@@ -116,14 +117,14 @@ export async function buildSceneResolutionRequest(
   // the full living roster exactly as before. See buildOptimizedWorldSummary's
   // doc comment for what this prevents (sibling concurrent scenes leaking
   // into each other's context).
-  const participantCharacterIds: string[] | null = (scene.participants as any)?.characterIds ?? null
+  const participantCharacterIds = roster(scene).characterIds ?? null
 
   const sceneSoFar = `${scene.sceneIntroText}\n${scene.sceneResolutionText ?? ''}`
 
   // Phase 14.6: Use optimized context for campaigns with 10+ scenes
   const sceneCount = await prisma.scene.count({ where: { campaignId } })
   let worldSummary: AIGMRequest['world_summary']
-  let entities: { characters: any[], npcs: any[], factions: any[] }
+  let entities: SummaryEntities
 
   if (sceneCount >= 10) {
     console.log('📉 Using optimized context (campaign has', sceneCount, 'scenes)')
@@ -301,7 +302,7 @@ export async function buildSceneResolutionRequest(
     factions: entities.factions,
   })
 
-  let relevantMemories: any[] = []
+  let relevantMemories: RetrievedMemory[] = []
   try {
     console.log('🧠 Retrieving relevant campaign memories...')
 
@@ -336,7 +337,7 @@ export async function buildSceneResolutionRequest(
 
   // Imported Lore Retrieval: search any pasted/URL/wiki lore the GM has
   // imported (see lib/lore/) for what's relevant to this scene.
-  let relevantLore: any[] = []
+  let relevantLore: Awaited<ReturnType<typeof retrieveRelevantLore>> = []
   try {
     relevantLore = await retrieveRelevantLore(campaignId, searchQuery, { maxEntries: 5, minSimilarity: 0.75 })
     if (relevantLore.length > 0) {
@@ -367,7 +368,7 @@ export async function buildSceneResolutionRequest(
       .map(n => n.id)
 
     if (mentionedNpcIds.length > 0) {
-      const existingIds = new Set(relevantMemories.map((m: any) => m.id))
+      const existingIds = new Set(relevantMemories.map((m) => m.id))
       const namedMemories = (
         await Promise.all(mentionedNpcIds.map(id => retrieveNpcHistory(campaignId, id, 5)))
       ).flat().filter(m => !existingIds.has(m.id))
@@ -392,7 +393,7 @@ export async function buildSceneResolutionRequest(
 
     if (mentionedEntityIds.length >= 2) {
       const pairs = generateEntityPairs(mentionedEntityIds)
-      const existingIds = new Set(relevantMemories.map((m: any) => m.id))
+      const existingIds = new Set(relevantMemories.map((m) => m.id))
       const crossEntityMemories = (
         await Promise.all(pairs.map(([a, b]) => retrieveCrossEntityHistory(campaignId, a, b, 3)))
       ).flat().filter(m => !existingIds.has(m.id))
@@ -407,16 +408,16 @@ export async function buildSceneResolutionRequest(
   }
 
   // The roster is everybody alive, so only those in this scene say where it is.
-  const here = entities.characters.filter((c: any) => participantCharacterIds === null || participantCharacterIds.includes(c.id))
-  const remembered = new Set(relevantMemories.map((m: any) => m.id))
-  const places = [...new Set(here.map((c: any) => c.currentLocation).filter(Boolean))] as string[]
+  const here = entities.characters.filter((c) => participantCharacterIds === null || participantCharacterIds.includes(c.id))
+  const remembered = new Set(relevantMemories.map((m) => m.id))
+  const places = [...new Set(here.map((c) => c.currentLocation).filter(Boolean))] as string[]
   relevantMemories.push(
     ...(await retrievePlaceHistory(campaignId, places, sceneId)).filter((m) => !remembered.has(m.id))
   )
 
   // One moment is often remembered once for each thing it changed.
   const told = new Set<string>()
-  relevantMemories = relevantMemories.filter((m: any) => !told.has(m.summary) && told.add(m.summary))
+  relevantMemories = relevantMemories.filter((m) => !told.has(m.summary) && told.add(m.summary))
 
   // Add memories and imported lore to world summary
   const worldSummaryWithMemories = {
@@ -458,8 +459,8 @@ export async function buildSceneResolutionRequest(
   // Character.advancementTier — the model was never told the ladder existed.
   const advancementTrack = parseAdvancementTrack(campaign.advancementTrack)
   if (advancementTrack && advancementTrack.tiers.length > 0) {
-    for (const summaryCharacter of worldSummaryWithMemories.characters as any[]) {
-      const raw = entities.characters.find((rc: any) => rc.id === summaryCharacter.id)
+    for (const summaryCharacter of worldSummaryWithMemories.characters) {
+      const raw = entities.characters.find((rc) => rc.id === summaryCharacter.id)
       const progress = tierProgress(advancementTrack, raw?.advancementTier)
       if (progress) {
         summaryCharacter.advancement_status = progress.unplaced
@@ -472,8 +473,8 @@ export async function buildSceneResolutionRequest(
   const corruptionTheme = parseCorruptionTheme(campaign.corruptionTheme)
   let corruptionThemeForPrompt: AIGMRequest['corruption_theme'] = corruptionTheme
   if (corruptionTheme) {
-    for (const summaryCharacter of worldSummaryWithMemories.characters as any[]) {
-      const raw = entities.characters.find((rc: any) => rc.id === summaryCharacter.id)
+    for (const summaryCharacter of worldSummaryWithMemories.characters) {
+      const raw = entities.characters.find((rc) => rc.id === summaryCharacter.id)
       if (raw && raw.corruption > 0) {
         summaryCharacter.corruption_status = describeCorruptionForPrompt(corruptionTheme, raw.corruption)
       }
@@ -509,9 +510,9 @@ export async function buildSceneResolutionRequest(
     select: { currentTurnNumber: true },
   })
   const currentTurnNumber = worldMeta?.currentTurnNumber ?? 0
-  for (const summaryCharacter of worldSummaryWithMemories.characters as any[]) {
-    const raw = entities.characters.find((rc: any) => rc.id === summaryCharacter.id)
-    if (raw && isEvolutionEligible(raw.stress ?? 0, raw.advancementLog, currentTurnNumber)) {
+  for (const summaryCharacter of worldSummaryWithMemories.characters) {
+    const raw = entities.characters.find((rc) => rc.id === summaryCharacter.id)
+    if (raw && isEvolutionEligible(raw.stress ?? 0, dataOf(raw, 'advancementLog'), currentTurnNumber)) {
       summaryCharacter.evolution_eligible = true
     }
   }
@@ -519,8 +520,8 @@ export async function buildSceneResolutionRequest(
   // Here and nowhere earlier: the summary builders also feed answers and
   // openings that players read directly.
   const present = {
-    npcIds: (worldSummary.npcs ?? []).map((n: any) => n.id),
-    characterIds: (worldSummary.characters ?? []).map((c: any) => c.id),
+    npcIds: (worldSummary.npcs ?? []).map((n) => n.id),
+    characterIds: (worldSummary.characters ?? []).map((c) => c.id),
   }
   const [secrets, lies] = await Promise.all([secretsForScene(campaignId, present), liesForScene(campaignId, present)])
 
@@ -560,7 +561,7 @@ export async function buildSceneResolutionRequest(
     scene_stakes: scene.stakes,
     voices: voicesHere(
       entities.npcs,
-      (worldSummary.npcs ?? []).filter((n: any) => n.importance >= 3 || n.has_history),
+      (worldSummary.npcs ?? []).filter((n) => n.importance >= 3 || n.has_history),
       [sceneContext, ...scene.playerActions.map((a) => a.actionText)].join('\n')
     ),
     secrets,

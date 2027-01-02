@@ -3,6 +3,7 @@
 // GET - Get current scene
 // POST - Submit player action
 
+import { roster } from '@/lib/game/party'
 import { activeSceneInclude, type ActiveScene } from '@/lib/game/activeScene'
 import { withoutHiddenFeelings } from '@/lib/game/regard'
 import { recordEvent } from '@/lib/analytics/events'
@@ -255,7 +256,7 @@ export async function POST(
     })
 
     for (const otherScene of otherActiveScenes) {
-      const participants = (otherScene.participants as any)?.characterIds || []
+      const participants = roster(otherScene).characterIds || []
       if (participants.includes(characterId)) {
         return NextResponse.json<ErrorResponse>(
           {
@@ -281,7 +282,7 @@ export async function POST(
     // get 403'd here, see no active scene of their own, and spin up a
     // brand-new disconnected one, splitting the party into two
     // independent stories neither could see the other's.
-    const sceneParticipants: SceneParticipants = (scene.participants as any) || { characterIds: [], userIds: [], scoped: false }
+    const sceneParticipants: SceneParticipants = (scene.participants as SceneParticipants | null) || { characterIds: [], userIds: [], scoped: false }
     if (sceneParticipants.scoped && !sceneParticipants.characterIds.includes(characterId)) {
       return NextResponse.json<ErrorResponse>(
         {

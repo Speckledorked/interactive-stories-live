@@ -235,8 +235,9 @@ export async function createNewScene(campaignId: string, characterIds?: string[]
   const nextSceneNumber = (lastScene?.sceneNumber || 0) + 1
 
   // Prepare participants data
-  let participants: any = null
-  let waitingOnUsers: any = null
+  // Left out for an open scene, which anybody can join.
+  let participants: { characterIds: string[]; userIds: string[]; scoped: true } | undefined
+  let waitingOnUsers: string[] | undefined
 
   if (characterIds && characterIds.length > 0) {
     // Get user IDs for the characters
@@ -322,8 +323,8 @@ export async function createNewScene(campaignId: string, characterIds?: string[]
       sceneIntroText: sceneIntro,
       stakes,
       status: 'AWAITING_ACTIONS' as SceneStatus,
-      participants: participants as any,
-      waitingOnUsers: waitingOnUsers as any
+      participants,
+      waitingOnUsers
     }
   })
 

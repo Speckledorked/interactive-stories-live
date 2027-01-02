@@ -5,6 +5,8 @@
  * Automatically generates embeddings and extracts metadata.
  */
 
+import type { AIGMResponse } from '@/lib/contract/narration'
+import { roster } from '@/lib/game/party'
 import type { DeathSave } from '@/lib/game/deathSaves'
 import { prisma } from '@/lib/prisma';
 import { embedWithCostTracking } from './embeddingService';
@@ -20,6 +22,9 @@ const EMBEDDING_RETRY_DELAY_MS = 500;
 
 type MemoryType = 'SCENE' | 'NPC_INTERACTION' | 'FACTION_EVENT' | 'LOCATION_EVENT' | 'CHARACTER_MOMENT' | 'CLOCK_COMPLETION' | 'WORLD_EVENT';
 type MemoryImportance = 'MINOR' | 'NORMAL' | 'MAJOR' | 'CRITICAL';
+
+/** What a memory is made from: a told turn, or as much of one as there is. */
+type Told = Partial<Pick<AIGMResponse, 'world_updates' | 'scene_progress'>> | null | undefined
 
 export interface MemoryData {
   campaignId: string;
@@ -229,7 +234,7 @@ export async function createSceneMemory(
   // like a WorldMeta row for historical reasons; the field it needs is the
   // sim turn, not currentTurnNumber.
   worldMeta: { turnNumber: SimTurn },
-  aiResponse: any,
+  aiResponse: Told,
   involvedEntities?: { npcIds: string[]; factionIds: string[] },
   deathSaves?: DeathSave[]
 ): Promise<void> {
@@ -250,7 +255,7 @@ export async function createSceneMemory(
     // Falls back to the prose heuristic when nothing new was reported
     // (created before this existed, or a genuinely quiet exchange).
     const newBeats: string[] = (aiResponse?.scene_progress?.new_resolved_beats || [])
-      .map((b: any) => (typeof b?.text === 'string' ? b.text : null))
+      .map((b) => (typeof b?.text === 'string' ? b.text : null))
       .filter((t: string | null): t is string => !!t);
     const summary = newBeats.length > 0
       ? newBeats.join('. ') + '.'
@@ -262,7 +267,7 @@ export async function createSceneMemory(
     // Involved characters still come from scene.participants (set correctly
     // at scene creation). NPC/faction involvement is passed in explicitly now
     // — see the involvedEntities param doc above.
-    const characterIds = ((scene.participants as any) || {}).characterIds || [];
+    const characterIds = roster(scene).characterIds || [];
 
     // Determine emotional tone
     const emotionalTone = detectEmotionalTone(scene.sceneResolutionText);
@@ -343,18 +348,18 @@ function extractTitle(scene: Scene): string {
  * happened, with no error since the mismatch fails soft (`?.some` on
  * `undefined` is just `undefined`, which is falsy).
  */
-export function determineImportance(scene: Scene, aiResponse: any, deathSaves: DeathSave[] = []): MemoryImportance {
+export function determineImportance(scene: Scene, aiResponse: Told, deathSaves: DeathSave[] = []): MemoryImportance {
   const updates = aiResponse?.world_updates || {};
   const pcChanges = updates.pc_changes || [];
 
   // CRITICAL: a character actually died, or took a severe hit
   if (
     deathSaves.some((s) => s.result === 'dead' || s.result === 'slipping') ||
-    pcChanges.some((u: any) =>
+    pcChanges.some((u) =>
       u.changes?.heroic_sacrifice ||
       (u.changes?.harm_damage ?? 0) >= 5
     ) ||
-    updates.new_timeline_events?.some((e: any) =>
+    updates.new_timeline_events?.some((e) =>
       e.title?.toLowerCase().includes('death') ||
       e.title?.toLowerCase().includes('destroyed')
     )
@@ -414,7 +419,7 @@ function detectEmotionalTone(text: string): string | undefined {
  * `world_updates`, so the relationships/consequences/clock_progression
  * tags could never fire.
  */
-export function extractTags(scene: Scene, aiResponse: any): string[] {
+export function extractTags(scene: Scene, aiResponse: Told): string[] {
   const tags: string[] = [];
   const updates = aiResponse?.world_updates || {};
   const pcChanges = updates.pc_changes || [];
@@ -452,12 +457,12 @@ export function extractTags(scene: Scene, aiResponse: any): string[] {
   }
 
   // Relationship tags
-  if (pcChanges.some((u: any) => u.changes?.relationship_changes?.length > 0)) {
+  if (pcChanges.some((u) => !!u.changes?.relationship_changes?.length)) {
     tags.push('relationships');
   }
 
   // Consequences tags
-  if (pcChanges.some((u: any) => u.changes?.consequences_add?.length > 0 || u.changes?.consequences_remove?.length > 0)) {
+  if (pcChanges.some((u) => !!u.changes?.consequences_add?.length || !!u.changes?.consequences_remove?.length)) {
     tags.push('consequences');
   }
 

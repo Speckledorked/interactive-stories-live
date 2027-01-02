@@ -722,6 +722,7 @@ describe('Scene Resolver', () => {
       vi.mocked(prisma.scene.update).mockResolvedValue(mockScene as any);
       vi.mocked(prisma.worldMeta.findUnique).mockResolvedValue(mockWorldMeta as any);
       vi.mocked(prisma.worldMeta.update).mockResolvedValue(mockWorldMeta as any);
+      vi.mocked(prisma.character.findMany).mockResolvedValueOnce([]);
       vi.mocked(buildSceneResolutionRequest).mockResolvedValue(mockAIRequest as any);
       vi.mocked(callAIGM).mockResolvedValue({ ...mockAIResponse, world_updates: { pc_changes: [{ character_name_or_id: 'Ash', changes: { harm_damage: 5 } }] } } as any);
       vi.mocked(applyWorldUpdates).mockImplementation(savesTheTurn);

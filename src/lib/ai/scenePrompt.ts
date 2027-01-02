@@ -803,6 +803,8 @@ TRACK QUESTS: Whenever the fiction hands the party a concrete job, goal, or prom
 - reward_grant.paid_by_faction: name the faction footing the bill when one is, exactly as listed in FACTIONS. The engine takes the gold OUT of that faction's resources, and a faction that can't afford what it promised pays what it can and defaults on the rest — so a struggling patron's coffers are real. Omit it for a private individual or an unaffiliated payer. Never name a faction that isn't actually paying just because the reward involves them
 - Vague ambitions ("get stronger", "explore the city") are NOT quests; only track things with a specific fictional endpoint
 
+ONLY WHO IS IN THE SCENE: pc_changes cannot hurt, heal, pay, equip, teach or move a player character who is somewhere else. What others think of them, and what is owed, can still change while they are away.
+
 TRACK PC LOCATION: Whenever a player character's physical location changes during this scene — walks into another room, leaves a building, travels to a new place, is moved/carried/dragged somewhere — set changes.location in that character's pc_changes entry to where they are NOW, matching the name you used in location_changes.
 - This applies to small moves too (tavern common room → upstairs), not just town-to-town travel — a stale location is worse than an over-reported one
 - If a character doesn't move this scene, omit changes.location entirely — don't repeat their existing location

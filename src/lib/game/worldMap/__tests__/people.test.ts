@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { peopleAtPlace, recentAtPlace } from '../people'
+import { lastKnownAtPlace, peopleAtPlace, recentAtPlace } from '../people'
 
 const kess = { id: 'c1', name: 'Kess', locationId: 'mill' }
 const mira = { id: 'c2', name: 'Mira', locationId: 'mill' }
@@ -26,6 +26,39 @@ describe('peopleAtPlace', () => {
       placeId: 'mill', seesPlace: true, ownIds: new Set(),
       characters: [], npcs: [hiddenSpot],
     }).npcsHere).toEqual([])
+  })
+})
+
+describe('lastKnownAtPlace', () => {
+  const sightings = [
+    { name: 'Harl', locationId: 'mill', how: 'SEEN', turnNumber: 3, distorted: false },
+    { name: 'Sera', locationId: 'keep', how: 'HEARD', turnNumber: 2, distorted: true },
+  ]
+  const when = (turn: number, now: number) => (now - turn <= 2 ? 'recently' : 'a while ago')
+
+  it('shows last known only where they cannot see for themselves', () => {
+    expect(lastKnownAtPlace({
+      placeId: 'mill', seesPlace: true, knownPlaces: new Set(['mill', 'keep']),
+      sightings, now: 4, when,
+    })).toEqual([])
+    expect(lastKnownAtPlace({
+      placeId: 'mill', seesPlace: false, knownPlaces: new Set(['mill']),
+      sightings, now: 4, when,
+    })).toEqual([{ name: 'Harl', how: 'seen', when: 'recently', uncertain: false }])
+  })
+
+  it('does not put someone at a place this character has not heard of', () => {
+    expect(lastKnownAtPlace({
+      placeId: 'keep', seesPlace: false, knownPlaces: new Set(['mill']),
+      sightings, now: 4, when,
+    })).toEqual([])
+  })
+
+  it('keeps a garbled account, marked as unclear', () => {
+    expect(lastKnownAtPlace({
+      placeId: 'keep', seesPlace: false, knownPlaces: new Set(['keep']),
+      sightings, now: 8, when,
+    })).toEqual([{ name: 'Sera', how: 'heard', when: 'a while ago', uncertain: true }])
   })
 })
 

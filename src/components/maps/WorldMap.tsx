@@ -554,6 +554,15 @@ function Chart({ view, shown, kind, selected, onSelect, backdrop, moving, onMove
                 fill="var(--map-ink)" stroke="var(--map-land)" strokeWidth={1.2 * px}
               />
             )}
+            {(p.npcsHere ?? []).length === 0 && (p.npcsLastKnown ?? []).length > 0 && (
+              <circle
+                cx={p.x + (view.picture ? 8 + p.size : markOf(p) + 4) * px}
+                cy={p.y - 4 * px}
+                r={4 * px}
+                fill="var(--map-ink)" stroke="var(--map-land)" strokeWidth={1.2 * px}
+                opacity={0.4}
+              />
+            )}
           </g>
         ))}
 
@@ -693,7 +702,7 @@ const placeIn = (view: WorldMapView, id: string | null) => view.places.find((p) 
 
 function sayPlace(view: WorldMapView, p: MapPlace): string {
   const holder = nameIn(view, p.holderId)
-  return [p.name, holder ? `held by ${holder}` : 'held by nobody you know of', p.contested && 'being fought over', p.here.length > 0 && `${list(p.here)} here`, (p.npcsHere ?? []).length > 0 && `${list(p.npcsHere)} here`].filter(Boolean).join(', ')
+  return [p.name, holder ? `held by ${holder}` : 'held by nobody you know of', p.contested && 'being fought over', p.here.length > 0 && `${list(p.here)} here`, (p.npcsHere ?? []).length > 0 && `${list(p.npcsHere)} here`, (p.npcsLastKnown ?? []).length > 0 && `${list(p.npcsLastKnown.map((n) => n.name))} last known here`].filter(Boolean).join(', ')
 }
 
 const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
@@ -761,6 +770,7 @@ function Powers({ view }: { view: WorldMapView }) {
         <Key says="A battle not long ago"><path d={CROSSED} transform="translate(16 8) scale(0.8)" stroke="var(--map-blood)" strokeWidth="2.6" strokeLinecap="round" fill="none" /></Key>
         <Key says="Where characters are"><path d="M16 13l-5 -9h10Z" fill="var(--map-blood)" /></Key>
         <Key says="Where people you know are"><circle cx="16" cy="9" r="4" fill="var(--map-ink)" /></Key>
+        <Key says="Where you last saw or heard of someone"><circle cx="16" cy="9" r="4" fill="var(--map-ink)" opacity="0.4" /></Key>
       </dl>
     </div>
   )
@@ -775,6 +785,11 @@ function Key({ says, children }: { says: string; children: React.ReactNode }) {
   )
 }
 
+function lastKnownLine(n: { name: string; how: 'seen' | 'heard'; when: string; uncertain: boolean }) {
+  const how = n.how === 'heard' ? 'Last heard of here' : 'Last seen here'
+  return `${n.name}. ${how} ${n.when}${n.uncertain ? '. The word was unclear' : ''}.`
+}
+
 function PlacePeek({ view, place }: { view: WorldMapView; place: MapPlace }) {
   const holder = nameIn(view, place.holderId)
   return (
@@ -783,6 +798,9 @@ function PlacePeek({ view, place }: { view: WorldMapView; place: MapPlace }) {
       <p className="mt-2 text-myth-ink">{holder ? `Held by ${holder}` : 'Held by nobody you know of'}</p>
       {place.here.length > 0 && <p className="mt-1 text-myth-ink-muted">{list(place.here)} {place.here.length === 1 ? 'is' : 'are'} here</p>}
       {(place.npcsHere ?? []).length > 0 && <p className="mt-1 text-myth-ink-muted">{list(place.npcsHere)} {place.npcsHere.length === 1 ? 'is' : 'are'} here</p>}
+      {(place.npcsLastKnown ?? []).map((n) => (
+        <p key={n.name} className="mt-1 text-myth-ink-faint">{lastKnownLine(n)}</p>
+      ))}
       {place.recent?.[0] && <p className="mt-2 text-myth-ink-muted">{place.recent[0]}</p>}
     </div>
   )
@@ -818,6 +836,7 @@ function PlaceCard({ campaignId, view, place, onClose, onMove }: { campaignId: s
       {!view.lifted && KNOWN[place.known] && <p className="mt-1 italic text-myth-ink-faint">{KNOWN[place.known]}</p>}
       {place.here.length > 0 && <p className="mt-1 text-myth-gold">{list(place.here)} {place.here.length === 1 ? 'is' : 'are'} here</p>}
       {(place.npcsHere ?? []).length > 0 && <Part title="People here">{place.npcsHere.map((n) => <li key={n}>{n}</li>)}</Part>}
+      {(place.npcsLastKnown ?? []).length > 0 && <Part title="Last known here">{place.npcsLastKnown.map((n) => <li key={n.name}>{lastKnownLine(n)}</li>)}</Part>}
       {(place.recent ?? []).length > 0 && <Part title="Lately">{place.recent.map((line) => <li key={line}>{line}</li>)}</Part>}
       {armies.length > 0 && (
         <Part title="Armies">

@@ -17,6 +17,7 @@ import { roadsFrom, standsAlone, type Ground } from './journeys'
 import { perceivedConditionScore } from './tick/migrationTick'
 import { distancesFrom, type AdjacencyEdge } from './worldGraph'
 import { simTurn, type SimTurn } from './turnClock'
+import { rememberNpcSightings } from './npcSightings'
 
 type Db = PrismaClient | Prisma.TransactionClient
 
@@ -276,6 +277,7 @@ export async function learnPlaces(db: Db, campaignId: string, turn: SimTurn, sai
   }
   if (learned.length > 0) await db.placeKnowledge.createMany({ data: learned, skipDuplicates: true })
   for (const write of revised) await write
+  await rememberNpcSightings(db, campaignId, turn, characters, rows, edges)
 }
 
 /**

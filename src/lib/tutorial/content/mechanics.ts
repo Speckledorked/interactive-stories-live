@@ -416,7 +416,7 @@ export const MECHANICS: readonly Mechanic[] = [
       'Trade routes run along the roads. Fighting, or a bad storm at either end, can hold one up, and the places at either end feel it.',
       'It is laid out from the world\'s own geography: north is up, and a road is as long as the ground it crosses. If something is in the wrong place, a campaign admin can have the map redrawn from the bottom of the page.',
       'Each place has a mark for what sort of place it is. You can search for one by name or region, or show only one sort.',
-      'Choose a place, or rest on it, to see who holds it, who is there, and what has lately happened. The same information is there as a list below the map.',
+      'Choose a place, or rest on it, to see who holds it, who is there, who you last saw or heard of there, and what has lately happened. The same information is there as a list below the map.',
       'From the story page, the Map tab and the world card beside the scene both open it.',
       'Places you have not found, and factions you do not know of, are left off. If somebody you have never heard of holds a place, the map says only that nobody you know of does.',
     ],

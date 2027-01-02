@@ -79,6 +79,7 @@ export function useStory() {
   const [resolvingMessage, setResolvingMessage] = useState('')
   const [turnSaved, setTurnSaved] = useState(false)
   const [shownRolls, setShownRolls] = useState<ShownRoll[]>([])
+  const [showDiceTray, setShowDiceTray] = useState(false)
 
   const user = getUser()
 
@@ -114,9 +115,14 @@ export function useStory() {
     }
 
     loadData()
+    authenticatedFetch('/api/user')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => setShowDiceTray(!!data?.user?.showDiceTray))
+      .catch(() => {})
   }, [campaignId])
 
   const loadRolls = async (sceneId: string) => {
+    if (!showDiceTray) { setShownRolls([]); return }
     try {
       const response = await authenticatedFetch(`/api/campaigns/${campaignId}/scenes/${sceneId}/rolls`)
       if (!response.ok) return
@@ -251,7 +257,7 @@ export function useStory() {
       setShownRolls([])
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentScene?.id, currentScene?.status])
+  }, [currentScene?.id, currentScene?.status, showDiceTray])
 
   return {
     router, campaignId, campaign, activeScenes, resolvedScenes, userCharacters, selectedCharacterId,
@@ -260,7 +266,7 @@ export function useStory() {
     imageGenError, setImageGenError, sceneOutcomeAdherence, sceneMoveVariety, setActiveSceneId, sceneTurnInfo,
     setSceneTurnInfo, resolvingMessage, setResolvingMessage, turnSaved, setTurnSaved, user, isAdmin,
     availableScenes, currentScene, party, free, placeGroups, loadData, loadTurnInfo,
-    shownRolls, setShownRolls, loadRolls,
+    shownRolls, setShownRolls, loadRolls, showDiceTray,
   }
 }
 

@@ -21,7 +21,8 @@ describe('DiceTray', () => {
     act(() => { vi.advanceTimersByTime(1100) })
     expect(screen.getByText(/4 and 5/)).toBeTruthy()
     expect(screen.getByText(/Full success/)).toBeTruthy()
-    expect(screen.getByText(/\+1 Cool/)).toBeTruthy()
+    expect(screen.queryByText(/\+1 Cool/)).toBeNull()
+    expect(screen.queryByText(/= 10/)).toBeNull()
   })
 
   it('skips the tumble when the player prefers reduced motion', async () => {

@@ -37,10 +37,6 @@ function Die({ face, tumbling }: { face: number; tumbling: boolean }) {
   )
 }
 
-function signed(n: number) {
-  return n > 0 ? `+${n}` : `${n}`
-}
-
 export function DiceTray({ rolls }: { rolls: ShownRoll[] }) {
   const [ready, setReady] = useState(false)
   const [reduce, setReduce] = useState(false)
@@ -73,11 +69,7 @@ export function DiceTray({ rolls }: { rolls: ShownRoll[] }) {
             <Die face={ready ? roll.dice[1] : 1} tumbling={!ready && !reduce} />
             {ready && (
               <div className="min-w-0 text-sm text-myth-ink">
-                <p>
-                  {roll.dice[0]} and {roll.dice[1]}
-                  {roll.modifiers.map((m) => ` ${signed(m.value)} ${m.label}`).join('')}
-                  {` = ${roll.total}`}
-                </p>
+                <p className="sr-only">{roll.dice[0]} and {roll.dice[1]}</p>
                 <p className="font-medium">{roll.bandLabel}</p>
               </div>
             )}

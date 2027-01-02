@@ -33,6 +33,40 @@ export function peopleAtPlace({
   return { here, npcsHere }
 }
 
+export interface LastKnownNpc {
+  name: string
+  how: 'seen' | 'heard'
+  when: string
+  uncertain: boolean
+}
+
+/** NPCs this viewer last knew to be here, for a place they cannot see now. */
+export function lastKnownAtPlace({
+  placeId,
+  seesPlace,
+  knownPlaces,
+  sightings,
+  now,
+  when,
+}: {
+  placeId: string
+  seesPlace: boolean
+  knownPlaces: ReadonlySet<string>
+  sightings: Array<{ name: string; locationId: string; how: string; turnNumber: number; distorted: boolean }>
+  now: number
+  when: (turn: number, now: number) => string
+}): LastKnownNpc[] {
+  if (seesPlace || !knownPlaces.has(placeId)) return []
+  return sightings
+    .filter((s) => s.locationId === placeId)
+    .map((s) => ({
+      name: s.name,
+      how: s.how === 'HEARD' ? 'heard' as const : 'seen' as const,
+      when: when(s.turnNumber, now),
+      uncertain: s.distorted,
+    }))
+}
+
 /** Recent changes at a place, already phrased for players. Newest first. */
 export function recentAtPlace(
   placeId: string,

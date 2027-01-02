@@ -83,7 +83,7 @@ export default function StoryPage() {
     setSelectedCharacterId, loading, error, success, activeMap, sceneWorldStateChanges, sceneImageUrls,
     generatingImageFor, imageGenError, sceneOutcomeAdherence, sceneMoveVariety, setActiveSceneId,
     sceneTurnInfo, resolvingMessage, turnSaved, user, isAdmin, availableScenes, currentScene, party, free,
-    placeGroups, shownRolls,
+    placeGroups, shownRolls, showDiceTray,
   } = story
   const {
     actionText, setActionText, submitting, askGmText, setAskGmText, askingGm, askGmError, resolving,
@@ -383,7 +383,7 @@ export default function StoryPage() {
 
                     {scene.status === 'RESOLVING' && (
                       <>
-                        <DiceTray rolls={shownRolls} />
+                        {showDiceTray && <DiceTray rolls={shownRolls} />}
                         <AILoadingState type="resolution" />
                       </>
                     )}
@@ -398,7 +398,7 @@ export default function StoryPage() {
                     {/* Show resolutions if any exist */}
                     {scene.sceneResolutionText && (
                       <>
-                        {scene.status !== 'RESOLVING' && shownRolls.length > 0 && (
+                        {showDiceTray && scene.status !== 'RESOLVING' && shownRolls.length > 0 && (
                           <div className="mb-4">
                             <DiceTray rolls={shownRolls} />
                           </div>

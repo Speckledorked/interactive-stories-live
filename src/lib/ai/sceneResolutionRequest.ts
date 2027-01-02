@@ -18,7 +18,9 @@ import { liesForScene } from '@/lib/game/lies'
 import { voicesHere } from '@/lib/game/voices'
 import { playStyleFor } from '@/lib/game/playStyles'
 import { resolveActionMechanics } from '@/lib/game/resolution'
-import { dyingHere, rollDeathSaves } from '@/lib/game/deathSaves'
+import { rollDeathSaves, theDying } from '@/lib/game/deathSaves'
+import { isAble } from '@/lib/game/party'
+import { comingRound, sceneCast } from '@/lib/game/sceneCast'
 import { describeZone } from '@/lib/game/zones'
 import { parseCorruptionTheme, describeCorruptionForPrompt } from '@/lib/game/corruption'
 import { isEvolutionEligible } from '@/lib/game/advancement'
@@ -138,11 +140,13 @@ export async function buildSceneResolutionRequest(
   // The mechanical spine: classify + server-roll every pending action in
   // this exchange BEFORE the narrator sees them, so outcome bands arrive
   // as binding constraints. Fails open to [] — freeform resolution.
-  const dying = await dyingHere(campaignId, sceneId, participantCharacterIds)
+  const cast = await sceneCast(campaignId, scene)
+  const dying = theDying(cast)
   const { mechanics: actionMechanics, classificationUnavailable, unavailableReason, droppedFields, tending } = await resolveActionMechanics(
     campaignId,
     sceneId,
-    scene.playerActions.map(a => ({
+    // Somebody who is down sends a thought, not an attempt at anything.
+    scene.playerActions.filter((a) => isAble(a.character)).map(a => ({
       id: a.id,
       characterId: a.characterId,
       userId: a.userId,
@@ -162,6 +166,7 @@ export async function buildSceneResolutionRequest(
       character_name: action.character.name,
       character_id: action.character.id,
       action_text: action.actionText,
+      ...(isAble(action.character) ? {} : { unable: true }),
       ...(mechanics
         ? {
             mechanics: {
@@ -549,6 +554,7 @@ export async function buildSceneResolutionRequest(
     player_actions: playerActions,
     action_mechanics: actionMechanics,
     death_saves: deathSaves,
+    coming_round: comingRound(cast),
     current_exchange_number: scene.currentExchange ?? 0,
     scene_stakes: scene.stakes,
     voices: voicesHere(

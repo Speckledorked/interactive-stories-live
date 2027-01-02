@@ -1098,10 +1098,9 @@ export interface NaturalRecoveryResult {
  * hours at a time, so rounding each one down separately would mean nobody
  * ever heals. The remainder lives alongside the rest of the harm state.
  *
- * Never touches a character who is Taken Out. At harm 6 the way back is
- * stabilization and a recovery roll — a narrated moment — not the calendar
- * quietly undoing it, which is the same rule recurring harm follows in the
- * other direction.
+ * Never touches a character who is critically dying: that is settled by the
+ * dice (deathSaves.ts). Anybody else who is down has had their recovery roll
+ * and only needs the time (#651).
  *
  * Pure.
  */
@@ -1120,7 +1119,7 @@ export function accrueNaturalRecovery(params: {
 
   // Nothing to heal, or healing is not the mechanism that applies.
   if (harm === 0) return unchanged(0)
-  if (harm >= 6) return unchanged(0)
+  if (isCriticallyDying({ harm, conditions: { conditions: params.conditions ?? [] } })) return unchanged(0)
   if (blocksNaturalRecovery(params.conditions)) return unchanged(0)
 
   const total = carried + elapsed
@@ -1160,6 +1159,20 @@ export function isDying(harm: HarmLevel, conditions: Condition[]): boolean {
  */
 /** The condition stabilizing removes. Named so the two sides can't drift. */
 export const CRITICALLY_DYING_CONDITION_NAME = 'Critically Dying'
+
+export const isCriticallyDying = (c: { harm?: number | null; conditions?: unknown }): boolean =>
+  (c.harm ?? 0) >= 6 && parseHarmState(c.conditions).conditions.some((x) => x.name === CRITICALLY_DYING_CONDITION_NAME)
+
+const DEATHS_DOOR = [CRITICALLY_DYING_CONDITION_NAME, 'Stabilized', 'Deceased'].map((n) => n.toLowerCase())
+/** Names only the engine puts on somebody or takes off them. */
+export const isDeathsDoor = (name: string): boolean => DEATHS_DOOR.includes(name.trim().toLowerCase())
+
+/** Healed past the point of being down, so nothing from being down holds them.
+ *  Somebody who was taken is still held, but awake. */
+export const backOnTheirFeet = (harm: number, conditions: Condition[]): Condition[] =>
+  harm >= 6 ? conditions : conditions
+    .filter((c) => c.name !== 'Taken Out' && !isDeathsDoor(c.name))
+    .map((c) => (c.name === 'Captured' ? { ...c, description: 'Held prisoner.', mechanicalEffect: 'Not free to go' } : c))
 
 export function stabilizeCharacter(
   conditions: Condition[],

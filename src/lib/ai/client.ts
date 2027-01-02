@@ -666,6 +666,8 @@ export interface AIGMRequest {
     character_name: string
     character_id: string
     action_text: string
+    /** They are down, so this is a thought and not something they do. */
+    unable?: boolean
     // Server-rolled move outcome (see lib/game/resolution.ts) — a binding
     // constraint on how well this action goes. Absent = freeform.
     mechanics?: {
@@ -689,6 +691,8 @@ export interface AIGMRequest {
   action_mechanics?: import('@/lib/game/resolution').ActionMechanics[]
   /** Whether anybody who was dying lives through this exchange. Already settled. */
   death_saves?: import('@/lib/game/deathSaves').DeathSave[]
+  /** Who was down and is able to act again after this exchange. */
+  coming_round?: { id: string; name: string }[]
   // Which exchange of THIS scene this is (scene.currentExchange) — gates
   // <pacing> in scenePrompt.ts. The model only ever sees a bounded recent
   // window of prose (see sceneResolutionRequest.ts's recentResolutions

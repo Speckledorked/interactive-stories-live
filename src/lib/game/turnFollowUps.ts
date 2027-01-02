@@ -13,7 +13,7 @@ import { enrichStubNPCs, enrichStubFactions, recordWorldChanges } from './stateU
 import { CampaignHealthMonitor } from './campaign-health'
 import { needsIntervention } from './campaignHealthBands'
 import PusherServer from '@/lib/realtime/pusher-server'
-import { accrueNaturalRecovery, parseHarmState } from './harm'
+import { accrueNaturalRecovery, backOnTheirFeet, parseHarmState } from './harm'
 import {
   computeOrganicGrowth,
   applyOrganicGrowth,
@@ -1143,7 +1143,7 @@ async function updateWikiEntries(
  */
 async function applyNaturalRecovery(campaignId: string, hoursElapsed: number): Promise<void> {
   const characters = await prisma.character.findMany({
-    where: { campaignId, isAlive: true, harm: { gt: 0, lt: 6 } },
+    where: { campaignId, isAlive: true, harm: { gt: 0 } },
     select: { id: true, name: true, harm: true, conditions: true },
   })
 
@@ -1161,7 +1161,7 @@ async function applyNaturalRecovery(campaignId: string, hoursElapsed: number): P
     // dropping the remainder is how "a few hours at a time" would add up
     // to never.
     const data: Record<string, unknown> = {
-      conditions: { ...state, restHours: result.restHours },
+      conditions: { ...state, conditions: backOnTheirFeet(result.newHarm, state.conditions), restHours: result.restHours },
     }
     if (result.healed > 0) {
       data.harm = result.newHarm

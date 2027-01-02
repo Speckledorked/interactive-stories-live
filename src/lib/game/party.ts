@@ -26,6 +26,16 @@ interface PartyScene {
 interface Roster { characterIds?: string[]; scoped?: boolean }
 
 const roster = (scene: PartyScene) => (scene.participants ?? {}) as Roster
+/** Whether they can act at all: not down, and nothing holding them. */
+export const isAble = (c: { harm?: number | null; conditions?: unknown }): boolean =>
+  canAct((c.harm ?? 0) as HarmLevel, parseHarmState(c.conditions).conditions)
+
+/** Who a scene waits for. Whoever is able, or everybody when nobody is. */
+export function waitsFor<T extends { harm?: number | null; conditions?: unknown }>(cast: T[]): T[] {
+  const able = cast.filter(isAble)
+  return able.length > 0 ? able : cast
+}
+
 const living = (party: PartyMember[]) => party.filter((c) => c.isAlive !== false)
 
 /** Living characters a new scene could take. An open scene is everybody's, so while one runs nobody is free. */
@@ -73,9 +83,7 @@ export function whereEverybodyIs(groups: PlaceGroup[], knownPlaces: { id: string
 export function stillToAct(scene: PartyScene, party: PartyMember[], activeScenes: PartyScene[] = []): PartyMember[] {
   const { scoped, characterIds = [] } = roster(scene)
   const elsewhere = new Set(activeScenes.filter((s) => s !== scene).flatMap((s) => roster(s).characterIds ?? []))
-  const needed = scoped
-    ? party.filter((c) => characterIds.includes(c.id))
-    : living(party).filter((c) => !elsewhere.has(c.id) && canAct((c.harm ?? 0) as HarmLevel, parseHarmState(c.conditions).conditions))
+  const needed = waitsFor(living(party).filter((c) => (scoped ? characterIds.includes(c.id) : !elsewhere.has(c.id))))
   const acted = new Set((scene.playerActions ?? [])
     .filter((a) => a.exchangeNumber === (scene.currentExchange ?? 0)).map((a) => a.userId))
   return needed.filter((c) => !acted.has(c.userId))

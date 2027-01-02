@@ -49,6 +49,17 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'once-and-only-once',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'What happens to you happens once',
+    gist: 'If a turn is interrupted partway, you no longer risk being hurt or paid twice, or having your luck change.',
+    body: [
+      'A turn that fails is now told again from a clean start, with the same rolls. One that was already told is finished off and not told differently.',
+      'Anything you send while MythOS is still writing now counts toward the next turn. Before, it could go unanswered.',
+    ],
+  },
+  {
     id: 'less-to-read-before-you-play',
     version: '1.4',
     date: '2027-01-02',

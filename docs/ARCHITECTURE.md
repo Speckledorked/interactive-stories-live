@@ -832,8 +832,10 @@ qualitative-stat enforcement for the AI prompt, not just formatting —
 are the actual entry points) · `lib/ai/scenePrompt.ts` (the actual prompt
 text sent to the model) · `lib/ai/validation.ts` (the correctness gate all
 mechanical depth passes through) · `lib/game/sceneResolver.ts` (the
-top-level orchestrator, and home of `generateNewSceneIntro`/
-`summarizeSceneForLog`/`generateMilestoneRecap`'s callers) ·
+top-level orchestrator: it asks for the narration and saves the turn in one
+transaction, and opens new scenes with `generateNewSceneIntro`) · `lib/game/resolvedTurn.ts` (the row, unique to a scene and
+exchange, that lets a turn be saved only once) · `lib/game/turnFollowUps.ts`
+(everything a saved turn sets off, each step at most once) ·
 `lib/game/consequences.ts` (player choice → persistent world state) — the
 write-back orchestrator itself is `stateUpdater.ts`'s `applyWorldUpdates`,
 the function every domain applier plugs into.

@@ -956,8 +956,39 @@ export interface ActionMechanicsResult {
 export async function resolveActionMechanics(
   campaignId: string,
   sceneId: string,
-  pendingActions: Array<{ id: string; characterId: string; userId: string; actionText: string }>,
+  pendingActions: PendingAction[],
   rng: Rng = Math.random
+): Promise<ActionMechanicsResult> {
+  const kept = await rollsAlreadyMade(pendingActions)
+  const rolled = new Set(kept.map((m) => m.actionId))
+  const result = await rollActions(campaignId, sceneId, pendingActions.filter((a) => !rolled.has(a.id)), rng)
+  return { ...result, mechanics: [...kept, ...result.mechanics] }
+}
+
+interface PendingAction { id: string; characterId: string; userId: string; actionText: string }
+
+/** What these actions have already rolled. A turn that failed before it was
+ *  saved is told again with the same dice (#635). */
+async function rollsAlreadyMade(pendingActions: PendingAction[]): Promise<ActionMechanics[]> {
+  if (pendingActions.length === 0) return []
+  const actions = await prisma.playerAction.findMany({
+    where: { id: { in: pendingActions.map((a) => a.id) }, rollMade: { not: null } },
+    select: { rollMade: true },
+  })
+  if (actions.length === 0) return []
+  const rolls = await prisma.diceRoll.findMany({
+    where: { id: { in: actions.map((a) => a.rollMade!) } },
+    select: { receipt: true },
+    orderBy: { createdAt: 'asc' },
+  })
+  return rolls.flatMap((r) => (r.receipt ? [r.receipt as unknown as ActionMechanics] : []))
+}
+
+async function rollActions(
+  campaignId: string,
+  sceneId: string,
+  pendingActions: PendingAction[],
+  rng: Rng
 ): Promise<ActionMechanicsResult> {
   if (pendingActions.length === 0) return { mechanics: [], classificationUnavailable: false }
 
@@ -1288,6 +1319,7 @@ export async function resolveActionMechanics(
             modifier: m.statMod + m.capabilityMod + m.standingMod + m.relationshipMod + m.reflectedMod + m.debtMod + m.weatherMod + m.contestedMod + m.siteConditionMod + m.lawMod + m.zoneMod + m.conditionMod + m.conditionStatMod + m.signatureMod + m.harmPenalty,
             total: m.total,
             outcome: m.outcome,
+            receipt: m as unknown as Prisma.InputJsonObject,
             description: `${m.moveName} (+${statName(m)}${m.capabilityName ? `, ${m.capabilityName}` : ''}${m.factionName ? `, standing w/ ${m.factionName}` : ''}${m.npcName ? `, rapport w/ ${m.npcName}` : ''}${m.debtMod ? `, ${m.debtCounterparty}` : ''}${m.weatherCondition ? `, ${m.weatherCondition.toLowerCase()}` : ''}${m.contestedMod ? ', contested ground' : ''}${m.siteConditionMod ? `, ${m.siteConditionMod > 0 ? 'thriving' : 'ruined'} surroundings` : ''}${m.lawMod ? ', against the law here' : ''}${m.zoneMod ? `, ${m.engagement} ${describeZone(m.zonePosition)}` : ''}${m.conditionMod ? `, ${m.conditionMod} condition penalty` : ''}${m.signatureName ? `, ${m.signatureName}` : ''}${m.harmPenalty ? ', impaired' : ''})`,
             },
             select: { id: true },

@@ -49,6 +49,17 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'a-proper-ending',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'The last thing you do in a scene is always answered',
+    gist: 'Ending a scene now waits for its last turn to be told, and the host can move on without somebody who is away.',
+    body: [
+      'If that last turn cannot be told, the scene stays open so you can try again. Before, it could close without an answer.',
+      'The host could already choose to go on without waiting for everybody, but it did not work. Now it does.',
+    ],
+  },
+  {
     id: 'once-and-only-once',
     version: '1.4',
     date: '2027-01-02',

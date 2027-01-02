@@ -15,8 +15,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
 
-const resolveScene = vi.fn(async () => ({}))
-const runWorldTurnIfDue = vi.fn(async () => ({ ran: false }))
+// Both routes spend money only by queueing a turn.
+const enqueue = vi.fn(async () => ({ jobId: 'job1', deduped: false }))
 const preflightSceneBilling = vi.fn(async () => ({ ok: true }))
 const chargeForSceneResolution = vi.fn(async () => ({ charged: 0 }))
 
@@ -41,12 +41,12 @@ vi.mock('@/lib/rateLimit', () => ({
   rateLimitExceededResponse: vi.fn(),
 }))
 vi.mock('@/lib/game/sceneResolver', () => ({
-  resolveScene: (...a: unknown[]) => resolveScene(...(a as [])),
   getCurrentScene: vi.fn(async () => null),
 }))
-vi.mock('@/lib/game/worldTurn', () => ({
-  runWorldTurnIfDue: (...a: unknown[]) => runWorldTurnIfDue(...(a as [])),
+vi.mock('@/lib/game/resolutionQueue', () => ({
+  enqueueSceneResolution: (...a: unknown[]) => enqueue(...(a as [])),
 }))
+vi.mock('@/lib/game/sceneEnding', () => ({ endScene: vi.fn(async () => true) }))
 vi.mock('@/lib/game/resolutionBilling', () => ({
   preflightSceneBilling: (...a: unknown[]) => preflightSceneBilling(...(a as [])),
   chargeForSceneResolution: (...a: unknown[]) => chargeForSceneResolution(...(a as [])),
@@ -88,14 +88,12 @@ const unauthenticated = () => {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  resolveScene.mockResolvedValue({} as never)
-  runWorldTurnIfDue.mockResolvedValue({ ran: false } as never)
   preflightSceneBilling.mockResolvedValue({ ok: true } as never)
   db.scene.findUnique.mockResolvedValue({
-    id: 's1', campaignId: 'camp1', status: 'AWAITING_ACTIONS', playerActions: [{ id: 'a1' }],
+    id: 's1', campaignId: 'camp1', status: 'AWAITING_ACTIONS', playerActions: [{ id: 'a1', status: 'pending' }],
   })
   db.scene.findFirst.mockResolvedValue({
-    id: 's1', campaignId: 'camp1', sceneNumber: 1, status: 'AWAITING_ACTIONS', playerActions: [{ id: 'a1' }],
+    id: 's1', campaignId: 'camp1', sceneNumber: 1, status: 'AWAITING_ACTIONS', playerActions: [{ id: 'a1', status: 'pending' }],
   })
 })
 
@@ -107,7 +105,7 @@ describe('POST /resolve-scene — force-resolving is the host\'s call', () => {
     const res = await resolveSceneRoute(post({ sceneId: 's1' }), params)
 
     expect(res.status).toBe(403)
-    expect(resolveScene).not.toHaveBeenCalled()
+    expect(enqueue).not.toHaveBeenCalled()
   })
 
   it('refuses a non-member', async () => {
@@ -115,7 +113,7 @@ describe('POST /resolve-scene — force-resolving is the host\'s call', () => {
     const res = await resolveSceneRoute(post({ sceneId: 's1' }), params)
 
     expect(res.status).toBe(403)
-    expect(resolveScene).not.toHaveBeenCalled()
+    expect(enqueue).not.toHaveBeenCalled()
   })
 
   it('refuses an unauthenticated caller', async () => {
@@ -123,7 +121,7 @@ describe('POST /resolve-scene — force-resolving is the host\'s call', () => {
     const res = await resolveSceneRoute(post({ sceneId: 's1' }), params)
 
     expect(res.status).toBe(401)
-    expect(resolveScene).not.toHaveBeenCalled()
+    expect(enqueue).not.toHaveBeenCalled()
   })
 
   it('404s a scene belonging to another campaign', async () => {
@@ -135,7 +133,19 @@ describe('POST /resolve-scene — force-resolving is the host\'s call', () => {
     const res = await resolveSceneRoute(post({ sceneId: 'someone-elses' }), params)
 
     expect(res.status).toBe(404)
-    expect(resolveScene).not.toHaveBeenCalled()
+    expect(enqueue).not.toHaveBeenCalled()
+  })
+
+  it('goes on without whoever has not acted (#645)', async () => {
+    authAs('ADMIN')
+    expect((await resolveSceneRoute(post({ sceneId: 's1' }), params)).status).toBe(202)
+    expect(enqueue).toHaveBeenCalledWith('camp1', 's1', { force: true })
+  })
+
+  it('refuses when everything done has already been answered', async () => {
+    authAs('ADMIN')
+    db.scene.findFirst.mockResolvedValue({ id: 's1', campaignId: 'camp1', sceneNumber: 1, playerActions: [{ id: 'a0', status: 'resolved' }] })
+    expect((await resolveSceneRoute(post({ sceneId: 's1' }), params)).status).toBe(400)
   })
 
   it('refuses to resolve a scene nobody has acted in', async () => {
@@ -145,7 +155,7 @@ describe('POST /resolve-scene — force-resolving is the host\'s call', () => {
     const res = await resolveSceneRoute(post({ sceneId: 's1' }), params)
 
     expect(res.status).toBe(400)
-    expect(resolveScene).not.toHaveBeenCalled()
+    expect(enqueue).not.toHaveBeenCalled()
   })
 })
 
@@ -159,21 +169,14 @@ describe('POST /end-scene — any member may end it, and pays for it', () => {
     const res = await endSceneRoute(post({ sceneId: 's1' }), params)
 
     expect(res.status).not.toBe(403)
-    expect(resolveScene).toHaveBeenCalled()
+    expect(enqueue).toHaveBeenCalled()
   })
 
-  it('force-resolves and signals is_scene_ending, even if not everyone acted', async () => {
-    // The bug this pins: end-scene used to call resolveScene with no
-    // forceResolve flag, so ending before everyone acted threw, was
-    // swallowed by the route's own try/catch, and the scene silently
-    // flipped to RESOLVED with zero narration. forceResolve:true fixes
-    // that; isSceneEnding:true (the 4th arg) is the separate signal that
-    // makes the model actually wrap up the scene's thread instead of
-    // leaving it open, per scenePrompt.ts's <scene_ending> section.
+  it('tells the last turn without waiting for everybody, and as the last', async () => {
     authAs('PLAYER')
     await endSceneRoute(post({ sceneId: 's1' }), params)
 
-    expect(resolveScene).toHaveBeenCalledWith('camp1', 's1', true, true)
+    expect(enqueue).toHaveBeenCalledWith('camp1', 's1', { force: true, ending: true })
   })
 
   it('refuses a non-member', async () => {
@@ -181,32 +184,31 @@ describe('POST /end-scene — any member may end it, and pays for it', () => {
     const res = await endSceneRoute(post({ sceneId: 's1' }), params)
 
     expect(res.status).toBe(403)
-    expect(resolveScene).not.toHaveBeenCalled()
+    expect(enqueue).not.toHaveBeenCalled()
   })
 
   it('does not spend AI budget when the billing preflight fails', async () => {
-    // The one that costs real money. A 402 returned *after* resolveScene
-    // has run means the user was refused service and billed for it.
+    // The one that costs real money. A 402 returned *after* the turn
+    // was queued means the user was refused service and billed for it.
     authAs('PLAYER')
     preflightSceneBilling.mockResolvedValue({ ok: false, error: 'Insufficient balance' } as never)
 
     const res = await endSceneRoute(post({ sceneId: 's1' }), params)
 
     expect(res.status).toBe(402)
-    expect(resolveScene).not.toHaveBeenCalled()
-    expect(runWorldTurnIfDue).not.toHaveBeenCalled()
+    expect(enqueue).not.toHaveBeenCalled()
   })
 
   it('refuses to end a scene twice', async () => {
     authAs('PLAYER')
     db.scene.findUnique.mockResolvedValue({
-      id: 's1', campaignId: 'camp1', status: 'RESOLVED', playerActions: [{ id: 'a1' }],
+      id: 's1', campaignId: 'camp1', status: 'RESOLVED', playerActions: [{ id: 'a1', status: 'pending' }],
     })
 
     const res = await endSceneRoute(post({ sceneId: 's1' }), params)
 
     expect(res.status).toBe(400)
-    expect(resolveScene).not.toHaveBeenCalled()
+    expect(enqueue).not.toHaveBeenCalled()
   })
 
   it('404s a scene from another campaign, before billing it', async () => {

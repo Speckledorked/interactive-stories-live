@@ -121,7 +121,7 @@ describe('kickJob (#120)', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 403 }))
     db.resolutionJob.updateMany.mockResolvedValue({ count: 1 })
     db.resolutionJob.findUnique.mockResolvedValue({
-      id: 'job1', campaignId: 'camp1', sceneId: 'scene1', attempts: 1,
+      id: 'job1', campaignId: 'camp1', sceneId: 'scene1', attempts: 1, force: false, ending: false,
     })
 
     await kickJob('job1')
@@ -151,12 +151,12 @@ describe('processResolutionJob', () => {
   it('runs the pipeline and completes on success', async () => {
     db.resolutionJob.updateMany.mockResolvedValue({ count: 1 })
     db.resolutionJob.findUnique.mockResolvedValue({
-      id: 'job1', campaignId: 'camp1', sceneId: 'scene1', attempts: 1,
+      id: 'job1', campaignId: 'camp1', sceneId: 'scene1', attempts: 1, force: false, ending: false,
     })
 
     const result = await processResolutionJob('job1')
 
-    expect(resolveScene).toHaveBeenCalledWith('camp1', 'scene1')
+    expect(resolveScene).toHaveBeenCalledWith('camp1', 'scene1', false, false)
     expect(runWorldTurnIfDue).toHaveBeenCalledWith('camp1')
     expect(db.resolutionJob.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ status: 'COMPLETED' }) })
@@ -168,7 +168,7 @@ describe('processResolutionJob', () => {
   it('returns the job to PENDING on failure while attempts remain', async () => {
     db.resolutionJob.updateMany.mockResolvedValue({ count: 1 })
     db.resolutionJob.findUnique.mockResolvedValue({
-      id: 'job1', campaignId: 'camp1', sceneId: 'scene1', attempts: 1,
+      id: 'job1', campaignId: 'camp1', sceneId: 'scene1', attempts: 1, force: false, ending: false,
     })
     ;(resolveScene as any).mockRejectedValue(new Error('AI timeout'))
 

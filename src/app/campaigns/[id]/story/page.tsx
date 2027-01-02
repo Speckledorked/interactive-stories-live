@@ -572,6 +572,7 @@ export default function StoryPage() {
     channel.bind('scene:ended', (data: any) => {
       console.log('Scene ended:', data)
       setResolvingMessage('')
+      setSuccess('')
       loadData()
     })
 
@@ -880,7 +881,8 @@ export default function StoryPage() {
         throw new Error(data.error || 'Failed to end scene')
       }
 
-      setSuccess('Scene ended!')
+      const { ended } = await response.json()
+      setSuccess(ended ? 'Scene ended!' : 'MythOS is writing how the scene ends. It closes once that is told.')
       await loadData()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to end scene')

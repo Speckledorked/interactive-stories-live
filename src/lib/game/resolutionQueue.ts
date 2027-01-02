@@ -41,6 +41,14 @@ const RESUME_BATCH = 10
 // Long enough that the request which saved the action has queued its own job.
 const UNANSWERED_MS = 15 * 1000
 
+/** How a turn was asked for. */
+export interface Asked {
+  /** Do not wait for whoever has not acted. */
+  force?: boolean
+  /** This is the scene's last turn: it closes once the turn is told. */
+  ending?: boolean
+}
+
 export interface EnqueueResult {
   jobId: string
   deduped: boolean
@@ -50,25 +58,33 @@ export interface EnqueueResult {
  * Create (or reuse) the resolution job for a scene and kick the worker.
  * One live job per scene: if a PENDING/RUNNING job already exists, this
  * is a no-op returning it — double-submits and racing players collapse
- * onto the same job.
+ * onto the same job. What was asked for is added to that job, so a host
+ * moving on, or a player ending the scene, is obeyed either way.
  *
  * Nothing is charged here. Players are charged once the turn has resolved
  * (processResolutionJob below), and checked before they act.
  */
 export async function enqueueSceneResolution(
   campaignId: string,
-  sceneId: string
+  sceneId: string,
+  asked: Asked = {}
 ): Promise<EnqueueResult> {
+  const wants = { ...(asked.force && { force: true }), ...(asked.ending && { ending: true }) }
   const existing = await prisma.resolutionJob.findFirst({
     where: { sceneId, status: { in: ['PENDING', 'RUNNING'] } },
     select: { id: true },
   })
   if (existing) {
-    return { jobId: existing.id, deduped: true }
+    // Only while it is still live. One that finished since has read what it
+    // was asked already, so it needs a job of its own.
+    const told = Object.keys(wants).length === 0 || (await prisma.resolutionJob.updateMany({
+      where: { id: existing.id, status: { in: ['PENDING', 'RUNNING'] } }, data: wants,
+    })).count > 0
+    if (told) return { jobId: existing.id, deduped: true }
   }
 
   const job = await prisma.resolutionJob.create({
-    data: { campaignId, sceneId },
+    data: { campaignId, sceneId, ...wants },
   })
   await kickJob(job.id)
   return { jobId: job.id, deduped: false }
@@ -213,7 +229,7 @@ export async function processResolutionJob(jobId: string): Promise<ProcessResult
     const { resolveScene } = await import('./sceneResolver')
     const { runWorldTurnIfDue } = await import('./worldTurn')
 
-    await resolveScene(job.campaignId, job.sceneId)
+    await resolveScene(job.campaignId, job.sceneId, job.force, job.ending)
     // Settle this turn now rather than at scene end, so a scene that is
     // never ended is still paid for. Never throws.
     const { chargeForSceneResolution } = await import('./resolutionBilling')
@@ -222,11 +238,20 @@ export async function processResolutionJob(jobId: string): Promise<ProcessResult
     // advanced far enough since the last world turn (see tick/pacing.ts).
     await runWorldTurnIfDue(job.campaignId)
 
-    await prisma.resolutionJob.update({
+    const done = await prisma.resolutionJob.update({
       where: { id: jobId },
       data: { status: 'COMPLETED', finishedAt: new Date(), lastError: null },
+      select: { ending: true },
     })
     console.log(`✅ Resolution job ${jobId} completed`)
+    // Read now and not before the turn, since it may have been asked for while
+    // the turn was being told. Whoever acted meanwhile gets their answer first.
+    if (done.ending) {
+      const { endScene } = await import('./sceneEnding')
+      if (!(await endScene(job.campaignId, job.sceneId))) {
+        await enqueueSceneResolution(job.campaignId, job.sceneId, { force: true, ending: true })
+      }
+    }
     await answerWaitingActions(job.campaignId)
     return { status: 'completed' }
   } catch (error) {

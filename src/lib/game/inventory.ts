@@ -26,12 +26,9 @@ export interface InventoryItem {
   // used in place of guessing one from the name string (see
   // resolveDamageBonus below).
   damageBonus?: number
-  // A consumable's mechanical payoff when it's actually consumed (see
-  // resolveConsumableHeal and its call site in stateUpdater.ts's
-  // inventory_changes handling). 'heal' is the only kind currently
-  // enforced by the engine — its amount is applied deterministically the
-  // instant the item is used (items_remove, or a negative items_modify
-  // delta), regardless of what the AI separately narrates. 'custom' is
+  // A consumable's mechanical payoff when it is used up (itemsUsed.ts, which
+  // gives it to whoever it was used on). 'heal' is the only kind currently
+  // enforced by the engine, whatever the AI separately narrates. 'custom' is
   // deliberately NOT enforced: it lets an item carry flavor text for an
   // effect that doesn't fit 'heal' (a charm against one specific curse, a
   // key that opens one specific door) without implying the engine acts on
@@ -172,7 +169,7 @@ export function resolveDamageBonus(
 /**
  * How much harm a consumable's 'heal' effect actually restores, scaled by
  * how many units were consumed at once (e.g. drinking 2 potions from a
- * stack in one action — see stateUpdater.ts's items_modify handling).
+ * stack in one action, see itemsUsed.ts).
  * Returns 0 for anything that isn't a 'heal' effect, including 'custom',
  * which is deliberately flavor-only (see InventoryItem.effect's doc
  * comment) — this function is the one and only place 'heal' is enforced.

@@ -400,13 +400,11 @@ describe('parseHarmState — the one place Character.conditions is read', () => 
   it('reads every field of a well-formed blob', () => {
     expect(parseHarmState({
       conditions: [{ name: 'Bleeding' }],
-      permanentInjuries: [{ name: 'Bad Leg' }],
       deathSaves: 2,
       restHours: 13,
       conditionHistory: [{ name: 'Restrained', category: 'Physical', appliedAt: 1, resolvedAt: 5 }],
     })).toEqual({
       conditions: [{ name: 'Bleeding' }],
-      permanentInjuries: [{ name: 'Bad Leg' }],
       deathSaves: 2,
       restHours: 13,
       conditionHistory: [{ name: 'Restrained', category: 'Physical', appliedAt: 1, resolvedAt: 5 }],
@@ -432,12 +430,10 @@ describe('parseHarmState — the one place Character.conditions is read', () => 
       conditions: [{ name: 'Stunned' }],
       deathSaves: 'two',
       restHours: -5,
-      permanentInjuries: 'none',
     })
     expect(state.conditions).toEqual([{ name: 'Stunned' }])
     expect(state.deathSaves).toBe(0)
     expect(state.restHours).toBe(0)
-    expect(state.permanentInjuries).toEqual([])
   })
 
   it('does not read a zero out of a missing field', () => {
@@ -454,7 +450,7 @@ describe('validateHarmState', () => {
     // has never held, since harm is its own column. It returned false for
     // every row ever written, and nothing called it, so nothing noticed.
     expect(validateHarmState(createDefaultHarmState())).toBe(true)
-    expect(validateHarmState(parseHarmState({ conditions: [], deathSaves: 1, restHours: 4, permanentInjuries: [] }))).toBe(true)
+    expect(validateHarmState(parseHarmState({ conditions: [], deathSaves: 1, restHours: 4 }))).toBe(true)
   })
 
   it('rejects the malformed blobs parseHarmState repairs', () => {
@@ -462,8 +458,8 @@ describe('validateHarmState', () => {
     // through it; validate reports whether a repair was needed.
     expect(validateHarmState(null)).toBe(false)
     expect(validateHarmState({ conditions: [] })).toBe(false)
-    expect(validateHarmState({ conditions: 'x', deathSaves: 0, restHours: 0, permanentInjuries: [] })).toBe(false)
-    expect(validateHarmState({ conditions: [], deathSaves: -1, restHours: 0, permanentInjuries: [] })).toBe(false)
+    expect(validateHarmState({ conditions: 'x', deathSaves: 0, restHours: 0 })).toBe(false)
+    expect(validateHarmState({ conditions: [], deathSaves: -1, restHours: 0 })).toBe(false)
   })
 
   it('agrees with parseHarmState: anything parsed is valid', () => {

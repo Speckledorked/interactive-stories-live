@@ -112,6 +112,13 @@ export default function HarmTracker({
           <AlertTriangle className="mr-1 inline h-3.5 w-3.5 align-[-0.15em]" />{harmStatus.description}
         </div>
       )}
+
+      {harmStatus.status !== 'Taken Out' && (
+        <p className="text-xs text-myth-ink-faint">
+          {harmStatus.status === 'Fine' && current > 0 ? 'Hurt, but not enough to hold you back. ' : ''}
+          Time, rest and treatment bring this back. At 0 you go down: you might pull through, carry a lasting injury, be taken, or die.
+        </p>
+      )}
     </div>
   )
 }

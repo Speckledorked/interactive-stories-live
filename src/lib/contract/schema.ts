@@ -3,6 +3,7 @@
 
 import { FactionLawKind } from '@prisma/client'
 import { z } from 'zod'
+import { BODY_PARTS } from './bodyParts'
 
 // Length ceilings for AI-reported free text (#81).
 //
@@ -300,6 +301,9 @@ export const PCChangesSchema = z.object({
   character_name_or_id: z.string(),
   changes: z.object({
     harm_damage: z.number().min(0).max(6).optional(),
+    // Where the worst of it landed. A word off the list only costs the place.
+    harm_to: z.enum(BODY_PARTS).optional().catch(undefined),
+    maimed: z.boolean().optional().catch(undefined),
     harm_healing: z.number().min(0).max(6).optional(),
     conditions_add: z.array(ConditionSchema).optional(),
     conditions_remove: z.array(z.string()).optional(),

@@ -91,7 +91,7 @@ const character = (over: Partial<Character> = {}): Character =>
 
 const dyingRoster = (over: object = {}) => [character({
   harm: 6,
-  conditions: { conditions: [{ id: 'd1', name: 'Critically Dying', category: 'Physical', description: 'x', mechanicalEffect: 'Cannot act', appliedAt: 1 }], permanentInjuries: [], deathSaves: 2 },
+  conditions: { conditions: [{ id: 'd1', name: 'Critically Dying', category: 'Physical', description: 'x', mechanicalEffect: 'Cannot act', appliedAt: 1 }], deathSaves: 2 },
   ...over,
 })]
 const save = (result: DeathSave['result'], deathSaves: number): DeathSave =>
@@ -220,7 +220,7 @@ describe('applyCharacterChanges — harm and conditions', () => {
     // silently, and the only symptom would be "healing feels broken".
     const roster = [character({
       harm: 2,
-      conditions: { conditions: [], permanentInjuries: [], deathSaves: 0, restHours: 18 },
+      conditions: { conditions: [], deathSaves: 0, restHours: 18 },
     })]
     await applyCharacterChanges(tx as any, 'camp1', 1, [
       { character_name_or_id: 'char1', changes: { harm_damage: 1 } } as PcChange,
@@ -242,7 +242,7 @@ describe('applyCharacterChanges — harm and conditions', () => {
 
     const blob = tx.character.update.mock.calls[0][0].data.conditions
     expect(Object.keys(blob).sort()).toEqual(
-      ['conditionHistory', 'conditions', 'deathSaves', 'permanentInjuries', 'restHours']
+      ['conditionHistory', 'conditions', 'deathSaves', 'restHours']
     )
   })
 
@@ -262,7 +262,7 @@ describe('applyCharacterChanges — harm and conditions', () => {
 
   it('removes a condition by name, case-insensitively', async () => {
     const roster = [character({
-      conditions: { conditions: [{ id: 'c1', name: 'Shaken', category: 'Mental', description: 'x', mechanicalEffect: 'x', appliedAt: 1 }], permanentInjuries: [], deathSaves: 0 },
+      conditions: { conditions: [{ id: 'c1', name: 'Shaken', category: 'Mental', description: 'x', mechanicalEffect: 'x', appliedAt: 1 }], deathSaves: 0 },
     })]
     await applyCharacterChanges(tx as any, 'camp1', 2, [
       { character_name_or_id: 'char1', changes: { conditions_remove: ['shaken'] } } as PcChange,
@@ -273,7 +273,7 @@ describe('applyCharacterChanges — harm and conditions', () => {
 
   it('records a removed condition in conditionHistory — the event survives even though current state no longer shows it (#173)', async () => {
     const roster = [character({
-      conditions: { conditions: [{ id: 'c1', name: 'Restrained', category: 'Physical', description: 'x', mechanicalEffect: 'x', appliedAt: 1 }], permanentInjuries: [], deathSaves: 0, conditionHistory: [] },
+      conditions: { conditions: [{ id: 'c1', name: 'Restrained', category: 'Physical', description: 'x', mechanicalEffect: 'x', appliedAt: 1 }], deathSaves: 0, conditionHistory: [] },
     })]
     await applyCharacterChanges(tx as any, 'camp1', 5, [
       { character_name_or_id: 'char1', changes: { conditions_remove: ['restrained'] } } as PcChange,
@@ -299,30 +299,29 @@ describe('applyCharacterChanges — harm and conditions', () => {
     expect(data.harm).toBe(4)
   })
 
-  it('a lower recovery roll (7-9) lands the permanent-injury branch, itself picked via the same injected rng', async () => {
-    // Two d6 rolls of 0 -> 1+1=2, too low for the injury branch — need a
-    // roll in [7,9]. rng() values: dice1=0.5->4, dice2=0.166->2 -> 6, still
-    // short. Use 0.5,0.5 -> 4+4=8 (in the 7-9 band), then a THIRD rng() call
-    // picks which permanent injury from PERMANENT_INJURIES — 0 always picks
-    // the same (first) key deterministically, proving the pick is no longer
-    // an untestable raw Math.random() call.
-    const roster = [character({ harm: 3 })]
+  // 0.5, 0.5 -> 4 + 4 = 8, which leaves a lasting injury.
+  const goDown = async (changes: Record<string, unknown>, roll = [0.5, 0.5], conditions: unknown = null) => {
     await applyCharacterChanges(tx as any, 'camp1', 1, [
-      { character_name_or_id: 'char1', changes: { harm_damage: 3 } } as PcChange,
-    ], roster, npcRoster, noTheme, noTrack, true, [], seq(0.5, 0.5, 0))
-    const data = tx.character.update.mock.calls[0][0].data
-    expect(data.harm).toBe(5)
-    expect(data.conditions.permanentInjuries).toHaveLength(1)
+      { character_name_or_id: 'char1', changes } as PcChange,
+    ], [character({ harm: 3, conditions } as any)], npcRoster, noTheme, noTrack, true, [], seq(...roll))
+    return tx.character.update.mock.calls[0][0].data
+  }
 
-    // Same dice, different injury-pick rng value -> a different injury,
-    // proving the pick genuinely reads from the injected sequence rather
-    // than always taking the same branch regardless of the value passed.
-    const roster2 = [character({ harm: 3 })]
-    await applyCharacterChanges(tx as any, 'camp1', 1, [
-      { character_name_or_id: 'char1', changes: { harm_damage: 3 } } as PcChange,
-    ], roster2, npcRoster, noTheme, noTrack, true, [], seq(0.5, 0.5, 0.99))
-    const data2 = tx.character.update.mock.calls[1][0].data
-    expect(data2.conditions.permanentInjuries[0].id).not.toBe(data.conditions.permanentInjuries[0].id)
+  it('leaves a lasting injury where the blow landed, with an effect the dice read', async () => {
+    const data = await goDown({ harm_damage: 3, harm_to: 'leg' })
+    expect(data.harm).toBe(5)
+    expect(data.conditions.conditions).toEqual([expect.objectContaining({ name: 'Bad Leg', lasting: true, statModifiers: { hard: -1 } })])
+  })
+
+  it('keeps a part the story took off, however the roll went', async () => {
+    const data = await goDown({ harm_damage: 3, harm_to: 'hand', maimed: true }, [0.99, 0.99])
+    expect(data.harm).toBe(4)
+    expect(data.conditions.conditions.map((c: any) => c.name)).toEqual(['Lost Hand'])
+  })
+
+  it('does not let a light wound take a part off', async () => {
+    const data = await goDown({ harm_damage: 1, harm_to: 'hand', maimed: true })
+    expect(data.conditions.conditions).toEqual([])
   })
 
   it('defaults to Math.random when no rng is injected, preserving real-caller behavior unchanged', async () => {
@@ -366,7 +365,7 @@ describe('applyCharacterChanges — harm and conditions', () => {
   })
 
   it('gets somebody steadied back on their feet once they heal', async () => {
-    const roster = dyingRoster({ conditions: { conditions: [{ id: 's1', name: 'Stabilized', category: 'Physical', description: 'x', mechanicalEffect: 'Cannot act until harm reduced below 6', appliedAt: 1 }], permanentInjuries: [], deathSaves: 0 } })
+    const roster = dyingRoster({ conditions: { conditions: [{ id: 's1', name: 'Stabilized', category: 'Physical', description: 'x', mechanicalEffect: 'Cannot act until harm reduced below 6', appliedAt: 1 }], deathSaves: 0 } })
     await applySave([{ character_name_or_id: 'char1', changes: { harm_healing: 1 } } as PcChange], [], roster)
     expect(tx.character.update.mock.calls[0][0].data.harm).toBe(5)
     expect(names()).toEqual([])

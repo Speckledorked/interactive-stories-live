@@ -30,7 +30,7 @@ describe('HarmTracker', () => {
 
   it('warns with the engine’s own description, including the roll penalty', () => {
     render(<HarmTracker current={4} />)
-    expect(screen.getByText(/-1 to all rolls/)).toBeTruthy()
+    expect(screen.getByText(/Everything you try is harder/)).toBeTruthy()
   })
 
   it('shows no warning while a character is unhurt enough to be Fine', () => {
@@ -44,7 +44,7 @@ describe('HarmTracker', () => {
     // rendering the raw penalty here would print nonsense to the player.
     const { container } = render(<HarmTracker current={6} />)
     expect(container.textContent).not.toContain('999')
-    expect(container.textContent).toContain('Unconscious, captured, or dying')
+    expect(container.textContent).toContain('Unconscious, captured or dying')
   })
 
   it('clamps a harm value outside the track rather than blanking the label', () => {

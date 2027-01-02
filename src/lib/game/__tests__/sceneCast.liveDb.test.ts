@@ -17,7 +17,7 @@ import { sceneCast } from '../sceneCast'
 
 const describeIfDb = process.env.RUN_DB_TESTS === '1' ? describe : describe.skip
 const blob = (name: string, mechanicalEffect: string, deathSaves = 0) =>
-  ({ harm: 6, conditions: { conditions: [{ id: 'x', name, category: 'Physical', description: 'x', mechanicalEffect }], permanentInjuries: [], deathSaves } })
+  ({ harm: 6, conditions: { conditions: [{ id: 'x', name, category: 'Physical', description: 'x', mechanicalEffect }], deathSaves } })
 const CAPTURED = blob('Captured', 'Cannot act until freed')
 const DYING = blob('Critically Dying', 'Cannot act', 2)
 

@@ -211,7 +211,7 @@ describe('resolveActionMechanics — receipts', () => {
 
   it('is a no-op for an empty action list, without touching the database, and is NOT classificationUnavailable', async () => {
     expect(await resolveActionMechanics('camp1', 'scene1', [], () => 0.5))
-      .toEqual({ mechanics: [], classificationUnavailable: false })
+      .toEqual({ mechanics: [], classificationUnavailable: false, tending: [] })
     expect(prisma.character.findMany).not.toHaveBeenCalled()
   })
 

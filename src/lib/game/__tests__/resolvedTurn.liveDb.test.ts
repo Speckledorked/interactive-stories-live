@@ -208,7 +208,7 @@ describeIfDb('saving a turn — real database', () => {
     })
     await prisma.playerAction.update({ where: { id: action.id }, data: { rollMade: roll.id } })
     const again = await resolveActionMechanics(campaignId, sceneId, [action])
-    expect(again).toEqual({ mechanics: [receipt], classificationUnavailable: false })
+    expect(again).toEqual({ mechanics: [receipt], classificationUnavailable: false, tending: [] })
     expect(await prisma.diceRoll.count({ where: { sceneId } })).toBe(1)
   })
 })

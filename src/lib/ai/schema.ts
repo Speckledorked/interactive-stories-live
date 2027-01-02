@@ -374,10 +374,6 @@ export const PCChangesSchema = z.object({
     // harm_healing number. Not a player-facing button — there is no rest
     // action, only rest that happens in the story.
     rest_quality: z.enum(['poor', 'adequate', 'excellent']).optional(),
-    // Only meaningful while a character is in the critical "dying" state
-    // (Taken Out with no stabilizing treatment yet). Narrate whether they
-    // cling to life or slip further this turn.
-    death_save_result: z.enum(['success', 'failure']).optional(),
     // A character's deliberate choice to die for something that matters.
     // Player-driven, not something to impose unprompted.
     heroic_sacrifice: z.object({
@@ -934,6 +930,7 @@ export const ActionClassificationSchema = z.object({
   matched_signature_id: z.string().nullable().optional().catch(null).default(null),
   engagement: z.enum(['melee', 'ranged', 'social']).nullable().optional().catch(null).default(null),
   moves_to_zone: z.enum(['close', 'near', 'far', 'distant']).nullable().optional().catch(null).default(null),
+  tends_to: z.string().nullable().optional().catch(null).default(null),
 })
 
 // The ENVELOPE only. Entries are validated one at a time by

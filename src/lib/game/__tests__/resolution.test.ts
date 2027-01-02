@@ -512,7 +512,7 @@ describe('parseClassifications', () => {
     expect(parsed).toHaveLength(2)
     expect(parsed[0]).toEqual({
       action_index: 0, move_name: 'Act Under Fire', stat_key: 'cool', capability_key: 'Swordplay', faction_name: null, npc_name: null, accepts_bargain: false, breaks_law: false, matched_signature_id: null,
-      engagement: null, moves_to_zone: null,
+      engagement: null, moves_to_zone: null, tends_to: null,
     })
     expect(parsed[1].move_name).toBe('no_roll')
     expect(parsed[1].capability_key).toBeNull()

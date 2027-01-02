@@ -11,6 +11,7 @@
 // thing is still directly unit-tested as one function. See #4/#41
 // (stateUpdater decomposition).
 
+import { deathSaveNote, isCriticallyDying, type DeathSave } from '../deathSaves'
 import { Prisma, Character } from '@prisma/client'
 import type { WorldUpdates } from '@/lib/ai/schema'
 import { resolveEntityByNameOrId } from '../entityResolution'
@@ -25,11 +26,10 @@ import {
   markCondition,
   clearCondition,
   performRecoveryRoll,
-  makeDeathSave,
   applyMedicalAttention,
   applyRest,
   performHeroicSacrifice,
-  isDying,
+  CRITICALLY_DYING_CONDITION_NAME,
   parseHarmState,
   appendConditionHistory,
   Condition,
@@ -244,6 +244,14 @@ function buildCharacterWorldChanges(
   return changes
 }
 
+const DEATHS_DOOR = [CRITICALLY_DYING_CONDITION_NAME, 'Stabilized', 'Deceased'].map((n) => n.toLowerCase())
+/** Names only the engine puts on somebody or takes off them. */
+const isDeathsDoor = (name: string): boolean => DEATHS_DOOR.includes(name.trim().toLowerCase())
+
+/** Healed past the point of being down, so nothing from being down holds them. */
+const backOnTheirFeet = (harm: number, conditions: Condition[]): Condition[] =>
+  harm < 6 ? conditions.filter((c) => c.name !== 'Taken Out' && !isDeathsDoor(c.name)) : conditions
+
 /**
  * Caller passes a memoized getter so the corruption-theme lookup — shared
  * with bargain_offers' handling — happens at most once per batch, and
@@ -273,7 +281,9 @@ export async function applyCharacterChanges(
   // Math.random so every real caller (stateUpdater.ts) is unaffected;
   // tests can inject a deterministic sequence instead.
   rng: Rng = Math.random,
-  sceneId?: string
+  sceneId?: string,
+  // Rolled before the narrator wrote (see ../deathSaves.ts).
+  deathSaves: DeathSave[] = []
 ): Promise<{ gateRefusals: string[]; unresolvedCharacterNames: string[]; worldChanges: WorldChange[] }> {
   console.log(`🦸 Updating ${pcChanges.length} characters`)
 
@@ -294,7 +304,19 @@ export async function applyCharacterChanges(
   // buildCharacterWorldChanges above.
   const worldChanges: WorldChange[] = []
 
-  for (const pcChange of pcChanges) {
+  const savesToApply = new Map(deathSaves.map((s) => [s.characterId, s]))
+  const idOf = (ref: string) => {
+    const found = resolveEntityByNameOrId(charactersForResolution, ref)
+    return found.kind === 'found' ? found.entity.id : null
+  }
+  const mentioned = new Set(pcChanges.map((c) => idOf(c.character_name_or_id)))
+  // Somebody can die without the narrator reporting anything about them.
+  const everyChange: PcChange[] = [
+    ...pcChanges,
+    ...deathSaves.filter((s) => !mentioned.has(s.characterId)).map((s) => ({ character_name_or_id: s.characterId, changes: {} })),
+  ]
+
+  for (const pcChange of everyChange) {
     const pcResolution = resolveEntityByNameOrId(charactersForResolution, pcChange.character_name_or_id)
     const character = pcResolution.kind === 'found' ? pcResolution.entity : null
     if (pcResolution.kind === 'ambiguous') {
@@ -336,7 +358,6 @@ export async function applyCharacterChanges(
         (c.conditions_remove && c.conditions_remove.length > 0) ||
         c.medical_attention ||
         c.rest_quality ||
-        c.death_save_result ||
         c.heroic_sacrifice ||
         c.corruption_change
       if (attemptedPhysicalChange) {
@@ -382,10 +403,17 @@ export async function applyCharacterChanges(
     const harmState = parseHarmState(character.conditions)
     let currentConditions: Condition[] = harmState.conditions
     let permanentInjuries: PermanentInjury[] = harmState.permanentInjuries
-    let deathSaves: number = harmState.deathSaves
+    let savesSoFar: number = harmState.deathSaves
     let conditionHistory: ResolvedCondition[] = harmState.conditionHistory
     let newIsAlive: boolean | undefined
     let harmMessages: string[] = []
+
+    // Between life and death only the roll below brings them back. Healing and
+    // treatment already counted toward it.
+    const dying = isCriticallyDying(character)
+    if (dying && ((pcChange.changes.harm_healing ?? 0) > 0 || pcChange.changes.conditions_remove?.some(isDeathsDoor))) {
+      gateRefusals.push(`${character.name} was still between life and death, so nothing could mend them yet.`)
+    }
 
     // Structured, permanent knowledge (#173/#174) — separate column from
     // harm/conditions, tracked independently so a knowledge-only exchange
@@ -433,12 +461,13 @@ export async function applyCharacterChanges(
     }
 
     // Apply harm healing
-    if (character.isAlive && pcChange.changes.harm_healing && pcChange.changes.harm_healing > 0) {
+    if (character.isAlive && !dying && pcChange.changes.harm_healing && pcChange.changes.harm_healing > 0) {
       const healResult = healHarm(
         currentHarm as HarmLevel,
         pcChange.changes.harm_healing
       )
       currentHarm = healResult.newHarm
+      currentConditions = backOnTheirFeet(currentHarm, currentConditions)
       harmMessages.push(healResult.message)
     }
 
@@ -452,6 +481,8 @@ export async function applyCharacterChanges(
         // usually none, so the entry specifying 1 harm per scene was only
         // ever true of a table nobody read. Reported values still win.
         const conditionData = applyConditionTemplate(rawCondition)
+        // Whether somebody is dying, steady or dead is the engine's to say.
+        if (isDeathsDoor(conditionData.name)) continue
         const newCondition: Condition = {
           id: conditionData.id || `condition_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
           name: conditionData.name,
@@ -480,13 +511,14 @@ export async function applyCharacterChanges(
     // Remove conditions
     if (character.isAlive && pcChange.changes.conditions_remove && pcChange.changes.conditions_remove.length > 0) {
       for (const conditionIdOrName of pcChange.changes.conditions_remove) {
+        if (dying && isDeathsDoor(conditionIdOrName)) continue
         // Try to find by ID first, then by name
         const conditionToRemove = currentConditions.find(c =>
           c.id === conditionIdOrName ||
           c.name.toLowerCase() === conditionIdOrName.toLowerCase()
         )
 
-        if (conditionToRemove) {
+        if (conditionToRemove && !(dying && isDeathsDoor(conditionToRemove.name))) {
           const clearResult = clearCondition(currentConditions, conditionToRemove.id)
           currentConditions = clearResult.updatedConditions
           harmMessages.push(clearResult.message)
@@ -535,10 +567,10 @@ export async function applyCharacterChanges(
       } else if (recovery.outcome === 'dead') {
         // performRecoveryRoll's worst outcome is critical, not final —
         // it still takes intervention or repeated death saves.
-        deathSaves = 2
+        savesSoFar = 2
         currentConditions = markCondition(currentConditions, {
           id: `dying_${Date.now()}`,
-          name: 'Critically Dying',
+          name: CRITICALLY_DYING_CONDITION_NAME,
           category: 'Physical',
           description: 'Unconscious and fading fast. Someone must intervene.',
           mechanicalEffect: 'Cannot act',
@@ -562,7 +594,7 @@ export async function applyCharacterChanges(
         currentConditions = currentConditions.filter(
           c => !['Taken Out', 'Captured', 'Critically Dying', 'Stabilized'].includes(c.name)
         )
-        deathSaves = 0
+        savesSoFar = 0
       }
     }
 
@@ -583,14 +615,14 @@ export async function applyCharacterChanges(
       harmMessages.push(rested.message)
     }
 
-    // Already critically dying: apply whatever the AI narrated this turn.
-    const wasDying = isDying(currentHarm as HarmLevel, currentConditions)
-    if (character.isAlive && wasDying && pcChange.changes.death_save_result) {
-      const save = makeDeathSave(deathSaves, pcChange.changes.death_save_result === 'success')
-      deathSaves = save.newDeathSaves
-      harmMessages.push(save.message)
+    // Already critically dying: what the engine rolled for them this turn.
+    const save = savesToApply.get(character.id)
+    savesToApply.delete(character.id)
+    if (character.isAlive && dying && save) {
+      savesSoFar = save.deathSaves
+      harmMessages.push(deathSaveNote(save))
 
-      if (save.status === 'stable') {
+      if (save.result === 'steadied') {
         // Through stabilizeCharacter rather than hand-built here. That
         // function existed with no callers while this branch duplicated
         // it — two definitions of what stabilizing does, free to drift,
@@ -598,9 +630,9 @@ export async function applyCharacterChanges(
         const stabilized = stabilizeCharacter(currentConditions, currentTurnNumber)
         currentConditions = stabilized.updatedConditions
         harmMessages.push(stabilized.message)
-      } else if (save.status === 'dead') {
+      } else if (save.result === 'dead') {
         newIsAlive = false
-        currentConditions = currentConditions.filter(c => c.name !== 'Critically Dying')
+        currentConditions = currentConditions.filter(c => c.name !== CRITICALLY_DYING_CONDITION_NAME)
         currentConditions = markCondition(currentConditions, {
           id: `deceased_${Date.now()}`,
           name: 'Deceased',
@@ -615,7 +647,7 @@ export async function applyCharacterChanges(
     // #385: the highest-stakes irreversible transition in the product, and
     // it was reachable from a single AI field with no precondition at all —
     // no confirmation, no harm threshold, no isDying check. Contrast
-    // death_save_result immediately above, which IS gated on isDying: the
+    // the death save immediately above, which IS gated on dying: the
     // codebase already knows this transition needs a precondition; this
     // path just never got one.
     //
@@ -709,7 +741,7 @@ export async function applyCharacterChanges(
         ...harmState,
         conditions: currentConditions,
         permanentInjuries,
-        deathSaves,
+        deathSaves: savesSoFar,
         conditionHistory
       } as unknown as Prisma.InputJsonObject
       if (newIsAlive !== undefined) {
@@ -1012,9 +1044,11 @@ export async function applyCharacterChanges(
             if (healAmount > 0 && character.isAlive) {
               const healResult = healHarm(currentHarm as HarmLevel, healAmount)
               currentHarm = healResult.newHarm
+              if (currentHarm < 6) savesSoFar = 0
+              currentConditions = backOnTheirFeet(currentHarm, currentConditions)
               harmMessages.push(`${character.name} uses ${removedItem.name}: ${healResult.message}`)
               updateData.harm = currentHarm
-              updateData.conditions = { ...harmState, conditions: currentConditions, permanentInjuries, deathSaves, conditionHistory } as unknown as Prisma.InputJsonObject
+              updateData.conditions = { ...harmState, conditions: currentConditions, permanentInjuries, deathSaves: savesSoFar, conditionHistory } as unknown as Prisma.InputJsonObject
             }
           }
         }
@@ -1034,9 +1068,11 @@ export async function applyCharacterChanges(
               if (healAmount > 0 && character.isAlive) {
                 const healResult = healHarm(currentHarm as HarmLevel, healAmount)
                 currentHarm = healResult.newHarm
+                if (currentHarm < 6) savesSoFar = 0
+                currentConditions = backOnTheirFeet(currentHarm, currentConditions)
                 harmMessages.push(`${character.name} uses ${Math.abs(modify.quantity_delta)}x ${item.name}: ${healResult.message}`)
                 updateData.harm = currentHarm
-                updateData.conditions = { ...harmState, conditions: currentConditions, permanentInjuries, deathSaves, conditionHistory } as unknown as Prisma.InputJsonObject
+                updateData.conditions = { ...harmState, conditions: currentConditions, permanentInjuries, deathSaves: savesSoFar, conditionHistory } as unknown as Prisma.InputJsonObject
               }
             }
 

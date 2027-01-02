@@ -119,7 +119,7 @@ describe('applyWorldUpdates — delegation', () => {
     // appliedAt/grantedTurn and the rest of applyCharacterChanges' JSON
     // blobs are scene-scoped and compared against this same counter on read.
     expect(applyCharacterChanges).toHaveBeenCalledWith(
-      tx, 'camp1', 42, expect.anything(), expect.anything(), expect.anything(), expect.any(Function), expect.any(Function), true, [], undefined, undefined
+      tx, 'camp1', 42, expect.anything(), expect.anything(), expect.anything(), expect.any(Function), expect.any(Function), true, [], undefined, undefined, []
     )
   })
 
@@ -206,7 +206,7 @@ describe('applyWorldUpdates — sceneOrigin (fog of war) threading', () => {
     expect(applyFactionChanges).toHaveBeenCalledWith(tx, 'camp1', expect.anything(), expect.anything(), false)
     expect(applyLocationChanges).toHaveBeenCalledWith(tx, 'camp1', expect.anything(), false)
     expect(applyCharacterChanges).toHaveBeenCalledWith(
-      tx, 'camp1', 1, expect.anything(), expect.anything(), expect.anything(), expect.any(Function), expect.any(Function), false, [], undefined, undefined
+      tx, 'camp1', 1, expect.anything(), expect.anything(), expect.anything(), expect.any(Function), expect.any(Function), false, [], undefined, undefined, []
     )
   })
 

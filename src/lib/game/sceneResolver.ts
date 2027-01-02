@@ -469,6 +469,7 @@ async function tellAndSave(
       applied,
       before: beforeSnapshot,
       rolls: aiRequest.action_mechanics || [],
+      deathSaves: aiRequest.death_saves,
       diceTrouble: mechanicsUnavailableDetails(aiRequest as MechanicsUnavailableInput),
       moveVariety,
       beats: progress?.newSignificantBeats ?? [],
@@ -495,7 +496,8 @@ async function tellAndSave(
     {
       claim: (tx) => claimTurn(tx, { id, campaignId, sceneId, exchangeNumber: scene.currentExchange ?? 0, startedAt: attempt.startedAt }),
       commit,
-    }
+    },
+    aiRequest.death_saves
   )
   if (!story) throw new Error('The turn was not saved')
   console.log(`✅ Turn ${currentTurn} saved`)

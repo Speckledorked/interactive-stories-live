@@ -1,4 +1,5 @@
 import { CLASSIFICATION_PROVIDERS } from '@/lib/ai/classification'
+import type { DyingCharacter, Tending } from './deathSaves'
 import { ActionClassificationResponseSchema, ActionClassificationSchema } from '@/lib/ai/schema'
 import { delimitPlayerText, PLAYER_TEXT_PROMPT_RULE } from '@/lib/ai/playerText'
 // src/lib/game/resolution.ts
@@ -96,6 +97,8 @@ export interface ActionClassification {
   // transition is a reading of the fiction; the modifier that transition
   // earns is decided by the code.
   moves_to_zone?: 'close' | 'near' | 'far' | 'distant' | null
+  /** The dying character this action is trying to save (deathSaves.ts). */
+  tends_to?: string | null
 }
 
 export interface ActionMechanics {
@@ -127,6 +130,8 @@ export interface ActionMechanics {
   /** Whose law this broke, and what being watched for it cost. */
   lawBroken: string | null
   lawMod: number
+  /** The dying character this was an attempt to save, by id. */
+  tendsTo?: string
   harmPenalty: number
   // Sum of active conditions' rollModifier (see conditionPenalty below).
   conditionMod: number
@@ -677,7 +682,7 @@ export function parseClassifications(
   // The real rosters this campaign has. Omitted means "don't re-verify",
   // which is the right degradation for callers with no roster to check
   // against — never the live path, which always has them.
-  known?: { factionNames?: string[]; npcNames?: string[]; playStyle?: PlayStyle },
+  known?: { factionNames?: string[]; npcNames?: string[]; playStyle?: PlayStyle; dying?: string[] },
   // Optional sink for what was dropped and why. Added rather than folded
   // into the return type so every existing caller keeps working unchanged;
   // the live path passes a collector, tests that only care about the
@@ -767,6 +772,7 @@ export function parseClassifications(
       matched_signature_id: c.matched_signature_id || null,
       engagement: isEngagement(c.engagement) ? c.engagement : null,
       moves_to_zone: isZonePosition(c.moves_to_zone) ? c.moves_to_zone : null,
+      tends_to: known?.dying?.find((n) => n.toLowerCase() === c.tends_to?.trim().toLowerCase()) ?? null,
     })
   }
   return out
@@ -814,7 +820,9 @@ async function classifyActions(
   playStyle: PlayStyle,
   statLabels: unknown,
   /** What is a crime where each of them stands, by character. */
-  crimes: ReadonlyMap<string, string>
+  crimes: ReadonlyMap<string, string>,
+  /** Who is critically dying where they are. */
+  dying: string[]
 ): Promise<ClassificationAttempt> {
   // Provider fallback (see lib/ai/classification.ts): OpenAI first,
   // Anthropic second. A provider that is not configured is skipped, not
@@ -869,6 +877,7 @@ Rules:
 - npc_name: if the action is aimed at persuading, appealing to, threatening, or otherwise leveraging ONE SPECIFIC NPC's personal opinion of the character (not their faction's) — name that NPC exactly as listed; else null. An action can name a faction OR an NPC OR neither, but naming both only makes sense if the character is explicitly working an individual within their own institution.
 - accepts_bargain: true ONLY if that action's line shows an [OPEN BARGAIN: ...] AND the action clearly reaches for / accepts / draws on that offered power. Refusing it, ignoring it, or doing something unrelated is false. Actions with no open bargain are always false.
 ${crimes.size > 0 ? `- breaks_law: true ONLY if that action's line shows [AGAINST THE LAW HERE: ...] and the action itself does one of the things listed there. Merely being near it, talking about it or doing something else unpleasant is false.
+` : ''}${dying.length > 0 ? `- tends_to: if the action tries to keep one of these dying people alive (${dying.join(', ')}), by any means this world has, return that name exactly; else null. Still classify the action itself as usual
 ` : ''}- matched_signature_id: if that action's line lists [perks/signature abilities] and this action clearly and specifically matches ONE of their trigger descriptions, return that exact id; else null. Be conservative — most actions match none, and an action can match at most one. Never invent an id not listed for that character.
 - engagement: how the action reaches its target. "melee" = bodily, at arm's length (a blade, a fist, a grapple). "ranged" = a weapon or effect crossing open distance (a bow, a thrown knife, a bolt of power). "social" = aimed at a person's mind (persuading, threatening, lying to, appealing to someone present). null = the action isn't reaching for a target at all (bracing a door, searching a room, holding your nerve, running). Most actions are null — do not stretch to fit one.
 - moves_to_zone: the range band the action itself MOVES the character to — "close" (in among them), "near" (a step away), "far" (across the space), "distant" (out of the confrontation). Set this ONLY when the action text explicitly changes their distance (charging in, backing off, taking cover across the room). Return null when the action doesn't move them, which is most of the time — each character's current band is shown in brackets on their line and carries over on its own.
@@ -899,7 +908,7 @@ Return JSON: {"classifications": [{"action_index": 0, "move_name": "Act Under Fi
       const classifications = parseClassifications(
         JSON.parse(result.content),
         actions.length,
-        { factionNames, npcNames, playStyle },
+        { factionNames, npcNames, playStyle, dying },
         (d) => droppedFields.push(d.field)
       )
       // The call worked. If nothing survived, that is the MODEL's answer being
@@ -951,18 +960,29 @@ export interface ActionMechanicsResult {
   unavailableReason?: MechanicsUnavailableReason
   // Field paths the model got wrong, for 'unusable-output'. Empty otherwise.
   droppedFields?: string[]
+  /** Who is trying to save whom. */
+  tending?: Tending[]
 }
 
 export async function resolveActionMechanics(
   campaignId: string,
   sceneId: string,
   pendingActions: PendingAction[],
-  rng: Rng = Math.random
+  rng: Rng = Math.random,
+  dying: DyingCharacter[] = []
 ): Promise<ActionMechanicsResult> {
   const kept = await rollsAlreadyMade(pendingActions)
   const rolled = new Set(kept.map((m) => m.actionId))
-  const result = await rollActions(campaignId, sceneId, pendingActions.filter((a) => !rolled.has(a.id)), rng)
-  return { ...result, mechanics: [...kept, ...result.mechanics] }
+  const result = await rollActions(campaignId, sceneId, pendingActions.filter((a) => !rolled.has(a.id)), rng, dying)
+  const mechanics = [...kept, ...result.mechanics]
+  return {
+    ...result,
+    mechanics,
+    tending: [
+      ...(result.tending ?? []),
+      ...mechanics.flatMap((m) => (m.tendsTo ? [{ patientId: m.tendsTo, helper: m.characterName, outcome: m.outcome }] : [])),
+    ],
+  }
 }
 
 interface PendingAction { id: string; characterId: string; userId: string; actionText: string }
@@ -988,7 +1008,8 @@ async function rollActions(
   campaignId: string,
   sceneId: string,
   pendingActions: PendingAction[],
-  rng: Rng
+  rng: Rng,
+  dying: DyingCharacter[]
 ): Promise<ActionMechanicsResult> {
   if (pendingActions.length === 0) return { mechanics: [], classificationUnavailable: false }
 
@@ -1160,7 +1181,8 @@ async function rollActions(
       sceneId,
       playStyle,
       campaignRow?.statLabels,
-      crimes
+      crimes,
+      dying.map((d) => d.name)
     )
     const classifications = attempt.classifications
     if (classifications.length === 0) {
@@ -1173,6 +1195,8 @@ async function rollActions(
     }
 
     const mechanics: ActionMechanics[] = []
+    // Help that needed no roll. What did is on the roll itself.
+    const tending: Tending[] = []
     for (const classification of classifications) {
       const action = pendingActions[classification.action_index]
       const character = characters.find(c => c.id === action.characterId)
@@ -1291,7 +1315,9 @@ async function rollActions(
         playStyle,
         statLabels: campaignRow?.statLabels,
       })
-      if (rolled) mechanics.push(rolled)
+      const patient = dying.find((d) => d.name === classification.tends_to && d.id !== character.id)
+      if (rolled) mechanics.push(patient ? { ...rolled, tendsTo: patient.id } : rolled)
+      else if (patient) tending.push({ patientId: patient.id, helper: character.name, outcome: null })
     }
 
     // Persist receipts — the auditable record behind "the game is fair".
@@ -1392,7 +1418,7 @@ async function rollActions(
       })
     }
 
-    return { mechanics, classificationUnavailable: false }
+    return { mechanics, classificationUnavailable: false, tending }
   } catch (error) {
     console.error('Action mechanics failed (failing open — freeform resolution):', error)
     return { mechanics: [], classificationUnavailable: true, unavailableReason: 'api-error', droppedFields: [] }

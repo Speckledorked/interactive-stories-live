@@ -15,6 +15,7 @@ vi.mock('../embeddingService', () => ({
   embedWithCostTracking: vi.fn().mockResolvedValue('[0.01,0.01]'),
 }))
 
+import type { DeathSave } from '@/lib/game/deathSaves'
 import { prisma } from '@/lib/prisma'
 import { embedWithCostTracking } from '../embeddingService'
 import { createCampaignMemory, determineImportance, extractTags, memoryDedupeKey, type MemoryData } from '../memoryCreation'
@@ -174,8 +175,8 @@ describe('determineImportance', () => {
   })
 
   it('is CRITICAL on a failed death save', () => {
-    const aiResponse = { world_updates: { pc_changes: [{ character_name_or_id: 'Jason', changes: { death_save_result: 'failure' } }] } }
-    expect(determineImportance(makeScene(), aiResponse)).toBe('CRITICAL')
+    expect(determineImportance(makeScene(), { world_updates: {} }, [{ result: 'slipping' } as DeathSave])).toBe('CRITICAL')
+    expect(determineImportance(makeScene(), { world_updates: {} }, [{ result: 'holding' } as DeathSave])).toBe('NORMAL')
   })
 
   it('is CRITICAL on a heroic sacrifice', () => {

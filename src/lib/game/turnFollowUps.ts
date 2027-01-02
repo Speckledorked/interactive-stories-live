@@ -36,6 +36,7 @@ import {
 import { createSceneMemory } from '@/lib/ai/memoryCreation'
 import { extractAndApplyConsequences } from './consequences'
 import { formatRollReceipt } from './resolution'
+import { formatDeathSave } from './deathSaves'
 import { hearOfDeaths } from './deathNews'
 import { learnPlaces } from './placeKnowledge'
 import { aggregateInventoryItems, describeAggregatedItem } from './itemRegistry'
@@ -199,6 +200,10 @@ async function trackChanges({ campaignId, sceneId, turn }: SavedTurn): Promise<v
       details: formatRollReceipt(m),
       impact: m.outcome === 'miss' ? 'major' : m.outcome === 'weakHit' ? 'moderate' : 'minor'
     })
+  }
+
+  for (const s of turn.deathSaves ?? []) {
+    worldStateChanges.push({ category: 'roll', type: 'rolled', entityName: s.characterName, details: formatDeathSave(s), impact: 'major' })
   }
 
   // A pc_changes entry whose character_name_or_id never matched anyone on
@@ -427,7 +432,8 @@ async function remember({ campaignId, sceneId, turn }: SavedTurn): Promise<void>
     { ...scene, sceneResolutionText: turn.response.scene_text },
     { turnNumber },
     turn.response,
-    { npcIds: turn.applied.involvedNpcIds, factionIds: turn.applied.involvedFactionIds }
+    { npcIds: turn.applied.involvedNpcIds, factionIds: turn.applied.involvedFactionIds },
+    turn.deathSaves
   ), 'Memory creation')
 }
 

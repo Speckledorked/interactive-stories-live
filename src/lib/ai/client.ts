@@ -200,8 +200,6 @@ export interface AIGMResponse {
         }
         // A stretch of real rest the fiction gave them, graded by shelter
         rest_quality?: 'poor' | 'adequate' | 'excellent'
-        // Only while the character is in the critical dying state
-        death_save_result?: 'success' | 'failure'
         // Player-driven choice to die for something that matters
         heroic_sacrifice?: {
           circumstances: string
@@ -689,6 +687,8 @@ export interface AIGMRequest {
   // Full roll records for this exchange, carried through so the resolver
   // can store receipts — not rendered into the prompt directly.
   action_mechanics?: import('@/lib/game/resolution').ActionMechanics[]
+  /** Whether anybody who was dying lives through this exchange. Already settled. */
+  death_saves?: import('@/lib/game/deathSaves').DeathSave[]
   // Which exchange of THIS scene this is (scene.currentExchange) — gates
   // <pacing> in scenePrompt.ts. The model only ever sees a bounded recent
   // window of prose (see sceneResolutionRequest.ts's recentResolutions

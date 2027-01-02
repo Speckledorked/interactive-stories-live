@@ -13,6 +13,7 @@ import { moderatePlayerText } from '@/lib/ai/moderation'
 import { generateGmAnswer, MAX_QUESTION_CHARS } from '@/lib/ai/askGm'
 import { handleRouteError } from '@/lib/api/errors'
 import { campaignChannel } from '@/lib/realtime/channels'
+import { requireCharacterOwner } from '@/lib/db/characterAccess'
 
 export const maxDuration = 30
 
@@ -30,6 +31,11 @@ export async function POST(
       return NextResponse.json({ error: 'Scene ID, character ID, and a question are required' }, { status: 400 })
     }
     const trimmedQuestion = question.trim().slice(0, MAX_QUESTION_CHARS)
+
+    // Theirs, from this campaign, and they are still in it.
+    const owned = await requireCharacterOwner(user.userId, characterId, campaignId)
+    if ('response' in owned) return owned.response
+    const { character } = owned
 
     // Same shared AI-action budget as submitting a real action — this still
     // calls the model, just a smaller/cheaper call.
@@ -59,11 +65,6 @@ export async function POST(
         { error: `Your question was blocked by content moderation (${moderation.categories.join(', ')}). Please rephrase it.` },
         { status: 400 }
       )
-    }
-
-    const character = await prisma.character.findUnique({ where: { id: characterId } })
-    if (!character || character.userId !== user.userId) {
-      return NextResponse.json({ error: 'Character not found or does not belong to you' }, { status: 403 })
     }
 
     const scene = await prisma.scene.findUnique({ where: { id: sceneId } })

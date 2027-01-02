@@ -8,7 +8,7 @@
 import { PLAYER_TEXT_OPEN, PLAYER_TEXT_CLOSE, PLAYER_TEXT_PROMPT_RULE } from '../playerText'
 import { describe, it, expect } from 'vitest'
 import { buildSystemPrompt, buildThisExchange, buildUserPrompt } from '../scenePrompt'
-import { ClockChangeSchema, InventoryItemSchema, TimelineEventSchema } from '../schema'
+import { ClockChangeSchema, InventoryItemSchema, TimelineEventSchema } from '@/lib/contract/schema'
 import { NO_PERSONIFICATION_RULE } from '../proseRules'
 import type { AIGMRequest } from '../client'
 import type { ActionMechanics } from '@/lib/game/resolution'

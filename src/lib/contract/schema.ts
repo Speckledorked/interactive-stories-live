@@ -1,4 +1,4 @@
-// src/lib/ai/schema.ts
+// src/lib/contract/schema.ts
 // Zod schemas for strict AI output validation (Phase 15.1)
 
 import { FactionLawKind } from '@prisma/client'

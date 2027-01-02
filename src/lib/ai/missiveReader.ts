@@ -7,7 +7,7 @@ import { callChatCompletion } from './chatCompletion'
 import { recordAICost, estimateTokenCount } from './cost-tracker'
 import { AI_MODELS } from './models'
 import { chatApiKey } from './provider'
-import { FactionChangesSchema } from './schema'
+import { FactionChangesSchema } from '@/lib/contract/schema'
 
 export interface Letter {
   faction: string

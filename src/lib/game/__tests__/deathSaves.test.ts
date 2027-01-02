@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { describeDeathSave, formatDeathSave, rollDeathSave, type Tending } from '../deathSaves'
 import { parseClassifications } from '../resolution'
-import { ActionClassificationSchema, AIGMResponseSchema } from '@/lib/ai/schema'
+import { ActionClassificationSchema, AIGMResponseSchema } from '@/lib/contract/schema'
 import { buildSystemPrompt, buildThisExchange } from '@/lib/ai/scenePrompt'
 
 const dice = (...d: number[]) => () => (d.shift()! - 1) / 6 + 0.01

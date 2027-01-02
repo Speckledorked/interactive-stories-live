@@ -4,7 +4,7 @@
 // See #4/#41 (stateUpdater decomposition).
 
 import { Prisma, EventVisibility } from '@prisma/client'
-import type { WorldUpdates } from '@/lib/ai/schema'
+import type { WorldUpdates } from '@/lib/contract/schema'
 import type { SimTurn } from '@/lib/game/turnClock'
 
 type Db = Prisma.TransactionClient

@@ -33,7 +33,7 @@ const read = (...p: string[]) => readFileSync(join(root, ...p), 'utf-8')
 const CREATION = read('src', 'lib', 'game', 'characterCreation.ts')
 const SCENE_PROMPT = read('src', 'lib', 'ai', 'scenePrompt.ts')
 const REQUEST = read('src', 'lib', 'ai', 'sceneResolutionRequest.ts')
-const SCHEMA = read('src', 'lib', 'ai', 'schema.ts')
+const SCHEMA = read('src', 'lib', 'contract', 'schema.ts')
 const UPDATER = read('src', 'lib', 'game', 'worldUpdaters', 'characters.ts')
 
 describe('the rank a character holds can actually change', () => {

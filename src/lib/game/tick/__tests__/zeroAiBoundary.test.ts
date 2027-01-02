@@ -28,47 +28,12 @@
 // closure of the REGISTERED TICK_HANDLERS specifically.
 
 import { describe, it, expect } from 'vitest'
-import { existsSync, readFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { importClosure, resolveImport, SRC_ROOT, stripComments } from '../../__tests__/importClosure'
 
-const SRC_ROOT = join(__dirname, '..', '..', '..', '..')
 const TICK_DIR = join(__dirname, '..')
 const WORLD_TICK = join(TICK_DIR, '..', 'worldTick.ts')
-
-/** Strip comments so prose ABOUT the boundary doesn't trip the scan. */
-function stripComments(source: string): string {
-  return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*\/\/.*$/gm, '')
-}
-
-/** Resolve an import specifier to a file on disk, or null if it's a package. */
-function resolveImport(fromFile: string, specifier: string): string | null {
-  const base = specifier.startsWith('@/')
-    ? join(SRC_ROOT, specifier.slice(2))
-    : specifier.startsWith('.')
-      ? resolve(dirname(fromFile), specifier)
-      : null
-  if (!base) return null
-
-  for (const candidate of [`${base}.ts`, `${base}.tsx`, join(base, 'index.ts')]) {
-    if (existsSync(candidate)) return candidate
-  }
-  return null
-}
-
-/** Every VALUE import in a file — `import type` is deliberately excluded. */
-function valueImports(source: string): string[] {
-  const specifiers: string[] = []
-  for (const line of stripComments(source).split('\n')) {
-    // `import type { X } from` and `import { type X } from` are erased and
-    // therefore cannot make a network call. That distinction is the whole
-    // point of the fix this guards.
-    const match = line.match(/^import\s+(?!type\b)([^'"]*)from\s+['"]([^'"]+)['"]/)
-    if (!match) continue
-    if (/^\s*\{\s*type\s/.test(match[1]) && !/,/.test(match[1])) continue
-    specifiers.push(match[2])
-  }
-  return specifiers
-}
 
 /** The modules the registered tick handlers actually pull in at runtime. */
 function handlerClosure(): Map<string, string> {
@@ -94,19 +59,7 @@ function handlerClosure(): Map<string, string> {
     if (resolved) roots.push(resolved)
   }
 
-  const seen = new Map<string, string>()
-  const queue = [...roots]
-  while (queue.length > 0) {
-    const file = queue.shift()!
-    if (seen.has(file)) continue
-    const source = readFileSync(file, 'utf8')
-    seen.set(file, source)
-    for (const specifier of valueImports(source)) {
-      const resolved = resolveImport(file, specifier)
-      if (resolved && !seen.has(resolved)) queue.push(resolved)
-    }
-  }
-  return seen
+  return new Map([...importClosure(roots)].map(([file, { source }]) => [file, source]))
 }
 
 describe('the world tick handler pass imports no AI values (#419)', () => {

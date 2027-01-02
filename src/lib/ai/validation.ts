@@ -15,8 +15,8 @@ import {
   type WorldUpdates,
   type TimePassage,
   type SceneProgress,
-} from './schema'
-import type { AIGMResponse } from './client'
+} from '@/lib/contract/schema'
+import type { AIGMResponse } from '@/lib/contract/narration'
 import { prisma } from '@/lib/prisma'
 
 /**

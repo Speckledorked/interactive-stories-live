@@ -3,7 +3,7 @@
 // (stateUpdater decomposition).
 
 import { Prisma, Faction } from '@prisma/client'
-import type { WorldUpdates } from '@/lib/ai/schema'
+import type { WorldUpdates } from '@/lib/contract/schema'
 import { resolveEntityByNameOrId } from '../entityResolution'
 import { appendBounded, GM_NOTES_BOUNDS } from '../textAppend'
 import { isUniqueConstraintViolation } from './uniqueConstraintGuard'

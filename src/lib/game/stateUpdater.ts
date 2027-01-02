@@ -12,7 +12,7 @@
 
 import { Clock, Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
-import { AIGMResponse } from '@/lib/ai/client'
+import type { AIGMResponse } from '@/lib/contract/narration'
 import type { ActionMechanics } from './resolution'
 import { parseCorruptionTheme, CorruptionTheme } from './corruption'
 
@@ -38,11 +38,6 @@ import { persistWorldEvents } from './tick/worldEventLog'
 import type { WorldChange } from './tick/types'
 import { parseAdvancementTrack, type AdvancementTrack } from './advancementTrack'
 import { clockEventTitle } from './clockEventTitle'
-
-// Re-exported so existing importers (sceneResolver.ts) don't need to
-// change — the implementation lives in stubEnrichment.ts now, see there
-// for why the two were merged.
-export { enrichStubNPCs, enrichStubFactions } from './stubEnrichment'
 
 /**
  * Apply all world updates from an AI GM response to the database

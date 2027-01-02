@@ -3,7 +3,7 @@
 // (stateUpdater decomposition).
 
 import { Prisma, Clock } from '@prisma/client'
-import type { WorldUpdates } from '@/lib/ai/schema'
+import type { WorldUpdates } from '@/lib/contract/schema'
 import { resolveEntityByNameOrId } from '../entityResolution'
 import { sceneWorldChange } from './sceneWorldEvents'
 import type { WorldChange } from '../tick/types'

@@ -5,7 +5,7 @@
 // (stateUpdater decomposition).
 
 import { Prisma } from '@prisma/client'
-import type { WorldUpdates } from '@/lib/ai/schema'
+import type { WorldUpdates } from '@/lib/contract/schema'
 import { MAX_CORRUPTION, CorruptionTheme } from '../corruption'
 import type { SceneTurn } from '@/lib/game/turnClock'
 

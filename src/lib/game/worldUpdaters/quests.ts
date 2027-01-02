@@ -5,7 +5,7 @@
 // (stateUpdater decomposition).
 
 import { Prisma, type Quest } from '@prisma/client'
-import type { WorldUpdates } from '@/lib/ai/schema'
+import type { WorldUpdates } from '@/lib/contract/schema'
 import { applyDebtChanges } from '../debts'
 import { applyQuestRewardGrant } from '../questRewards'
 import { appendBounded, QUEST_PROGRESS_BOUNDS } from '../textAppend'

@@ -20,7 +20,7 @@ import type { AIGMRequest } from '../src/lib/ai/client'
 import { AI_PRICING, isFlatPricing } from '../src/lib/ai/cost-tracker'
 import { openaiFetch } from '../src/lib/ai/openaiCompat'
 import { chatApiKey, chatCompletionsUrl, usingGateway } from '../src/lib/ai/provider'
-import { AIGMResponseSchema } from '../src/lib/ai/schema'
+import { AIGMResponseSchema } from '../src/lib/contract/schema'
 import { buildSystemPrompt, buildUserPrompt } from '../src/lib/ai/scenePrompt'
 
 const DEFAULT_MODELS = [

@@ -1,7 +1,7 @@
 import { CLASSIFICATION_PROVIDERS } from '@/lib/ai/classification'
 import { harmLimits, type Danger, type HarmLimits } from './harmLimits'
 import type { DyingCharacter, Tending } from './deathSaves'
-import { ActionClassificationResponseSchema, ActionClassificationSchema } from '@/lib/ai/schema'
+import { ActionClassificationResponseSchema, ActionClassificationSchema } from '@/lib/contract/schema'
 import { delimitPlayerText, PLAYER_TEXT_PROMPT_RULE } from '@/lib/ai/playerText'
 // src/lib/game/resolution.ts
 // The mechanical spine: server-rolled PbtA move resolution.

@@ -3,6 +3,7 @@
 
 'use client'
 
+import { safeReturnTo } from '@/lib/safeReturnTo'
 import { useState, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
@@ -51,9 +52,8 @@ export default function LoginPage() {
   // page — only an in-app path is accepted, so this can't become an
   // open redirect.
   const returnTo = typeof window !== 'undefined'
-    ? new URLSearchParams(window.location.search).get('returnTo')
+    ? safeReturnTo(new URLSearchParams(window.location.search).get('returnTo'))
     : null
-  const safeReturnTo = returnTo && returnTo.startsWith('/') ? returnTo : null
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -62,7 +62,7 @@ export default function LoginPage() {
 
     try {
       await login(email, password)
-      router.push(safeReturnTo || '/campaigns')
+      router.push(returnTo || '/campaigns')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed')
     } finally {
@@ -142,7 +142,7 @@ export default function LoginPage() {
           <p className="text-center text-sm text-myth-ink-muted">
             Don&rsquo;t have an account?{' '}
             <Link
-              href={safeReturnTo ? `/signup?returnTo=${encodeURIComponent(safeReturnTo)}` : '/signup'}
+              href={returnTo ? `/signup?returnTo=${encodeURIComponent(returnTo)}` : '/signup'}
               className="font-semibold text-myth-accent transition-colors hover:text-myth-accent-hover"
             >
               Sign up for free

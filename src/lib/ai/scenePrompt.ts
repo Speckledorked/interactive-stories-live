@@ -24,6 +24,7 @@ import { NO_PERSONIFICATION_RULE } from './proseRules'
 import type { AIGMRequest } from './client'
 import { delimitPlayerText, PLAYER_TEXT_PROMPT_RULE } from './playerText'
 import { selectPrimaryOutcomeBand, type ActionMechanics } from '@/lib/game/resolution'
+import { conditionForNarrator } from '@/lib/game/conditionWords'
 import { parseHarmState, getHarmStatus } from '@/lib/game/harm'
 import { activeTexts } from '@/lib/game/consequenceRecords'
 
@@ -302,6 +303,8 @@ You MUST respond with a JSON object matching this structure:
         "character_name_or_id": "CHARACTER_NAME",
         "changes": {
           "harm_damage": 2,
+          "harm_to": "arm",
+          "maimed": false,
           "harm_healing": 0,
           "conditions_add": [{"name": "Bleeding", "category": "Physical", "description": "...", "mechanicalEffect": "..."}],
           "conditions_remove": ["Restrained"],
@@ -381,6 +384,9 @@ HARM SYSTEM:
 - 6-segment harm track (0-6): 0-3 Fine | 4-5 Impaired (-1 to rolls) | 6 Taken Out
 - Apply harm_damage when hurt in combat/danger, harm_healing when resting/treated
 - A HARM line on somebody's action sets how much they are hurt and how much they do. Pick within it, and tell a wound of that size. Without one (a fall, a fire, somebody who did not act), 1 to 3
+- With harm_damage, set harm_to to where the worst of it landed in scene_text: head, eye, arm, hand, leg, chest, skin (burns, cuts that scar), mind (terror, not a wound) or body when it is none of these. If they go down, a lasting injury may come of it, and it will be of that part
+- Set maimed to true only when scene_text itself takes an eye, hand, arm or leg off somebody for good, with harm_to naming it. Only a blow of 3 harm or more can do that. Keep it rare and earned
+- LASTING INJURIES are marked on a character's conditions. Tell them as true: a lost hand holds nothing, a bad leg limps. Those that mend with time are mended by the engine, so do not remove them because days passed. Use conditions_remove for one only when somebody in the scene really healed it, or made up for it, by a means this world has; ordinary bandaging does not. When you take one away, show how
 - Add conditions: Physical (Bleeding, Stunned), Emotional (Terrified), Special (Cursed)
 - A condition is not permanent unless the fiction says so — every condition you add, actively track for its own resolution. When the scene shows its cause going away (the wound gets bound, the ropes come off, the terror passes, the curse is lifted), call conditions_remove that same exchange. Don't wait to be asked, and don't leave a condition sitting on the sheet once its story reason is gone — a character who dried off is not still "Soaking Wet."
 - NPCs have the same 0-6 harm track for real physical harm (see NPC HARM under REGISTER NEW NPCs below) — but no conditions/death-saves/dying state; they're just fine, impaired, or taken out
@@ -934,7 +940,7 @@ function buildCharactersSection(characters: WorldSummary['characters']): string 
     }
     const activeConditions = parseHarmState(c.conditions).conditions
     if (activeConditions.length > 0) {
-      parts.push(`Active conditions: ${activeConditions.map(cond => `${cond.name}${cond.description ? ` (${cond.description})` : ''}`).join('; ')}`)
+      parts.push(`Active conditions: ${activeConditions.map(conditionForNarrator).join('; ')}`)
     }
 
     if (c.feelings && c.feelings.length > 0) {

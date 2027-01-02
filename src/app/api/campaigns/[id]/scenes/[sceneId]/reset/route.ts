@@ -82,7 +82,7 @@ export async function POST(
           sceneId,
           sceneNumber: scene.sceneNumber,
           campaignId,
-          resetBy: user.email
+          resetBy: user.userId
         })
         console.log('📡 Broadcasted scene:reset event via Pusher')
       }

@@ -70,6 +70,14 @@ describe('GET', () => {
     expect(checkRateLimit).toHaveBeenCalledWith('me', 'friend-search', 20, 60)
   })
 
+  it('finds an email only when the whole of it is given, and never sends one back', async () => {
+    db.user.findMany.mockResolvedValue([])
+    await GET(req('Alice@Example.com'))
+    const { where, select } = db.user.findMany.mock.calls[0][0]
+    expect(where.AND[1].OR[0]).toEqual({ email: 'alice@example.com' })
+    expect(select.email).toBeUndefined()
+  })
+
   it('excludes the caller from their own search results', async () => {
     db.user.findMany.mockResolvedValue([])
     await GET(req('alice'))

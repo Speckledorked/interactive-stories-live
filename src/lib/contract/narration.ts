@@ -4,6 +4,7 @@
 // schema.ts beside it is what is checked when it arrives.
 
 import type { FactionLawKind } from '@prisma/client'
+import type { BodyPart } from './bodyParts'
 import type { Answer } from '@/lib/game/laws'
 import type { SecretChange } from '@/lib/game/secrets'
 import type { LeverageChange } from '@/lib/game/leverage'
@@ -77,6 +78,9 @@ export interface AIGMResponse {
       character_name_or_id: string
       changes: {
         harm_damage?: number // Apply this much harm
+        // Where the blow landed, and whether it took that part off for good
+        harm_to?: BodyPart
+        maimed?: boolean
         harm_healing?: number // Heal this much harm
         conditions_add?: Array<{
           id?: string

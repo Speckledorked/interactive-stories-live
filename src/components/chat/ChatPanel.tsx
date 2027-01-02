@@ -2,6 +2,7 @@
 
 'use client';
 
+import { playerName } from '@/lib/playerName'
 import { useState, useEffect, useRef } from 'react';
 import { Message } from '@prisma/client';
 import { getPusherClient, subscribeToCampaignMessages, subscribeToUserWhispers, unsubscribeFromChannel, RealtimeMessage, isPusherConfigured } from '@/lib/realtime/pusher-client';
@@ -39,7 +40,7 @@ export default function ChatPanel({
   const [whisperTarget, setWhisperTarget] = useState<string>('');
   const [isTyping, setIsTyping] = useState(false);
   const [typingUsers, setTypingUsers] = useState<string[]>([]);
-  const [campaignMembers, setCampaignMembers] = useState<Array<{ id: string; name: string; email: string; }>>([]);
+  const [campaignMembers, setCampaignMembers] = useState<Array<{ id: string; name: string; }>>([]);
   const [loading, setLoading] = useState(false);
   
   const listRef = useRef<HTMLDivElement>(null);
@@ -151,8 +152,7 @@ export default function ChatPanel({
         const data = await response.json();
         setCampaignMembers(data.members.map((m: any) => ({
           id: m.user.id,
-          name: m.user.name || m.user.email,
-          email: m.user.email
+          name: playerName(m.user, m.characterName)
         })));
       }
     } catch (error) {
@@ -248,14 +248,14 @@ export default function ChatPanel({
     // Don't show whispers that aren't for this user
     if (isWhisper && !isWhisperToMe) return null;
 
-    let authorName = message.author.name || message.author.email;
+    let authorName = playerName(message.author);
     if (isIC && message.character) {
       authorName = message.character.name;
     }
 
     let prefix = '';
     if (isWhisper) {
-      const targetName = message.targetUser?.name || message.targetUser?.email || 'Unknown';
+      const targetName = playerName(message.targetUser);
       prefix = isOwnMessage ? `[Whisper to ${targetName}] ` : '[Whisper] ';
     } else if (isIC) {
       prefix = '[IC] ';

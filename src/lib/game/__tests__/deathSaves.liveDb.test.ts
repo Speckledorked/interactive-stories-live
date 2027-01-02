@@ -52,7 +52,7 @@ describeIfDb('somebody dying — real database', () => {
     ash = await person('Ash')
     bo = await person('Bo', {
       harm: 6,
-      conditions: { conditions: [{ id: 'd', name: 'Critically Dying', category: 'Physical', description: 'x', mechanicalEffect: 'Cannot act' }], permanentInjuries: [], deathSaves: 2 },
+      conditions: { conditions: [{ id: 'd', name: 'Critically Dying', category: 'Physical', description: 'x', mechanicalEffect: 'Cannot act' }], deathSaves: 2 },
     })
     sceneId = (await prisma.scene.create({
       data: { campaignId, sceneNumber: 1, sceneIntroText: 'A road.', currentExchange: 0, exchangeState: { playersActed: [ash.id], exchangeNumber: 0, isComplete: false, complexity: 'simple', actionsThisExchange: 1 } },

@@ -37,7 +37,6 @@ export async function GET(request: NextRequest) {
       },
       select: {
         id: true,
-        email: true,
         name: true,
         isOnline: true,
         lastSeenAt: true,

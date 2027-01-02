@@ -92,9 +92,9 @@ describe('GET — the invite picker', () => {
     expect((await GET(getRequest(), params)).status).toBe(403)
   })
 
-  it('falls back to the email when a friend has no display name', async () => {
+  it('never gives the email of a friend when they have no display name', async () => {
     const body = await (await GET(getRequest(), params)).json()
-    expect(body.friends.map((f: any) => f.name)).toEqual(['Ada', 'bram@example.com'])
+    expect(body.friends.map((f: any) => f.name)).toEqual(['A player', 'Ada'])
   })
 
   it('marks a friend who is already in the campaign', async () => {

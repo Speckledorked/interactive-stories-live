@@ -2,6 +2,7 @@
 
 'use client';
 
+import { playerName } from '@/lib/playerName'
 import { useState, useEffect } from 'react';
 import { PlayerNote } from '@prisma/client';
 import { authenticatedFetch } from '@/lib/clientAuth';
@@ -24,7 +25,7 @@ interface NotesPanelProps {
 type NoteVisibility = 'PRIVATE' | 'SHARED';
 
 interface ExtendedNote extends PlayerNote {
-  author: { id: string; email: string; name?: string; };
+  author: { id: string; name?: string; };
   character?: { id: string; name: string; };
   npc?: { id: string; name: string; };
   faction?: { id: string; name: string; };
@@ -373,7 +374,7 @@ export default function NotesPanel({
                     <p className="text-xs text-myth-ink-faint">
                       {getEntityDisplay(note)} •
                       {note.visibility === 'PRIVATE' ? ' Private' : ' Shared'} •
-                      by {note.author.name || note.author.email} •
+                      by {playerName(note.author)} •
                       {new Date(note.updatedAt).toLocaleDateString()}
                     </p>
                   </div>

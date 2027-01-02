@@ -28,7 +28,6 @@ export async function GET(
           select: {
             id: true,
             name: true,
-            email: true,
             createdAt: true,
           },
         },
@@ -39,24 +38,19 @@ export async function GET(
       ],
     });
 
-    // Get character counts for each user in this campaign
-    const characterCounts = await Promise.all(
-      memberships.map(async (membership) => {
-        const count = await prisma.character.count({
-          where: {
-            userId: membership.userId,
-            campaignId,
-          },
-        });
-        return { userId: membership.userId, count };
-      })
-    );
+    const characters = await prisma.character.findMany({
+      where: { campaignId },
+      select: { userId: true, name: true },
+      orderBy: [{ isAlive: 'desc' }, { createdAt: 'desc' }],
+    });
 
     // Combine memberships with character counts
     const members = memberships.map((membership) => ({
       ...membership,
+      // Tells apart players who have not picked a display name.
+      characterName: characters.find((c) => c.userId === membership.userId)?.name ?? null,
       _count: {
-        characters: characterCounts.find((c) => c.userId === membership.userId)?.count || 0,
+        characters: characters.filter((c) => c.userId === membership.userId).length,
       },
     }));
 

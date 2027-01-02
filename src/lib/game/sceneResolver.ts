@@ -404,7 +404,7 @@ export async function getCurrentScene(campaignId: string) {
       playerActions: {
         include: {
           character: true,
-          user: { select: { id: true, email: true } }
+          user: { select: { id: true, name: true } }
         }
       }
     },
@@ -425,7 +425,7 @@ export async function getRecentScenes(campaignId: string, limit: number = 5) {
       playerActions: {
         include: {
           character: { select: { name: true } },
-          user: { select: { email: true } }
+          user: { select: { name: true } }
         }
       }
     },

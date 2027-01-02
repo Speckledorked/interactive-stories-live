@@ -1,5 +1,6 @@
 // src/app/api/campaigns/[id]/messages/route.ts
 
+import { playerName } from '@/lib/playerName'
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyAuth } from '@/lib/auth';
@@ -74,10 +75,10 @@ export async function GET(
       where,
       include: {
         author: {
-          select: { id: true, email: true, name: true }
+          select: { id: true, name: true }
         },
         targetUser: {
-          select: { id: true, email: true, name: true }
+          select: { id: true, name: true }
         },
         character: {
           select: { id: true, name: true }
@@ -160,11 +161,11 @@ export async function POST(
     if (type !== 'WHISPER' && type !== 'SYSTEM') {
       const campaignMembers = await prisma.campaignMembership.findMany({
         where: { campaignId: params.id },
-        include: { user: { select: { id: true, name: true, email: true } } },
+        include: { user: { select: { id: true, name: true } } },
       })
       mentionedUserIds = detectMentions(
         content.trim(),
-        campaignMembers.map(m => ({ userId: m.user.id, name: m.user.name, email: m.user.email })),
+        campaignMembers.map(m => ({ userId: m.user.id, name: m.user.name })),
         user.userId
       )
     }
@@ -184,10 +185,10 @@ export async function POST(
       },
       include: {
         author: {
-          select: { id: true, email: true, name: true }
+          select: { id: true, name: true }
         },
         targetUser: {
-          select: { id: true, email: true, name: true }
+          select: { id: true, name: true }
         },
         character: {
           select: { id: true, name: true }
@@ -196,7 +197,7 @@ export async function POST(
     });
 
     // Notify — best-effort, never blocks the message from sending.
-    const authorName = message.author.name || message.author.email
+    const authorName = playerName(message.author)
     Promise.all([
       ...mentionedUserIds.map(userId =>
         NotificationService.createNotification({

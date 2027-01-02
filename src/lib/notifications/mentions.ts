@@ -3,7 +3,7 @@
 // existed in the schema but nothing ever populated them — every message
 // was created with the column defaults (false / []), so no MENTION
 // notification could ever fire. Deliberately simple: match "@" followed by
-// a member's display name (or email local-part if they have none),
+// a member's display name (nobody is called anything else in front of them),
 // case-insensitive. Not anchored to word boundaries beyond the "@" itself,
 // since display names can contain spaces or punctuation a strict \b regex
 // would break on.
@@ -11,7 +11,6 @@
 export interface MentionCandidate {
   userId: string
   name: string | null
-  email: string
 }
 
 export function detectMentions(
@@ -24,7 +23,7 @@ export function detectMentions(
 
   for (const member of members) {
     if (member.userId === authorId) continue
-    const handle = (member.name || member.email.split('@')[0]).trim().toLowerCase()
+    const handle = (member.name ?? '').trim().toLowerCase()
     if (!handle) continue
     if (lower.includes(`@${handle}`)) {
       matched.add(member.userId)

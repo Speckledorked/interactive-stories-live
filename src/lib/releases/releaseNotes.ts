@@ -60,6 +60,31 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     ],
   },
   {
+    id: 'wounds-that-count',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'Injuries match what hit you, and your sheet explains them',
+    gist: 'Going down can leave an injury where you were hit. It makes things harder until it mends, and your sheet says how.',
+    body: [
+      'A lasting injury used to be picked at random and did nothing. Now it is where the blow landed, and it makes what you try harder until it mends.',
+      'The worst blows can cost you an eye, a hand, an arm or a leg.',
+      'Many injuries mend with time. A lost limb does not, but if your world has a way to heal it or make up for it, that works.',
+      'Your character sheet now says what each wound or condition does to you, what would end it, and what happens if your health runs out.',
+    ],
+  },
+  {
+    id: 'email-stays-yours',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'Your email stays private',
+    gist: 'Other players no longer see your email address. Pick a display name in Settings so they know who you are.',
+    body: [
+      'If you had not picked a display name, other players saw your email address instead. Now they see "A player", with your character\'s name beside it where that helps.',
+      'You can pick a display name in Settings.',
+      'To find a friend by email, type the whole address. Part of a name still works.',
+    ],
+  },
+  {
     id: 'only-the-story',
     version: '1.4',
     date: '2027-01-02',

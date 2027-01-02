@@ -874,7 +874,7 @@ describe('Scene Resolver', () => {
           playerActions: {
             include: {
               character: true,
-              user: { select: { id: true, email: true } },
+              user: { select: { id: true, name: true } },
             },
           },
         },
@@ -915,7 +915,7 @@ describe('Scene Resolver', () => {
           playerActions: {
             include: {
               character: { select: { name: true } },
-              user: { select: { email: true } },
+              user: { select: { name: true } },
             },
           },
         },

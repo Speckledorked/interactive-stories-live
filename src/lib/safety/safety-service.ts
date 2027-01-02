@@ -4,6 +4,7 @@
  * Provides X-Card functionality, content warnings, and moderation tools
  */
 
+import { playerName } from '@/lib/playerName'
 import { prisma } from '@/lib/prisma';
 import { XCardTrigger, ReportStatus, ReportSeverity } from '@prisma/client';
 import PusherServer from '@/lib/realtime/pusher-server';
@@ -362,6 +363,8 @@ export class SafetyService {
       notifyUserIds.push(...allMemberships.map((m) => m.userId));
     }
 
+    const who = settings.anonymousXCard ? null : await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+
     // Create notifications
     const uniqueUserIds = [...new Set(notifyUserIds)];
     for (const notifyUserId of uniqueUserIds) {
@@ -371,7 +374,7 @@ export class SafetyService {
           title: 'X-Card Used',
           message: settings.anonymousXCard
             ? 'A player has used the X-Card. Please pause and check in with everyone.'
-            : `${userId} has used the X-Card.`,
+            : `${playerName(who)} has used the X-Card.`,
           userId: notifyUserId,
           campaignId,
           sceneId: xCardUse.sceneId,

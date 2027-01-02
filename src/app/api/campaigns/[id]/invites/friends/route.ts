@@ -18,6 +18,7 @@
 // a private channel in the way a pasted link pretends to be, and anyone
 // who saw a bearer token in one could use it.
 
+import { playerName } from '@/lib/playerName'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getUser } from '@/lib/auth'
@@ -61,7 +62,7 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
     const [friends, memberships, pending, bans] = await Promise.all([
       prisma.user.findMany({
         where: { id: { in: friendIds } },
-        select: { id: true, name: true, email: true, isOnline: true },
+        select: { id: true, name: true, isOnline: true },
       }),
       prisma.campaignMembership.findMany({
         where: { campaignId, userId: { in: friendIds } },
@@ -96,7 +97,7 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
     const annotated = friends
       .map((f) => ({
         id: f.id,
-        name: f.name || f.email,
+        name: playerName(f),
         isOnline: f.isOnline,
         isMember: memberIds.has(f.id),
         isInvited: invitedIds.has(f.id),
@@ -202,9 +203,9 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     try {
       const inviter = await prisma.user.findUnique({
         where: { id: user.userId },
-        select: { name: true, email: true },
+        select: { name: true },
       })
-      const inviterName = inviter?.name || inviter?.email || 'A friend'
+      const inviterName = inviter?.name?.trim() || 'A friend'
       await NotificationService.createNotification({
         type: 'CAMPAIGN_INVITE',
         title: 'You have been invited to a campaign',

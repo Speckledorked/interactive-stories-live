@@ -5,6 +5,7 @@
 // is read from the database's own foreign keys, not listed here, so a table
 // added next year is kept as well without anybody remembering to.
 
+import { playerName } from '@/lib/playerName'
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 
@@ -101,12 +102,12 @@ export interface DeletedOne { id: string; name: string; deletedAt: Date; deleted
 export async function deletedCharacters(campaignId: string, viewer: { userId: string; runsIt: boolean }): Promise<DeletedOne[]> {
   const found = await prisma.deletedCharacter.findMany({
     where: { campaignId, deletedAt: { gte: keptSince() }, ...(viewer.runsIt ? {} : { userId: viewer.userId }) },
-    select: { id: true, name: true, userId: true, deletedAt: true, deletedById: true, deletedBy: { select: { name: true, email: true } } },
+    select: { id: true, name: true, userId: true, deletedAt: true, deletedById: true, deletedBy: { select: { name: true } } },
     orderBy: [{ deletedAt: 'desc' }, { id: 'asc' }],
   })
   return found.map(({ id, name, userId, deletedAt, deletedById, deletedBy }) => ({
     id, name, deletedAt, mine: userId === viewer.userId,
-    deletedBy: deletedById === viewer.userId ? 'you' : deletedBy ? deletedBy.name || deletedBy.email : null,
+    deletedBy: deletedById === viewer.userId ? 'you' : deletedBy ? playerName(deletedBy) : null,
   }))
 }
 

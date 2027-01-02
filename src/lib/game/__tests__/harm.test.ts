@@ -12,7 +12,7 @@ import {
   harmStatusLabel,
   DEFAULT_HARM_THEME,
   applyHarm, healHarm, canAct, Condition, appendConditionHistory, MAX_CONDITION_HISTORY,
-  makeDeathSave, performRecoveryRoll, PERMANENT_INJURIES,
+  makeDeathSave, performRecoveryRoll,
 } from '../harm'
 import { CONSUMED_CONDITION_NAME } from '../corruption'
 
@@ -212,10 +212,9 @@ describe('makeDeathSave', () => {
 })
 
 describe('performRecoveryRoll', () => {
-  const rngAlways = (value: number) => () => value
 
   it('10+ stabilizes with no lasting effect, harm reduced to 4', () => {
-    const result = performRecoveryRoll(10, 'fell from the ramparts', 5)
+    const result = performRecoveryRoll(10, 5)
     expect(result).toEqual({
       outcome: 'stabilized',
       message: 'You pull through remarkably well. Reduce harm to 4.',
@@ -224,40 +223,24 @@ describe('performRecoveryRoll', () => {
   })
 
   it('a much higher roll still lands in the same 10+ band', () => {
-    const result = performRecoveryRoll(15, 'fell from the ramparts', 5)
+    const result = performRecoveryRoll(15, 5)
     expect(result.outcome).toBe('stabilized')
     expect(result.newHarm).toBe(4)
   })
 
-  it('7-9 stabilizes with a permanent injury, harm reduced to 5', () => {
-    const result = performRecoveryRoll(8, 'gored by the beast', 5, rngAlways(0))
+  it('7-9 stabilizes with a lasting injury where the blow landed, harm reduced to 5', () => {
+    const result = performRecoveryRoll(8, 5, 'eye')
     expect(result.outcome).toBe('permanent_injury')
     expect(result.newHarm).toBe(5)
-    expect(result.permanentInjury).toBeDefined()
-    expect(result.permanentInjury!.circumstances).toBe('gored by the beast')
-    expect(result.permanentInjury!.acquiredAt).toBe(5)
+    expect(result.injury).toMatchObject({ name: 'Clouded Eye', lasting: true, appliedAt: 5 })
   })
 
-  it('the injectable RNG genuinely selects which permanent injury is picked', () => {
-    const injuryKeys = Object.keys(PERMANENT_INJURIES)
-    const first = performRecoveryRoll(7, 'x', 1, rngAlways(0))
-    const last = performRecoveryRoll(7, 'x', 1, rngAlways(0.999))
-    expect(first.permanentInjury!.name).toBe(PERMANENT_INJURIES[injuryKeys[0] as keyof typeof PERMANENT_INJURIES].name)
-    expect(last.permanentInjury!.name).toBe(
-      PERMANENT_INJURIES[injuryKeys[injuryKeys.length - 1] as keyof typeof PERMANENT_INJURIES].name
-    )
-    expect(first.permanentInjury!.name).not.toBe(last.permanentInjury!.name)
-  })
-
-  it('defaults to Math.random when no rng is injected, still returning a valid injury', () => {
-    const result = performRecoveryRoll(7, 'x', 1)
-    const injuryKeys = Object.keys(PERMANENT_INJURIES)
-    const validNames = injuryKeys.map((k) => PERMANENT_INJURIES[k as keyof typeof PERMANENT_INJURIES].name)
-    expect(validNames).toContain(result.permanentInjury!.name)
+  it('a blow nobody placed leaves pain rather than an injury somewhere at random', () => {
+    expect(performRecoveryRoll(7, 1).injury!.name).toBe('Chronic Pain')
   })
 
   it('4-6 results in capture, harm reduced to 6', () => {
-    const result = performRecoveryRoll(5, 'overwhelmed by the mob', 3)
+    const result = performRecoveryRoll(5, 3)
     expect(result).toEqual({
       outcome: 'captured',
       message: 'You fall unconscious. What happens next is up to your enemies...',
@@ -266,7 +249,7 @@ describe('performRecoveryRoll', () => {
   })
 
   it('1-3 leaves the character dying, one more chance needed', () => {
-    const result = performRecoveryRoll(2, 'left for dead', 3)
+    const result = performRecoveryRoll(2, 3)
     expect(result).toEqual({
       outcome: 'dead',
       message: 'You are dying. Someone must intervene immediately or you will die.',
@@ -275,14 +258,14 @@ describe('performRecoveryRoll', () => {
   })
 
   it('a non-positive roll still lands in the 1-3 band rather than throwing', () => {
-    const result = performRecoveryRoll(-4, 'left for dead', 3)
+    const result = performRecoveryRoll(-4, 3)
     expect(result.outcome).toBe('dead')
   })
 
   it('exact band boundaries: 9 is still an injury, not stabilized; 6 is still captured, not an injury; 3 is still dying, not captured', () => {
-    expect(performRecoveryRoll(9, 'x', 1, rngAlways(0)).outcome).toBe('permanent_injury')
-    expect(performRecoveryRoll(6, 'x', 1).outcome).toBe('captured')
-    expect(performRecoveryRoll(3, 'x', 1).outcome).toBe('dead')
+    expect(performRecoveryRoll(9, 1).outcome).toBe('permanent_injury')
+    expect(performRecoveryRoll(6, 1).outcome).toBe('captured')
+    expect(performRecoveryRoll(3, 1).outcome).toBe('dead')
   })
 })
 

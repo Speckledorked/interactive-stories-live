@@ -94,7 +94,7 @@ export async function submitPlayerAction(
       user: {
         select: {
           id: true,
-          email: true
+          name: true
         }
       }
     }

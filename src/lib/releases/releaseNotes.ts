@@ -49,6 +49,16 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'something-in-your-pocket',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'Ready-made characters start with some money',
+    gist: 'A character you pick from a card now begins with money that suits who they are, instead of none at all.',
+    body: [
+      'The rich begin with more than a runaway does, and money from another world is no use in this one. Characters you already have are not changed.',
+    ],
+  },
+  {
     id: 'what-to-do-next',
     version: '1.4',
     date: '2027-01-01',

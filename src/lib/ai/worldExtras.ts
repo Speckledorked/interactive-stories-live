@@ -26,6 +26,7 @@ import {
 } from '@/lib/game/advancementTrack'
 import { chatApiKey } from '@/lib/ai/provider'
 import { parseStart, START_RULES } from '@/lib/game/cardStarts'
+import { PURSE_RULE, readPurse, type Purse } from '@/lib/game/startingMoney'
 import { foldStats } from '@/lib/game/statLabels'
 
 // Not exported: only referenced structurally (via GeneratedArchetype.startingTie)
@@ -49,6 +50,7 @@ export interface GeneratedArchetype {
     armor?: string
     misc?: string
     items?: Array<{ name: string; quantity: number; tags: string[] }>
+    money?: Purse
   } | null
   startingTie: GeneratedArchetypeTie | null
   backstoryPrompts: string[]
@@ -98,7 +100,7 @@ export const ARCHETYPE_SHAPE = `{
       "description": "1-2 sentence pitch a new player reads on a card",
       "origin_familiarity": "NATIVE | NEWCOMER | OUTSIDER",
       "suggested_stats": {"cool": 0, "hard": 0, "hot": 0, "sharp": 0, "weird": 0},
-      "starting_gear": {"weapon": "...", "armor": "...", "misc": "...", "items": [{"name": "...", "quantity": 1, "tags": ["..."]}]},
+      "starting_gear": {"weapon": "...", "armor": "...", "misc": "...", "items": [{"name": "...", "quantity": 1, "tags": ["..."]}], "money": "none | little | enough | plenty"},
       "starting_tie": {"kind": "debt_owed_by_character | debt_owed_to_character | faction_standing", "counterparty_type": "npc | faction", "counterparty_name": "...", "description": "...", "standing_value": 1},
       "backstory_prompts": ["A question that helps the player write this archetype's backstory", "..."],
       "glimpse_capability_keys": ["capability-key-from-the-list-above"],
@@ -110,6 +112,7 @@ export const ARCHETYPE_RULES = `- suggested_stats: use the 5 keys cool/hard/hot/
 - starting_tie: reference a REAL faction from the list above when counterparty_type is "faction"; invent a fitting named NPC otherwise. kind "faction_standing" uses standing_value between -2 and +2 (a disgraced origin can start negative)
 - glimpse_capability_keys: 0-3 keys, chosen ONLY from the capability list above, never secret ones
 ${START_RULES}
+${PURSE_RULE}
 - backstory_prompts: 2-3 questions each`
 
 /** One archetype as a model gave it, held to the rules. Null when it is not one. */
@@ -174,6 +177,7 @@ export function readArchetype(
               tags: Array.isArray(i.tags) ? i.tags.map(String) : [],
             }))
         : undefined,
+      money: readPurse(a.starting_gear.money),
     } : null,
     startingTie,
     backstoryPrompts: Array.isArray(a.backstory_prompts) ? a.backstory_prompts.map(String).slice(0, 4) : [],

@@ -3,6 +3,7 @@
 
 'use client'
 
+import { moneyName } from '@/lib/money'
 import { useEffect, useState } from 'react'
 import { useEscapeKey } from '@/hooks/useEscapeKey'
 import HarmTracker, { HARM_STATUS_COLORS, healthRemaining } from './HarmTracker'
@@ -53,7 +54,7 @@ interface CharacterData {
   advancementTier?: string | null
   capabilitySummary?: { known?: Array<{ domain: string }> } | null
   /** The campaign's ladder — see the character route's comment on why. */
-  campaign?: { advancementTrack?: unknown; harmTheme?: unknown; statLabels?: StoredStatLabels | null } | null
+  campaign?: { universe?: string | null; advancementTrack?: unknown; harmTheme?: unknown; statLabels?: StoredStatLabels | null } | null
 }
 
 export default function CharacterSnapshotModal({
@@ -385,7 +386,7 @@ export default function CharacterSnapshotModal({
                         <div className="space-y-2">
                           {resources.gold !== undefined && (
                             <div className="flex items-center justify-between bg-myth-surface-sunken rounded-lg p-3 border border-myth-border">
-                              <span className="text-myth-ink-muted">Gold</span>
+                              <span className="text-myth-ink-muted">{moneyName(character?.campaign?.universe).label}</span>
                               <span className="text-myth-ink font-bold">{resources.gold}</span>
                             </div>
                           )}

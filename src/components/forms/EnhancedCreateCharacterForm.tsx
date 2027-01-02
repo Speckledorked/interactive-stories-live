@@ -287,6 +287,7 @@ export default function EnhancedCreateCharacterForm({
     setFormData(prev => ({
       ...prev,
       originFamiliarity: loadout.originFamiliarity,
+      resources: { ...prev.resources, gold: loadout.gold },
       ...(loadout.stats ? { stats: foldStats(loadout.stats, statLabels, true) } : {}),
       // Spread over what the player already has: the loadout carries only
       // the slots the card actually names, so an archetype with a weapon
@@ -1147,7 +1148,7 @@ export default function EnhancedCreateCharacterForm({
           <div className="space-y-6">
             <div>
               <label htmlFor="gold" className="block text-sm font-medium text-myth-ink mb-1">
-                Starting Gold / Currency
+                Starting money
               </label>
               <Input
                 wrapperClassName="w-48"
@@ -1157,7 +1158,7 @@ export default function EnhancedCreateCharacterForm({
                 value={formData.resources.gold}
                 onChange={(e) => setFormData({ ...formData, resources: { ...formData.resources, gold: parseInt(e.target.value) || 0 } })}
               />
-              <p className="text-xs text-myth-ink-faint mt-1">Starting wealth for your character.</p>
+              <p className="text-xs text-myth-ink-faint mt-1">In whatever passes for money in this world.</p>
             </div>
 
             <div className="border-t border-myth-border pt-6">

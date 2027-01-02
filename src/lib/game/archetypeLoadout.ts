@@ -23,6 +23,8 @@
 // that inside a pure function would either make it impure or change the
 // id scheme of a surface that already works. Callers add ids.
 
+import { startingMoney } from './startingMoney'
+
 /** One card, as the world-extras route serves it. */
 export interface ArchetypeCard {
   id: string
@@ -35,6 +37,7 @@ export interface ArchetypeCard {
     armor?: string
     misc?: string
     items?: Array<{ name: string; quantity: number; tags: string[] }>
+    money?: string
   } | null
   startingTie: { description?: string } | null
   backstoryPrompts: string[]
@@ -65,6 +68,8 @@ export interface ArchetypeLoadout {
    *  its own values without blanking the ones it already had. */
   equipment: { weapon?: string; armor?: string; misc?: string } | null
   items: LoadoutItem[] | null
+  /** Always something: see startingMoney.ts. */
+  gold: number
 }
 
 /**
@@ -99,6 +104,7 @@ export function archetypeLoadout(card: ArchetypeCard): ArchetypeLoadout {
     // lists no items" should leave a caller's own items alone, and only a
     // card that names items should replace them.
     items: gear?.items && gear.items.length > 0 ? gear.items : null,
+    gold: startingMoney(card),
   }
 }
 

@@ -1,5 +1,6 @@
 'use client'
 
+import { playerName } from '@/lib/playerName'
 import { useState } from 'react'
 import Link from 'next/link'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -18,7 +19,7 @@ interface RosterCharacter {
   harm?: number
   conditions?: unknown
   userId: string
-  user: { name?: string | null; email: string }
+  user: { name?: string | null }
 }
 
 // Conditions are stored as { conditions: [{ name, ... }] }.
@@ -109,7 +110,7 @@ export function CharacterRoster({
                       </span>
                     )}
                     {!isMine && (
-                      <span className="text-xs text-myth-ink-faint">{character.user.name || character.user.email}</span>
+                      <span className="text-xs text-myth-ink-faint">{playerName(character.user)}</span>
                     )}
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-2">

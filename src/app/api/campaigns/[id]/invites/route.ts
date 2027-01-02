@@ -76,7 +76,7 @@ export async function GET(
       include: {
         createdByUser: {
           select: {
-            email: true,
+            name: true,
           },
         },
       },

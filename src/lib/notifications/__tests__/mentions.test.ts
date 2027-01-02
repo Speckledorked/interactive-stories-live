@@ -4,17 +4,18 @@ import { detectMentions } from '../mentions'
 
 describe('detectMentions', () => {
   const members = [
-    { userId: 'u1', name: 'Alice', email: 'alice@example.com' },
-    { userId: 'u2', name: null, email: 'bob@example.com' },
-    { userId: 'author', name: 'Author', email: 'author@example.com' },
+    { userId: 'u1', name: 'Alice' },
+    { userId: 'u2', name: null },
+    { userId: 'u3', name: 'Bob' },
+    { userId: 'author', name: 'Author' },
   ]
 
   it('matches a mention by display name, case-insensitively', () => {
     expect(detectMentions('Hey @alice, check this out', members, 'author')).toEqual(['u1'])
   })
 
-  it('falls back to the email local-part when a member has no name', () => {
-    expect(detectMentions('cc @bob', members, 'author')).toEqual(['u2'])
+  it('matches nobody for a member who has not picked a name', () => {
+    expect(detectMentions('cc @ everyone', members, 'author')).toEqual([])
   })
 
   it('never mentions the author of their own message', () => {
@@ -23,7 +24,7 @@ describe('detectMentions', () => {
 
   it('matches multiple distinct mentions', () => {
     const result = detectMentions('@alice and @bob should see this', members, 'author')
-    expect(result.sort()).toEqual(['u1', 'u2'])
+    expect(result.sort()).toEqual(['u1', 'u3'])
   })
 
   it('deduplicates repeated mentions of the same person', () => {

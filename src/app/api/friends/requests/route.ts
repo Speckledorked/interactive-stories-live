@@ -1,4 +1,5 @@
 // src/app/api/friends/requests/route.ts
+import { playerName } from '@/lib/playerName'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getUser } from '@/lib/auth'
@@ -54,7 +55,6 @@ export async function GET(request: NextRequest) {
       },
       select: {
         id: true,
-        email: true,
         name: true,
         isOnline: true,
       },
@@ -167,13 +167,13 @@ export async function POST(request: NextRequest) {
     // Send notification to receiver
     const sender = await prisma.user.findUnique({
       where: { id: userId },
-      select: { name: true, email: true },
+      select: { name: true },
     })
 
     await notificationService.sendFriendRequest(
       receiverId,
       userId,
-      sender?.name || sender?.email || 'Someone'
+      playerName(sender)
     )
 
     return NextResponse.json({

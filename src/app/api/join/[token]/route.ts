@@ -141,13 +141,13 @@ export async function POST(
     // link notified nobody at all.
     try {
       const [joiner, admins] = await Promise.all([
-        prisma.user.findUnique({ where: { id: user.userId }, select: { name: true, email: true } }),
+        prisma.user.findUnique({ where: { id: user.userId }, select: { name: true } }),
         prisma.campaignMembership.findMany({
           where: { campaignId: invite.campaignId, role: 'ADMIN' },
           select: { userId: true },
         }),
       ])
-      const joinerName = joiner?.name || joiner?.email || 'A new player'
+      const joinerName = joiner?.name?.trim() || 'A new player'
       await Promise.all(
         admins
           .filter(a => a.userId !== user.userId)

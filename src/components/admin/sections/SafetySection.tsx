@@ -1,5 +1,6 @@
 'use client'
 
+import { playerName } from '@/lib/playerName'
 import { useState } from 'react'
 import { authenticatedFetch } from '@/lib/clientAuth'
 import { PublicChroniclePanel } from '@/components/admin/PublicChroniclePanel'
@@ -354,7 +355,7 @@ export function SafetySection({ admin, section }: { admin: CampaignAdmin; sectio
             {bans.map((ban: any) => (
               <div key={ban.id} className="rounded-lg border border-myth-border p-4 flex justify-between items-start gap-4">
                 <div>
-                  <p className="text-myth-ink font-medium">{ban.user?.name || ban.user?.email || ban.userId}</p>
+                  <p className="text-myth-ink font-medium">{playerName(ban.user)}</p>
                   <p className="text-sm text-myth-ink-muted">{ban.reason}</p>
                   <p className="text-xs text-myth-ink-faint mt-1">
                     Banned {new Date(ban.createdAt).toLocaleDateString()}

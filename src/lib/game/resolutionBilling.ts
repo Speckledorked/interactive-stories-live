@@ -11,6 +11,7 @@
 // replaced was disconnected from actual spend and could over- or
 // under-charge by a wide margin depending on scene length and model mix.
 
+import { playerName } from '@/lib/playerName'
 import { roster } from './party'
 import { prisma } from '@/lib/prisma'
 import type { Prisma } from '@prisma/client'
@@ -117,14 +118,14 @@ async function checkPayersCanAfford(
   const payerIds = everyone.filter(id => !free.includes(id))
   const payerUsers = await prisma.user.findMany({
     where: { id: { in: payerIds } },
-    select: { id: true, name: true, email: true },
+    select: { id: true, name: true },
   })
 
   const balanceChecks = await Promise.all(
     payerIds.map(async uid => {
       const check = await checkBalance(uid, costPerPlayer)
       const userInfo = payerUsers.find(u => u.id === uid)
-      return { ...check, uid, displayName: userInfo?.name || userInfo?.email || uid }
+      return { ...check, uid, displayName: playerName(userInfo) }
     })
   )
 

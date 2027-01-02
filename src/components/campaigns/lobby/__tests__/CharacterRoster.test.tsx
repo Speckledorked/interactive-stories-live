@@ -21,10 +21,10 @@ describe('CharacterRoster', () => {
             harm: 4,
             conditions: { conditions: [{ id: '1', name: 'Broken Arm' }] },
             userId: 'u1',
-            user: { email: 'x' },
+            user: { name: 'x' },
           },
-          { id: 'b', name: 'Oda', isAlive: true, harm: 0, conditions: null, userId: 'u1', user: { email: 'x' } },
-          { id: 'c', name: 'Pike', isAlive: false, harm: 6, userId: 'u1', user: { email: 'x' } },
+          { id: 'b', name: 'Oda', isAlive: true, harm: 0, conditions: null, userId: 'u1', user: { name: 'x' } },
+          { id: 'c', name: 'Pike', isAlive: false, harm: 6, userId: 'u1', user: { name: 'x' } },
         ]}
       />
     )

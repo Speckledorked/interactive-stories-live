@@ -84,9 +84,9 @@ export interface Member {
   user: {
     id: string
     name: string | null
-    email: string
     createdAt: string
   }
+  characterName: string | null
   _count: {
     characters: number
   }

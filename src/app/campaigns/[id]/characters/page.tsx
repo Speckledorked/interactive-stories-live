@@ -1,5 +1,6 @@
 'use client'
 
+import { playerName } from '@/lib/playerName'
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -14,7 +15,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import CharacterAvatar from '@/components/character/CharacterAvatar'
 import { HEADER_OFFSET_SUBROW } from '@/components/tavern/headerOffset'
 
-type Member = Pick<Character, 'id' | 'name' | 'userId' | 'portraitUrl' | 'description'> & { user?: { name: string | null; email: string } }
+type Member = Pick<Character, 'id' | 'name' | 'userId' | 'portraitUrl' | 'description'> & { user?: { name: string | null } }
 
 export default function CharactersListPage() {
   const router = useRouter()
@@ -151,7 +152,7 @@ export default function CharactersListPage() {
                   <div className="mt-4 border-t border-myth-border pt-4">
                     <p className="flex items-center gap-2 text-xs text-myth-ink-faint">
                       <User className="h-3 w-3" />
-                      {character.user.name || character.user.email || 'Unknown'}
+                      {playerName(character.user)}
                     </p>
                   </div>
                 )}

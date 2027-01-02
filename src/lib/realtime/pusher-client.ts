@@ -65,12 +65,10 @@ export interface RealtimeMessage {
   createdAt: string;
   author: {
     id: string;
-    email: string;
     name?: string;
   };
   targetUser?: {
     id: string;
-    email: string;
     name?: string;
   };
   character?: {
@@ -89,7 +87,6 @@ export interface RealtimeNoteUpdate {
   action: 'created' | 'updated' | 'deleted';
   author: {
     id: string;
-    email: string;
     name?: string;
   };
 }

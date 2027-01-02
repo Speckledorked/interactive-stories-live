@@ -99,7 +99,6 @@ export async function buildSceneResolutionRequest(
         orderBy: { createdAt: 'asc' },
         include: {
           character: true,
-          user: { select: { email: true } }
         }
       }
     }

@@ -1,5 +1,6 @@
 'use client'
 
+import { playerName } from '@/lib/playerName'
 import { authenticatedFetch } from '@/lib/clientAuth'
 import { SectionHeader } from '@/components/ui/section-header'
 import { Select } from '@/components/ui/select'
@@ -100,7 +101,7 @@ export function MembersSection({ admin, section }: { admin: CampaignAdmin; secti
               <div className="flex-1">
                 <div className="flex items-center gap-2">
                   <h3 className="font-semibold text-myth-ink">
-                    {member.user.name || member.user.email}
+                    {playerName(member.user, member.characterName)}
                   </h3>
                   <span className={`px-2 py-1 rounded text-xs font-medium ${
                     member.role === 'ADMIN'
@@ -110,7 +111,6 @@ export function MembersSection({ admin, section }: { admin: CampaignAdmin; secti
                     {member.role}
                   </span>
                 </div>
-                <p className="text-sm text-myth-ink-muted">{member.user.email}</p>
                 <p className="text-xs text-myth-ink-faint mt-1">
                   Joined: {new Date(member.joinedAt).toLocaleDateString()} •
                   Characters: {member._count.characters}

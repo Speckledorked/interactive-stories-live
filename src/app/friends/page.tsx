@@ -6,6 +6,7 @@
 
 'use client'
 
+import { playerName } from '@/lib/playerName'
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { Users, UserPlus, Search, Check, X, Clock, UserMinus } from 'lucide-react'
@@ -23,7 +24,6 @@ import { HEADER_OFFSET_SUBROW } from '@/components/tavern/headerOffset'
 
 interface Friend {
   id: string
-  email: string
   name: string | null
   isOnline: boolean
   lastSeenAt: string | null
@@ -31,7 +31,6 @@ interface Friend {
 
 interface FriendRequestUser {
   id: string
-  email: string
   name: string | null
   isOnline: boolean
 }
@@ -49,7 +48,6 @@ interface FriendRequest {
 
 interface SearchResult {
   id: string
-  email: string
   name: string | null
   isOnline: boolean
   isFriend: boolean
@@ -259,7 +257,7 @@ export default function FriendsPage() {
                       title={friend.isOnline ? 'Online' : 'Offline'}
                     />
                     <div className="min-w-0">
-                      <p className="truncate font-medium text-myth-ink">{friend.name || friend.email}</p>
+                      <p className="truncate font-medium text-myth-ink">{playerName(friend)}</p>
                       <p className="text-xs text-myth-ink-faint">
                         {friend.isOnline
                           ? 'Online now'
@@ -296,7 +294,7 @@ export default function FriendsPage() {
                       key={req.id}
                       className="flex items-center justify-between gap-3 rounded-lg border border-myth-border bg-myth-surface p-4"
                     >
-                      <p className="truncate font-medium text-myth-ink">{req.sender.name || req.sender.email}</p>
+                      <p className="truncate font-medium text-myth-ink">{playerName(req.sender)}</p>
                       <div className="flex items-center gap-2 flex-shrink-0">
                         <IconButton
                           icon={Check}
@@ -332,7 +330,7 @@ export default function FriendsPage() {
                       key={req.id}
                       className="flex items-center justify-between gap-3 rounded-lg border border-myth-border bg-myth-surface p-4"
                     >
-                      <p className="truncate font-medium text-myth-ink">{req.receiver.name || req.receiver.email}</p>
+                      <p className="truncate font-medium text-myth-ink">{playerName(req.receiver)}</p>
                       <Button
                         variant="danger" size="sm"
                         onClick={() => cancelRequest(req.id)}
@@ -357,7 +355,7 @@ export default function FriendsPage() {
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search by name or email…"
+                placeholder="Search by name, or their full email…"
               />
             </div>
 
@@ -379,7 +377,7 @@ export default function FriendsPage() {
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span className={`w-2 h-2 rounded-full flex-shrink-0 ${result.isOnline ? 'bg-myth-good' : 'bg-myth-ink-faint/40'}`} />
-                    <p className="truncate font-medium text-myth-ink">{result.name || result.email}</p>
+                    <p className="truncate font-medium text-myth-ink">{result.name || (query.includes('@') ? query.trim() : playerName(result))}</p>
                   </div>
                   {result.isFriend ? (
                     <span className="flex-shrink-0 text-xs text-myth-ink-faint">Already friends</span>

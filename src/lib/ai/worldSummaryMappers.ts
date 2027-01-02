@@ -49,7 +49,6 @@ export const MAX_QUESTS_IN_PROMPT = 8
 
 /** What the summary reads of a character, besides their own row. */
 export const CHARACTER_FOR_PROMPT = {
-  user: { select: { email: true } },
   // Knowledge-relative sheet: what each character knows exists / can do. The
   // prompt gates narration on this per character.
   capabilities: { include: { capability: true } },

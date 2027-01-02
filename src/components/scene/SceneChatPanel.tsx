@@ -4,6 +4,7 @@
 
 'use client'
 
+import { playerName } from '@/lib/playerName'
 import type { StoredUser } from '@/lib/clientAuth'
 import type { StoryCharacter } from '@/lib/game/activeScene'
 import ChatPanel from '@/components/chat/ChatPanel'
@@ -24,7 +25,7 @@ export function SceneChatPanel({ currentScene, user, campaignId, userCharacters 
     <ChatPanel
       campaignId={campaignId}
       currentUserId={user.id}
-      currentUserName={user.name || user.email}
+      currentUserName={playerName(user)}
       userCharacters={userCharacters}
       sceneId={currentScene.id}
       icOnly={true}

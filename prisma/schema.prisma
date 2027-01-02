@@ -4712,6 +4712,11 @@ model ResolutionJob {
   attempts   Int                 @default(0)
   lastError  String?
 
+  // How this turn was asked for. Tell it though not everybody has acted, and
+  // close the scene once it is told.
+  force  Boolean @default(false)
+  ending Boolean @default(false)
+
   // Set once a global stuck-job sweep (lib/jobs/stuckJobAlert.ts) has fired
   // an alert for this job, so a dead job gets reported exactly once instead
   // of on every sweep. Cleared implicitly by the job leaving PENDING/RUNNING.

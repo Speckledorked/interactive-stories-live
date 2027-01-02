@@ -47,7 +47,7 @@ beforeEach(() => {
     id: 'camp1',
     memberships: [{ userId: 'admin1', role: 'ADMIN' }],
   })
-  ;(getCurrentScene as any).mockResolvedValue({ id: 's1', sceneNumber: 3, playerActions: [{ id: 'a1' }] })
+  ;(getCurrentScene as any).mockResolvedValue({ id: 's1', sceneNumber: 3, playerActions: [{ id: 'a1', status: 'pending' }] })
   ;(enqueueSceneResolution as any).mockResolvedValue({ jobId: 'job1', deduped: false })
   ;(preflightSceneBilling as any).mockResolvedValue({ ok: true })
 })
@@ -107,7 +107,7 @@ describe('POST', () => {
     const body = await response.json()
     expect(response.status).toBe(202)
     expect(body).toEqual(expect.objectContaining({ success: true, jobId: 'job1', sceneNumber: 3 }))
-    expect(enqueueSceneResolution).toHaveBeenCalledWith('camp1', 's1')
+    expect(enqueueSceneResolution).toHaveBeenCalledWith('camp1', 's1', { force: true })
   })
 })
 

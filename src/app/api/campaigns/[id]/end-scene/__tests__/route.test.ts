@@ -1,8 +1,7 @@
 // src/app/api/campaigns/[id]/end-scene/__tests__/route.test.ts
-// #135 (cont.) — ending a scene had no test coverage: the "still mark
-// RESOLVED even if final resolution fails" fallback, the billing
-// preflight/charge sequence, and skipping resolution entirely when the
-// scene has no pending actions were all unverified.
+// Who may end a scene, and what happens when they do: it closes at once if
+// nobody is waiting for an answer, and otherwise once its last turn is told
+// (#636). That second half is in sceneEnding.liveDb.test.ts.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
@@ -10,9 +9,8 @@ import { NextRequest } from 'next/server'
 vi.mock('@/lib/auth', () => ({ requireAuth: vi.fn() }))
 vi.mock('@/lib/db/campaignAccess', () => ({ getCampaignMembership: vi.fn() }))
 vi.mock('@/lib/prisma', () => ({
-  prisma: { scene: { findUnique: vi.fn(), update: vi.fn() } },
+  prisma: { scene: { findUnique: vi.fn() } },
 }))
-vi.mock('@/lib/realtime/pusher-server', () => ({ default: vi.fn() }))
 vi.mock('@/lib/rateLimit', () => ({
   AI_ACTION_LIMIT: { bucket: 'ai-action', limit: 20, windowSeconds: 60 },
   checkRateLimit: vi.fn(),
@@ -22,23 +20,22 @@ vi.mock('@/lib/game/resolutionBilling', () => ({
   preflightSceneBilling: vi.fn(),
   chargeForSceneResolution: vi.fn(),
 }))
-vi.mock('@/lib/game/sceneResolver', () => ({ resolveScene: vi.fn() }))
-vi.mock('@/lib/game/worldTurn', () => ({ runWorldTurnIfDue: vi.fn() }))
+vi.mock('@/lib/game/resolutionQueue', () => ({ enqueueSceneResolution: vi.fn() }))
+vi.mock('@/lib/game/sceneEnding', () => ({ endScene: vi.fn() }))
 
 vi.mock('@/lib/ai/providerCredit', async (original) => ({
   ...(await original<object>()),
   outOfCredit: vi.fn().mockResolvedValue(false),
 }))
 
-import { OutOfCreditError, outOfCredit } from '@/lib/ai/providerCredit'
+import { outOfCredit } from '@/lib/ai/providerCredit'
 import { requireAuth } from '@/lib/auth'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
 import { prisma } from '@/lib/prisma'
-import PusherServer from '@/lib/realtime/pusher-server'
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { preflightSceneBilling, chargeForSceneResolution } from '@/lib/game/resolutionBilling'
-import { resolveScene } from '@/lib/game/sceneResolver'
-import { runWorldTurnIfDue } from '@/lib/game/worldTurn'
+import { enqueueSceneResolution } from '@/lib/game/resolutionQueue'
+import { endScene } from '@/lib/game/sceneEnding'
 import { POST } from '../route'
 
 const db = prisma as any
@@ -58,8 +55,7 @@ beforeEach(() => {
   ;(getCampaignMembership as any).mockResolvedValue({ role: 'PLAYER' })
   ;(preflightSceneBilling as any).mockResolvedValue({ ok: true })
   ;(chargeForSceneResolution as any).mockResolvedValue({ ok: true })
-  ;(PusherServer as any).mockReturnValue(null)
-  db.scene.update.mockResolvedValue({ id: 'scene1' })
+  ;(endScene as any).mockResolvedValue(true)
 })
 
 describe('POST', () => {
@@ -93,50 +89,61 @@ describe('POST', () => {
     db.scene.findUnique.mockResolvedValue({ id: 'scene1', campaignId: 'camp1', status: 'RESOLVED', playerActions: [] })
     const response = await POST(req({ sceneId: 'scene1' }), { params: { id: 'camp1' } })
     expect(response.status).toBe(400)
-    expect(db.scene.update).not.toHaveBeenCalled()
+    expect(endScene).not.toHaveBeenCalled()
   })
 
-  it('rejects with 402 when the billing preflight fails', async () => {
-    db.scene.findUnique.mockResolvedValue({ id: 'scene1', campaignId: 'camp1', status: 'AWAITING_ACTIONS', playerActions: [] })
-    ;(preflightSceneBilling as any).mockResolvedValue({ ok: false, error: 'Insufficient balance' })
-    const response = await POST(req({ sceneId: 'scene1' }), { params: { id: 'camp1' } })
-    expect(response.status).toBe(402)
-    expect(db.scene.update).not.toHaveBeenCalled()
+  const scene = (over: object = {}) => db.scene.findUnique.mockResolvedValue({
+    id: 'scene1', campaignId: 'camp1', status: 'AWAITING_ACTIONS', isPaused: false, sceneNumber: 3, playerActions: [], ...over,
   })
+  const acted = { playerActions: [{ id: 'a0', status: 'resolved' }, { id: 'a1', status: 'pending' }] }
+  const end = () => POST(req({ sceneId: 'scene1' }), { params: { id: 'camp1' } })
 
-  it('skips final resolution when the scene has no pending actions', async () => {
-    db.scene.findUnique.mockResolvedValue({ id: 'scene1', campaignId: 'camp1', status: 'AWAITING_ACTIONS', playerActions: [], sceneNumber: 3 })
-    const response = await POST(req({ sceneId: 'scene1' }), { params: { id: 'camp1' } })
+  it('closes at once when everything done in it has been answered', async () => {
+    scene({ playerActions: [{ id: 'a0', status: 'resolved' }] })
+    const response = await end()
     expect(response.status).toBe(200)
-    expect(resolveScene).not.toHaveBeenCalled()
-    expect(db.scene.update).toHaveBeenCalledWith({ where: { id: 'scene1' }, data: { status: 'RESOLVED' } })
+    expect(await response.json()).toMatchObject({ ended: true })
+    expect(endScene).toHaveBeenCalledWith('camp1', 'scene1')
+    expect(enqueueSceneResolution).not.toHaveBeenCalled()
   })
 
-  it('triggers final resolution and the world turn when actions are pending', async () => {
-    db.scene.findUnique.mockResolvedValue({ id: 'scene1', campaignId: 'camp1', status: 'AWAITING_ACTIONS', playerActions: [{ id: 'a1' }], sceneNumber: 3 })
-    ;(resolveScene as any).mockResolvedValue(undefined)
-    ;(runWorldTurnIfDue as any).mockResolvedValue({ ran: true })
-
-    const response = await POST(req({ sceneId: 'scene1' }), { params: { id: 'camp1' } })
-
-    expect(response.status).toBe(200)
-    // forceResolve:true + isSceneEnding:true — ending explicitly always
-    // proceeds even with unsubmitted actions, and signals the model that
-    // this is the scene's definitive final exchange (see scenePrompt.ts's
-    // <scene_ending> section), instead of silently flipping to RESOLVED
-    // with no real narration if resolution would otherwise have thrown.
-    expect(resolveScene).toHaveBeenCalledWith('camp1', 'scene1', true, true)
-    expect(runWorldTurnIfDue).toHaveBeenCalledWith('camp1')
+  it('costs nothing to close, so an empty balance or a lack of credit does not stop it', async () => {
+    scene()
+    ;(preflightSceneBilling as any).mockResolvedValue({ ok: false })
+    expect((await end()).status).toBe(200)
   })
 
-  it('still marks the scene RESOLVED even when final resolution throws', async () => {
-    db.scene.findUnique.mockResolvedValue({ id: 'scene1', campaignId: 'camp1', status: 'AWAITING_ACTIONS', playerActions: [{ id: 'a1' }], sceneNumber: 3 })
-    ;(resolveScene as any).mockRejectedValue(new Error('AI call failed'))
+  it.each([['somebody waits for an answer', acted], ['a turn is being told', { status: 'RESOLVING' }]])(
+    'leaves the last turn to the queue when %s', async (_, over) => {
+      scene(over)
+      const response = await end()
+      expect(response.status).toBe(202)
+      expect(await response.json()).toMatchObject({ ended: false })
+      expect(enqueueSceneResolution).toHaveBeenCalledWith('camp1', 'scene1', { force: true, ending: true })
+      expect(endScene).not.toHaveBeenCalled()
+    })
 
-    const response = await POST(req({ sceneId: 'scene1' }), { params: { id: 'camp1' } })
+  it('does the same when somebody acts just as it closes', async () => {
+    scene()
+    ;(endScene as any).mockResolvedValue(false)
+    expect((await end()).status).toBe(202)
+    expect(enqueueSceneResolution).toHaveBeenCalledWith('camp1', 'scene1', { force: true, ending: true })
+  })
 
-    expect(response.status).toBe(200)
-    expect(db.scene.update).toHaveBeenCalledWith({ where: { id: 'scene1' }, data: { status: 'RESOLVED' } })
+  it('closes a scene paused for a safety check-in without another turn of it', async () => {
+    scene({ ...acted, isPaused: true })
+    expect((await end()).status).toBe(200)
+    expect(enqueueSceneResolution).not.toHaveBeenCalled()
+  })
+
+  it('refuses a last turn that cannot be paid for, or told, and leaves the scene open', async () => {
+    scene(acted)
+    ;(preflightSceneBilling as any).mockResolvedValueOnce({ ok: false, error: 'Insufficient balance' })
+    expect((await end()).status).toBe(402)
+    ;(outOfCredit as any).mockResolvedValueOnce(true)
+    expect((await end()).status).toBe(503)
+    expect(enqueueSceneResolution).not.toHaveBeenCalled()
+    expect(endScene).not.toHaveBeenCalled()
   })
 
   it('still succeeds even when the metered charge fails (best-effort)', async () => {
@@ -152,17 +159,5 @@ describe('POST', () => {
     db.scene.findUnique.mockRejectedValue(new Error('db down'))
     const response = await POST(req({ sceneId: 'scene1' }), { params: { id: 'camp1' } })
     expect(response.status).toBe(500)
-  })
-
-  it('leaves the scene open when there is no credit to end it, or it runs out partway', async () => {
-    db.scene.findUnique.mockResolvedValue({ id: 'scene1', campaignId: 'camp1', status: 'AWAITING_ACTIONS', playerActions: [{ id: 'a1' }] })
-    ;(outOfCredit as any).mockResolvedValueOnce(true)
-    expect((await POST(req({ sceneId: 'scene1' }), { params: { id: 'camp1' } })).status).toBe(503)
-    expect(resolveScene).not.toHaveBeenCalled()
-
-    ;(outOfCredit as any).mockResolvedValueOnce(false).mockResolvedValueOnce(true)
-    ;(resolveScene as any).mockRejectedValueOnce(new OutOfCreditError())
-    expect((await POST(req({ sceneId: 'scene1' }), { params: { id: 'camp1' } })).status).toBe(503)
-    expect(db.scene.update).not.toHaveBeenCalled()
   })
 })

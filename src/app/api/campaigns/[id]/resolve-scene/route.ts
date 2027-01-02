@@ -112,8 +112,8 @@ export async function POST(
       )
     }
 
-    const sceneActions =
-      ((currentScene as any).playerActions as unknown[] | undefined) ?? []
+    // Waiting to be answered. Earlier exchanges' actions have been.
+    const sceneActions = (currentScene.playerActions ?? []).filter((a: { status: string }) => a.status === 'pending')
 
     if (sceneActions.length === 0) {
       return NextResponse.json<ErrorResponse>(
@@ -144,7 +144,7 @@ export async function POST(
     // follows the scene:resolving / scene:resolved Pusher events; players
     // were already watching those, not this response body.
     console.log('🤖 Enqueueing scene resolution...')
-    const { jobId, deduped } = await enqueueSceneResolution(campaignId, currentScene.id)
+    const { jobId, deduped } = await enqueueSceneResolution(campaignId, currentScene.id, { force: true })
 
     // 5. Return accepted — resolution completes asynchronously
     return NextResponse.json({

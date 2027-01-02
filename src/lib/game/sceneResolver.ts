@@ -93,6 +93,12 @@ export async function resolveScene(campaignId: string, sceneId: string, forceRes
     throw new Error('Scene is paused for a safety check-in. A GM must resume it before resolution can continue.')
   }
 
+  // Asked to go on without waiting, or to wrap up, with nothing left to answer:
+  // the turn that was running when it was asked has answered it.
+  if (forceResolve && !scene.playerActions.some((a) => a.status === 'pending')) {
+    return finished ?? { success: true }
+  }
+
   // Allow re-resolving a stuck RESOLVING scene
   if (scene.status === 'RESOLVING') {
     console.warn(`⚠️ Scene is already RESOLVING - this might be a stuck scene from a previous failed resolution`)
@@ -400,18 +406,21 @@ async function tellAndSave(
   let story: TurnStory | undefined
 
   const commit = async (tx: Prisma.TransactionClient, applied: AppliedWorldUpdates) => {
+    // Phase 16: Complete the current exchange and start a new one
+    await exchangeManager.completeExchange(answered, tx)
+    const next = await exchangeManager.initializeExchange(tx)
+
+    // The scene stays open for the next exchange, unless this was its last
+    // and nobody has acted since.
+    const over = isSceneEnding && next.actionsThisExchange === 0
     await tx.scene.update({
       where: { id: sceneId },
       data: {
         sceneResolutionText: [...existingResolutions, aiResponse.scene_text].join('\n\n---\n\n'),
-        status: 'AWAITING_ACTIONS' as SceneStatus, // Keep scene active for continuous play
+        status: (over ? 'RESOLVED' : 'AWAITING_ACTIONS') as SceneStatus,
         progressState: progress ? (progress.progressState as any) : undefined,
       }
     })
-
-    // Phase 16: Complete the current exchange and start a new one
-    await exchangeManager.completeExchange(answered, tx)
-    await exchangeManager.initializeExchange(tx)
 
     // 8. Increment turn number and update in-game date based on AI time passage
     const timePassage = aiResponse.time_passage || {}

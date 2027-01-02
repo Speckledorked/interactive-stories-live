@@ -526,7 +526,7 @@ async function attemptAIGM(
     }
 
     // Parse JSON
-    let parsedResponse: any
+    let parsedResponse: unknown
     try {
       parsedResponse = JSON.parse(content)
     } catch (parseError) {
@@ -786,7 +786,7 @@ export async function callAIForWorldTurn(
   campaignUniverse: string,
   aiSystemPrompt: string,
   worldSummary: AIGMRequest['world_summary'],
-  clocksAboutToComplete: any[],
+  clocksAboutToComplete: object[],
   campaignId?: string,
   completedGoalNpcs: Array<{ npcId: string; npcName: string; completedGoal: string | number }> = [],
   pendingAmbitions: Array<{ factionId: string; factionName: string; goal: string; archetype: string; targetFactionName?: string }> = [],

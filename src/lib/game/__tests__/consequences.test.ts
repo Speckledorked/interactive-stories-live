@@ -163,7 +163,7 @@ describe('applyFactionConsequence', () => {
     const faction = makeFaction({ resources: 50 })
     const minor = applyFactionConsequence(faction, makeConsequence({ entityType: 'FACTION', action: 'FAVORED', intensity: 'minor' }))
     const major = applyFactionConsequence(faction, makeConsequence({ entityType: 'FACTION', action: 'FAVORED', intensity: 'major' }))
-    expect(minor.updateData.resources).toBeLessThan(major.updateData.resources)
+    expect(minor.updateData.resources).toBeLessThan(major.updateData.resources!)
   })
 
   it('clamps to 0-100', () => {

@@ -22,7 +22,7 @@ import type { MoveVarietyResult } from './moveVariety'
  * that shape changes.
  */
 export function extractWorldStateChanges(consequences: unknown): WorldStateChange[] {
-  const changes = (consequences as any)?.worldStateChanges
+  const changes = (consequences as { worldStateChanges?: WorldStateChange[] } | null | undefined)?.worldStateChanges
   return Array.isArray(changes) ? changes : []
 }
 
@@ -34,7 +34,7 @@ export function extractWorldStateChanges(consequences: unknown): WorldStateChang
  * valid, silent "nothing to show" rather than an error.
  */
 export function extractOutcomeAdherence(consequences: unknown): AdherenceResult | null {
-  const adherence = (consequences as any)?.outcomeAdherence
+  const adherence = (consequences as { outcomeAdherence?: AdherenceResult } | null | undefined)?.outcomeAdherence
   if (!adherence || !Array.isArray(adherence.entries)) return null
   return adherence as AdherenceResult
 }
@@ -46,7 +46,7 @@ export function extractOutcomeAdherence(consequences: unknown): AdherenceResult 
  * above: a scene resolved before this field existed simply has none.
  */
 export function extractMoveVariety(consequences: unknown): MoveVarietyResult | null {
-  const moveVariety = (consequences as any)?.moveVariety
+  const moveVariety = (consequences as { moveVariety?: MoveVarietyResult } | null | undefined)?.moveVariety
   if (!moveVariety || !Array.isArray(moveVariety.entries)) return null
   return moveVariety as MoveVarietyResult
 }

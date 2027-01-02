@@ -22,7 +22,7 @@ export async function storeGmNotesForTurn(
 
   if (!worldMeta) return
 
-  const currentMeta = (worldMeta.otherMeta as any) || {}
+  const currentMeta = (worldMeta.otherMeta as { gm_notes_history?: Array<{ turn: number; notes: string; timestamp: string }> } | null) || {}
   const gmNotes = currentMeta.gm_notes_history || []
 
   gmNotes.push({

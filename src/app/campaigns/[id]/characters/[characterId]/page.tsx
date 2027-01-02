@@ -5,6 +5,8 @@ import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { authenticatedFetch, getUser, isAuthenticated, setLastCampaignId } from '@/lib/clientAuth'
 import CharacterSheetDisplay from '@/components/character/CharacterSheetDisplay'
+import type { CharacterSheet, SheetCampaign } from '@/lib/game/characterSheet'
+import type { DowntimeActivity } from '@/components/downtime/Downtime'
 import CharacterKnowledgePanel from '@/components/character/CharacterKnowledgePanel'
 import CharacterFactionPanel from '@/components/character/CharacterFactionPanel'
 import CharacterSecretsPanel from '@/components/character/CharacterSecretsPanel'
@@ -23,11 +25,11 @@ export default function CharacterPage() {
   const campaignId = params.id as string
   const characterId = params.characterId as string
 
-  const [character, setCharacter] = useState<any>(null)
-  const [campaign, setCampaign] = useState<any>(null)
+  const [character, setCharacter] = useState<CharacterSheet | null>(null)
+  const [campaign, setCampaign] = useState<{ userRole: 'ADMIN' | 'PLAYER'; campaign: SheetCampaign & { title: string } } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [downtimeActivities, setDowntimeActivities] = useState<any[]>([])
+  const [downtimeActivities, setDowntimeActivities] = useState<DowntimeActivity[]>([])
   const [downtimeSuggestions, setDowntimeSuggestions] = useState<string[]>([])
   // #172: two `scene:resolved` events firing in quick succession (two
   // exchanges resolving back-to-back) used to race — loadData() had no way

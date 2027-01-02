@@ -48,7 +48,7 @@ export async function applyFactionChanges(
 
     if (faction) {
       involvedFactionIds.add(faction.id)
-      const updateData: any = {}
+      const updateData: Partial<Pick<Faction, 'currentPlan' | 'threatLevel' | 'goal' | 'gmNotes' | 'isDiscovered'>> = {}
 
       if (factionChange.changes.current_plan) {
         updateData.currentPlan = factionChange.changes.current_plan
@@ -100,13 +100,13 @@ export async function applyFactionChanges(
         // are the narratively meaningful fields; gmNotes/isDiscovered are
         // deliberately skipped (verbose free text / not narratively
         // interesting on their own).
-        if ('currentPlan' in updateData) {
+        if (updateData.currentPlan !== undefined) {
           worldChanges.push(sceneWorldChange(
             campaignId, 'FACTION', faction.id, faction.name, 'currentPlan',
-            faction.currentPlan || '(none)', updateData.currentPlan, 'Scene resolution'
+            faction.currentPlan || '(none)', updateData.currentPlan ?? '(none)', 'Scene resolution'
           ))
         }
-        if ('goal' in updateData) {
+        if (updateData.goal !== undefined) {
           worldChanges.push(sceneWorldChange(
             campaignId, 'FACTION', faction.id, faction.name, 'goal',
             faction.goal, updateData.goal, 'Scene resolution'

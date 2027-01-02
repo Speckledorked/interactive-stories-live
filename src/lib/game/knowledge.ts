@@ -50,10 +50,8 @@ export function parseKnowledgeState(value: unknown): KnowledgeState {
   const raw = value as Record<string, unknown>
   if (Array.isArray(raw.concepts)) {
     state.concepts = raw.concepts.filter(
-      (c): c is KnownConcept =>
-        !!c && typeof c === 'object' &&
-        typeof (c as any).key === 'string' &&
-        typeof (c as any).label === 'string'
+      (c: Partial<KnownConcept> | null): c is KnownConcept =>
+        typeof c?.key === 'string' && typeof c.label === 'string'
     )
   }
   return state

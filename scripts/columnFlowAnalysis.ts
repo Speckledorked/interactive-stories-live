@@ -821,7 +821,6 @@ export const OPAQUE_SHADOW: readonly string[] = [
   // built createMany payload, so the write is real but not visible to the
   // engine — same situation as fromLocationId above it.
   'PopulationFlightEvent.toLocationId',
-  'Quest.resolvedAt',
   'ResolutionJob.alertedStuckAt',
   'TimelineEvent.gmNotes',
   'User.name',

@@ -17,6 +17,8 @@ import {
   type SceneProgress,
 } from '@/lib/contract/schema'
 import type { AIGMResponse } from '@/lib/contract/narration'
+import type { Prisma } from '@prisma/client'
+import { asJson } from '@/lib/game/characterData'
 import { prisma } from '@/lib/prisma'
 
 /**
@@ -31,7 +33,10 @@ export type ValidationResult =
   | { success: true; data: AIGMResponseValidated; level: 'full' }
   | { success: true; data: { scene_text: string; world_updates: Partial<WorldUpdates>; time_passage?: TimePassage; scene_progress?: SceneProgress }; level: 'partial'; degradation?: z.ZodError }
   | { success: true; data: { scene_text: string; world_updates: Partial<WorldUpdates>; time_passage?: TimePassage; scene_progress?: SceneProgress }; level: 'emergency'; template: string; degradation?: z.ZodError }
-  | { success: false; error: string; rawData?: any }
+  | { success: false; error: string; rawData?: unknown }
+
+/** An answer nothing has checked yet, which may be missing any of these. */
+type Loose = Record<string, unknown> | null | undefined
 
 /**
  * Emergency fallback templates for when scene resolution completely fails
@@ -86,9 +91,9 @@ export function buildRepairPrompt(zodError: z.ZodError): string {
  * caller (client.ts) supplies the actual re-prompt-and-parse logic.
  */
 export async function validateAIResponseWithRepair(
-  rawResponse: any,
+  rawResponse: unknown,
   sceneContext: string | undefined,
-  repair: (repairPrompt: string) => Promise<any>,
+  repair: (repairPrompt: string) => Promise<unknown>,
   // #388: who this response was for. Supplied so a degraded result can be
   // RECORDED, not just logged to a console nobody reads after the fact.
   //
@@ -139,7 +144,7 @@ export async function validateAIResponseWithRepair(
  * Phase 15.2: Validate AI output with strict schema
  * Phase 15.3: Progressive fallback on validation failure
  */
-export function validateAIResponse(rawResponse: any, sceneContext?: string): ValidationResult {
+export function validateAIResponse(rawResponse: unknown, sceneContext?: string): ValidationResult {
   console.log('🔍 Validating AI response...')
 
   // #388: the ZodError that caused the degradation is carried out with the
@@ -182,19 +187,19 @@ export function validateAIResponse(rawResponse: any, sceneContext?: string): Val
         // have passed at Level 1, so no applier sees unvalidated input —
         // but a scene no longer loses every mechanical consequence over
         // one bad field somewhere else in the response.
-        world_updates: extractValidWorldUpdates((rawResponse as any)?.world_updates),
+        world_updates: extractValidWorldUpdates((rawResponse as Loose)?.world_updates),
         // Same salvage discipline for time_passage: a response can fail
         // full validation over something unrelated (a malformed NPC entry,
         // say) while still having reported perfectly good time_passage —
         // that shouldn't cost the world-turn clock a bank it actually
         // earned. See extractValidTimePassage.
-        time_passage: extractValidTimePassage((rawResponse as any)?.time_passage),
+        time_passage: extractValidTimePassage((rawResponse as Loose)?.time_passage),
         // Same reasoning again for scene_progress (#164 cluster): losing a
         // beat/fact report to an unrelated schema failure elsewhere in the
         // response would silently stall the ledger's continuity tracking
         // the exact way an un-salvaged time_passage once stalled the
         // world-turn clock. See extractValidSceneProgress.
-        scene_progress: extractValidSceneProgress((rawResponse as any)?.scene_progress)
+        scene_progress: extractValidSceneProgress((rawResponse as Loose)?.scene_progress)
       },
       level: 'partial',
       degradation
@@ -214,9 +219,9 @@ export function validateAIResponse(rawResponse: any, sceneContext?: string): Val
       success: true,
       data: {
         scene_text: extractedText,
-        world_updates: extractValidWorldUpdates((rawResponse as any)?.world_updates),
-        time_passage: extractValidTimePassage((rawResponse as any)?.time_passage),
-        scene_progress: extractValidSceneProgress((rawResponse as any)?.scene_progress)
+        world_updates: extractValidWorldUpdates((rawResponse as Loose)?.world_updates),
+        time_passage: extractValidTimePassage((rawResponse as Loose)?.time_passage),
+        scene_progress: extractValidSceneProgress((rawResponse as Loose)?.scene_progress)
       },
       level: 'partial',
       degradation
@@ -245,7 +250,7 @@ export function validateAIResponse(rawResponse: any, sceneContext?: string): Val
       //
       // Level 3 (loose extraction) still salvages it: there, the model
       // produced real prose and merely mis-shaped the envelope.
-      scene_progress: extractValidSceneProgress((rawResponse as any)?.scene_progress)
+      scene_progress: extractValidSceneProgress((rawResponse as Loose)?.scene_progress)
     },
     level: 'emergency',
     template: 'default',
@@ -288,7 +293,7 @@ export function extractValidSceneProgress(rawSceneProgress: unknown): SceneProgr
  * - Different field names
  * - Plain text responses
  */
-function extractSceneTextLoosely(rawResponse: any): string | null {
+function extractSceneTextLoosely(rawResponse: unknown): string | null {
   // Try direct field access
   if (typeof rawResponse === 'string') {
     return rawResponse
@@ -311,19 +316,14 @@ function extractSceneTextLoosely(rawResponse: any): string | null {
   ]
 
   for (const field of possibleFields) {
-    if (typeof rawResponse[field] === 'string') {
-      return rawResponse[field]
-    }
+    const text = (rawResponse as Record<string, unknown>)[field]
+    if (typeof text === 'string') return text
   }
 
   // Try nested structures
-  if (rawResponse.response?.scene_text) {
-    return rawResponse.response.scene_text
-  }
-
-  if (rawResponse.data?.scene_text) {
-    return rawResponse.data.scene_text
-  }
+  const { response, data } = rawResponse as Record<'response' | 'data', { scene_text?: string } | null | undefined>
+  if (response?.scene_text) return response.scene_text
+  if (data?.scene_text) return data.scene_text
 
   // If it's a JSON with a single string value, use that
   const values = Object.values(rawResponse)
@@ -439,7 +439,7 @@ export function extractValidWorldUpdates(rawUpdates: unknown): Partial<WorldUpda
 export async function logValidationFailure(
   campaignId: string,
   sceneId: string,
-  rawResponse: any,
+  rawResponse: unknown,
   validationError: z.ZodError
 ): Promise<void> {
   try {
@@ -461,8 +461,8 @@ export async function logValidationFailure(
         campaignId,
         sceneId: sceneId || null,
         errorSummary: summary,
-        rawResponse: rawResponse ?? undefined,
-        zodErrors: validationError.errors as any
+        rawResponse: (rawResponse as Prisma.InputJsonValue | null) ?? undefined,
+        zodErrors: asJson(validationError.errors)
       }
     })
   } catch (error) {

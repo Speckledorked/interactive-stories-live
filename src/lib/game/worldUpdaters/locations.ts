@@ -24,7 +24,7 @@
 // whitespace drift, and — the actual fix — failing CLOSED on an ambiguous
 // multi-candidate match instead of picking one or minting a third row).
 
-import { Prisma } from '@prisma/client'
+import { Prisma, type Location } from '@prisma/client'
 import type { WorldUpdates } from '@/lib/contract/schema'
 import { appendBounded, GM_NOTES_BOUNDS } from '../textAppend'
 import { deriveResourceSlots } from '../resourceSlots'
@@ -64,7 +64,7 @@ export async function applyLocationChanges(
     const existing = resolution.kind === 'found' ? resolution.entity : null
 
     if (existing) {
-      const updateData: any = {}
+      const updateData: Partial<Pick<Location, 'description' | 'locationType' | 'gmNotes' | 'minCorruption' | 'maxCorruption' | 'isDiscovered'>> = {}
       if (locChange.description && !existing.description) {
         updateData.description = locChange.description
       }
@@ -90,7 +90,7 @@ export async function applyLocationChanges(
         // #175: locationType is the compact, narratively meaningful field
         // here — description/gmNotes are long free text, corruption
         // gates/discovery aren't independently interesting.
-        if ('locationType' in updateData) {
+        if (updateData.locationType) {
           worldChanges.push(sceneWorldChange(
             campaignId, 'LOCATION', existing.id, existing.name, 'locationType',
             existing.locationType || '(unknown)', updateData.locationType, 'Scene resolution'

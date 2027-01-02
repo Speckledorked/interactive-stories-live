@@ -73,8 +73,8 @@ function importanceForConsequence(action: ConsequenceAction, intensity: string):
 //    exact/fuzzy-with-confidence-gate resolver every other AI write-back
 //    applier (worldUpdaters/npcs.ts, factions.ts, characters.ts) uses.
 
-export function applyNpcConsequence(npc: NPC, consequence: ExtractedConsequence): { updateData: any; changes: WorldChange[] } {
-  const updateData: any = {}
+export function applyNpcConsequence(npc: NPC, consequence: ExtractedConsequence): { updateData: Partial<Pick<NPC, 'goals' | 'goalProgress' | 'relationship' | 'importance'>>; changes: WorldChange[] } {
+  const updateData: Partial<Pick<NPC, 'goals' | 'goalProgress' | 'relationship' | 'importance'>> = {}
   const changes: WorldChange[] = []
   const importance = importanceForConsequence(consequence.action, consequence.intensity)
 
@@ -133,7 +133,7 @@ export function applyNpcConsequence(npc: NPC, consequence: ExtractedConsequence)
   return { updateData, changes }
 }
 
-export function applyFactionConsequence(faction: Faction, consequence: ExtractedConsequence): { updateData: any; changes: WorldChange[] } {
+export function applyFactionConsequence(faction: Faction, consequence: ExtractedConsequence): { updateData: Partial<Pick<Faction, 'resources' | 'stability' | 'military' | 'goal'>>; changes: WorldChange[] } {
   const delta = FACTION_ACTION_DELTAS[consequence.action]
   const multiplier = INTENSITY_MULTIPLIER[consequence.intensity] ?? 1
   const importance = importanceForConsequence(consequence.action, consequence.intensity)
@@ -142,7 +142,7 @@ export function applyFactionConsequence(faction: Faction, consequence: Extracted
   const nextStability = clamp(faction.stability + Math.round(delta.stability * multiplier), 0, 100)
   const nextMilitary = clamp(faction.military + Math.round(delta.military * multiplier), 0, 100)
 
-  const updateData: any = {}
+  const updateData: Partial<Pick<Faction, 'resources' | 'stability' | 'military' | 'goal'>> = {}
   const changes: WorldChange[] = []
 
   const numericFields: Array<{ key: 'resources' | 'stability' | 'military'; prev: number; next: number }> = [

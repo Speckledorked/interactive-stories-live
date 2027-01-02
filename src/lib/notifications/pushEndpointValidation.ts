@@ -17,6 +17,8 @@
 // hostname (a real SSRF guard, reusable anywhere else a server-side fetch
 // target comes from user input, not just this one allowlist's blind spot).
 
+import { BlockList, isIP } from 'node:net'
+
 /**
  * Hostnames real browser push services actually use. Exact match, except
  * `*.notify.windows.com` (WNS uses many regional subdomains, e.g.
@@ -36,6 +38,23 @@ function isAllowedPushHost(hostname: string): boolean {
 }
 
 /**
+ * Every range that is not somebody's public server. One address can be written
+ * many ways (127.0.0.1 is also ::ffff:7f00:1), and BlockList compares the
+ * address itself and not its spelling.
+ */
+const NOT_PUBLIC = new BlockList()
+for (const [net, prefix] of [
+  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
+  ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 4], ['240.0.0.0', 4],
+] as const) NOT_PUBLIC.addSubnet(net, prefix, 'ipv4')
+for (const [net, prefix] of [
+  // Loopback, unspecified and the old way of writing IPv4; local; link-local; multicast.
+  ['::', 96], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8],
+  // These carry an IPv4 address inside them, which could be any of the above.
+  ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['2002::', 16],
+] as const) NOT_PUBLIC.addSubnet(net, prefix, 'ipv6')
+
+/**
  * True for a hostname that is a private/loopback/link-local/metadata IP
  * literal — the same class `fetch`ing arbitrary internal infrastructure or
  * a cloud metadata endpoint (169.254.169.254) depends on. Only handles IP
@@ -47,38 +66,14 @@ function isAllowedPushHost(hostname: string): boolean {
  */
 export function isPrivateOrLoopbackHost(hostname: string): boolean {
   const lower = hostname.toLowerCase().replace(/\.$/, '')
-  if (lower === 'localhost' || lower.endsWith('.localhost') || lower === '::1') return true
+  if (lower === 'localhost' || lower.endsWith('.localhost')) return true
   if (lower === 'metadata.google.internal' || lower === 'metadata.google.com') return true
 
-  const ipv4 = lower.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
-  if (ipv4) {
-    const [a, b] = [Number(ipv4[1]), Number(ipv4[2])]
-    if (a === 127) return true // loopback
-    if (a === 10) return true // private
-    if (a === 172 && b >= 16 && b <= 31) return true // private
-    if (a === 192 && b === 168) return true // private
-    if (a === 169 && b === 254) return true // link-local, incl. cloud metadata
-    if (a === 0) return true // "this network"
-    return false
-  }
-
-  // IPv6 private/loopback/link-local ranges (fc00::/7 unique local,
-  // fe80::/10 link-local) — only meaningful for an actual IPv6 literal
-  // (always contains a colon; URL.hostname strips the brackets but not
-  // the colons), never a regular hostname. Without the colon check, a
-  // real hostname starting with "fc"/"fd"/"fe" (e.g. fcm.googleapis.com)
-  // would false-positive as a private IPv6 literal.
-  if (lower.includes(':')) {
-    // IPv4-mapped IPv6 (::ffff:127.0.0.1) is the same address as the
-    // embedded IPv4 literal; check that form with the IPv4 rules above.
-    const mapped = lower.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/)
-    if (mapped) return isPrivateOrLoopbackHost(mapped[1])
-    if (lower.startsWith('fc') || lower.startsWith('fd') || lower.startsWith('fe8') || lower.startsWith('fe9') || lower.startsWith('fea') || lower.startsWith('feb')) {
-      return true
-    }
-  }
-
-  return false
+  // Only for an actual address: a real hostname starting with "fc" or "fe"
+  // (fcm.googleapis.com) is not one.
+  const address = lower.replace(/^\[|\]$/g, '')
+  const version = isIP(address)
+  return version !== 0 && NOT_PUBLIC.check(address, version === 6 ? 'ipv6' : 'ipv4')
 }
 
 export interface PushEndpointValidation {

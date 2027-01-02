@@ -821,6 +821,8 @@ simulation infrastructure carries equal weight. Foundational (the depth
 genuinely lives here; treat changes carefully):
 
 `prisma/schema.prisma` · `lib/game/resolution.ts` (dice/outcome math) ·
+`lib/game/tellTurn.ts` (one turn: prepare, tell, hold to the rules, save; all of it must succeed) ·
+`lib/game/turnFollowUps.ts` (the list of what a saved turn sets off, any of which may fail) ·
 `lib/game/stateUpdater.ts` (the transactional write-back from AI narrative
 to durable state) · `lib/contract/` (the shape of everything the narrator may change, which both sides import; the code that applies it can reach nothing that asks a model, held by `applyingIsNotAsking.test.ts`, #642) · `lib/ai/client.ts` (asking the narrator) · `lib/game/worldTick.ts` + `lib/game/tick/factionTick.ts`
 + `lib/game/tick/warTick.ts` (the deterministic simulation core) ·

@@ -322,7 +322,7 @@ export const GENERATED_COLUMN_FLOWS: DataFlow[] = [
       // all come through.
       'src/app/api/campaigns/[id]/route.ts': 'deliver',
       'src/lib/game/calendar.ts': 'consume',
-      'src/lib/game/sceneResolver.ts': 'consume',
+      'src/lib/game/tellTurn.ts': 'consume',
       'src/lib/game/worldTick.ts': 'consume',
       'src/lib/game/tick/clockTick.ts': 'consume',
       'src/lib/game/tick/seasonTick.ts': 'consume',

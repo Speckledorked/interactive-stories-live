@@ -7,14 +7,15 @@ import { moneyName } from '@/lib/money'
 import { useEffect, useState } from 'react'
 import { useEscapeKey } from '@/hooks/useEscapeKey'
 import HarmTracker, { HARM_STATUS_COLORS, healthRemaining } from './HarmTracker'
-import { gatherStats, statLabelFor, type StatKey, type StoredStatLabels } from '@/lib/game/statLabels'
-import { harmThemeFor } from '@/lib/game/harm'
-import { clampHarm, getHarmStatus } from '@/lib/game/harm'
+import { gatherStats, statLabelFor, type StatKey } from '@/lib/game/statLabels'
+import { clampHarm, getHarmStatus, harmThemeFor, parseHarmState, type Condition } from '@/lib/game/harm'
+import type { Perk } from '@/lib/game/advancement'
+import { dataOf, type CarriedItem } from '@/lib/game/characterData'
+import { asNamed, type CharacterSheet } from '@/lib/game/characterSheet'
 import StatBar from './StatBar'
 import CharacterAvatar from './CharacterAvatar'
 import ConsequenceBadge from './ConsequenceBadge'
 import PledgeList from './PledgeList'
-import type { PledgeForSheet } from '@/lib/game/pledges'
 import { Button } from '@/components/ui/button'
 import { Tabs } from '@/components/ui/tabs'
 import { Backpack, BarChart3, Coins, Handshake, HeartHandshake, Sparkles, Swords, X } from 'lucide-react'
@@ -30,32 +31,7 @@ interface CharacterSnapshotModalProps {
   onClose: () => void
 }
 
-interface CharacterData {
-  id: string
-  name: string
-  pronouns?: string
-  portraitUrl?: string | null
-  concept?: string
-  description?: string
-  appearance?: string
-  personality?: string
-  currentLocation?: string
-  harm: number
-  stats?: any
-  conditions?: any
-  inventory?: any
-  equipment?: any
-  resources?: any
-  perks?: any
-  consequences?: any
-  promises?: PledgeForSheet[]
-  relationships?: any
-  moves?: string[]
-  advancementTier?: string | null
-  capabilitySummary?: { known?: Array<{ domain: string }> } | null
-  /** The campaign's ladder — see the character route's comment on why. */
-  campaign?: { universe?: string | null; advancementTrack?: unknown; harmTheme?: unknown; statLabels?: StoredStatLabels | null } | null
-}
+type SnapshotTab = 'stats' | 'inventory' | 'relationships'
 
 export default function CharacterSnapshotModal({
   characterId,
@@ -63,9 +39,9 @@ export default function CharacterSnapshotModal({
   isOpen,
   onClose
 }: CharacterSnapshotModalProps) {
-  const [character, setCharacter] = useState<CharacterData | null>(null)
+  const [character, setCharacter] = useState<CharacterSheet | null>(null)
   const [loading, setLoading] = useState(false)
-  const [activeTab, setActiveTab] = useState<'stats' | 'inventory' | 'relationships'>('stats')
+  const [activeTab, setActiveTab] = useState<SnapshotTab>('stats')
 
   useEffect(() => {
     if (isOpen && characterId) {
@@ -108,7 +84,7 @@ export default function CharacterSnapshotModal({
 
   // Parse stats
   const statLabels = character?.campaign?.statLabels
-  const statEntries = Object.entries(gatherStats(character?.stats, statLabels))
+  const statEntries = Object.entries(gatherStats(dataOf(character, 'stats'), statLabels))
 
   // Progression, derived exactly as the full sheet derives it — same parser,
   // same helpers, same null-is-an-answer rule. A universe with no ladder
@@ -122,32 +98,35 @@ export default function CharacterSnapshotModal({
   const slots = slotProgress(advancementTrack, (character?.capabilitySummary?.known || []).map(k => k.domain))
 
   // Parse consequences
-  const consequences = character?.consequences as any || {}
+  const consequences = dataOf(character, 'consequences') ?? {}
   const pledges = character?.promises || []
   const allConsequences = [
     ...pledges.filter((p) => !p.settled).map((p) => ({ type: 'promise' as const, description: p.text })),
-    ...activeTexts(consequences.debts).map((d: string) => ({ type: 'debt' as const, description: d })),
-    ...activeTexts(consequences.enemies).map((e: string) => ({ type: 'enemy' as const, description: e })),
-    ...activeTexts(consequences.longTermThreats).map((t: string) => ({ type: 'longTermThreat' as const, description: t }))
+    ...activeTexts(consequences.debts).map((d) => ({ type: 'debt' as const, description: d })),
+    ...activeTexts(consequences.enemies).map((e) => ({ type: 'enemy' as const, description: e })),
+    ...activeTexts(consequences.longTermThreats).map((t) => ({ type: 'longTermThreat' as const, description: t }))
   ]
 
   // Parse inventory
-  const inventory = character?.inventory as any || {}
-  const items = inventory.items || []
+  const items = (dataOf(character, 'inventory')?.items ?? []).map(asNamed<CarriedItem>)
 
   // Parse equipment
-  const equipment = character?.equipment as any || {}
+  const held = dataOf(character, 'equipment')
+  const equipment = {
+    weapon: held?.weapon && asNamed(held.weapon),
+    armor: held?.armor && asNamed(held.armor),
+    misc: held?.misc && asNamed(held.misc),
+  }
 
   // Parse resources
-  const resources = character?.resources as any || {}
+  const resources = dataOf(character, 'resources') ?? {}
 
   // Parse perks
-  const perks = character?.perks as any || []
-  const perksList = Array.isArray(perks) ? perks : []
+  const perks = dataOf(character, 'perks')
+  const perksList = Array.isArray(perks) ? perks.map(asNamed<Perk>) : []
 
   // Parse conditions
-  const conditions = character?.conditions as any || {}
-  const conditionsList = conditions.conditions || []
+  const conditionsList = parseHarmState(character?.conditions).conditions.map(asNamed<Condition>)
 
   return (
     <div
@@ -166,9 +145,6 @@ export default function CharacterSnapshotModal({
                 </h2>
                 {character?.pronouns && (
                   <p className="text-sm text-myth-ink-muted">{character.pronouns}</p>
-                )}
-                {character?.concept && (
-                  <p className="text-sm text-myth-ink-muted italic">{character.concept}</p>
                 )}
               </div>
             </div>
@@ -210,7 +186,7 @@ export default function CharacterSnapshotModal({
                 fullWidth
                 aria-label="Character snapshot sections"
                 value={activeTab}
-                onChange={(key) => setActiveTab(key as any)}
+                onChange={(key) => setActiveTab(key as SnapshotTab)}
                 className="sticky top-0 z-10 bg-myth-surface-sunken"
                 items={[
                   { key: 'stats', label: 'Stats & Status', icon: BarChart3 },
@@ -283,12 +259,12 @@ export default function CharacterSnapshotModal({
                       <div>
                         <h3 className="text-sm font-medium uppercase tracking-wide text-myth-ink-faint mb-2">CONDITIONS</h3>
                         <div className="flex flex-wrap gap-2">
-                          {conditionsList.map((cond: any, idx: number) => (
+                          {conditionsList.map((cond, idx) => (
                             <span
                               key={idx}
                               className="px-3 py-1 bg-myth-danger/10 text-myth-danger rounded-full text-xs font-medium border border-myth-danger/30"
                             >
-                              {typeof cond === 'string' ? cond : cond.name}
+                              {cond.name}
                             </span>
                           ))}
                         </div>
@@ -300,10 +276,10 @@ export default function CharacterSnapshotModal({
                       <div>
                         <h3 className="text-sm font-medium uppercase tracking-wide text-myth-ink-faint mb-2">PERKS & ABILITIES</h3>
                         <div className="space-y-2">
-                          {perksList.slice(0, 5).map((perk: any, idx: number) => (
+                          {perksList.slice(0, 5).map((perk, idx) => (
                             <div key={idx} className="bg-myth-surface-sunken rounded-lg p-3 border border-myth-border">
                               <div className="font-medium text-myth-ink text-sm">
-                                {perk.name || perk}
+                                {perk.name}
                               </div>
                               {perk.description && (
                                 <p className="text-xs text-myth-ink-muted mt-1">{perk.description}</p>
@@ -344,7 +320,7 @@ export default function CharacterSnapshotModal({
                             <div className="bg-myth-surface-sunken rounded-lg p-3 border border-myth-border">
                               <span className="text-xs text-myth-ink-faint">Weapon:</span>
                               <p className="text-myth-ink font-medium">
-                                {typeof equipment.weapon === 'string' ? equipment.weapon : equipment.weapon.name}
+                                {equipment.weapon.name}
                               </p>
                             </div>
                           )}
@@ -352,7 +328,7 @@ export default function CharacterSnapshotModal({
                             <div className="bg-myth-surface-sunken rounded-lg p-3 border border-myth-border">
                               <span className="text-xs text-myth-ink-faint">Armor:</span>
                               <p className="text-myth-ink font-medium">
-                                {typeof equipment.armor === 'string' ? equipment.armor : equipment.armor.name}
+                                {equipment.armor.name}
                               </p>
                             </div>
                           )}
@@ -365,10 +341,10 @@ export default function CharacterSnapshotModal({
                       <div>
                         <h3 className="text-sm font-medium uppercase tracking-wide text-myth-ink-faint mb-2">INVENTORY</h3>
                         <div className="grid grid-cols-2 gap-2">
-                          {items.map((item: any, idx: number) => (
+                          {items.map((item, idx) => (
                             <div key={idx} className="bg-myth-surface-sunken rounded-lg p-2 border border-myth-border">
                               <div className="text-sm text-myth-ink font-medium">
-                                {typeof item === 'string' ? item : item.name}
+                                {item.name}
                               </div>
                               {item.quantity && (
                                 <div className="text-xs text-myth-ink-faint">×{item.quantity}</div>
@@ -380,7 +356,7 @@ export default function CharacterSnapshotModal({
                     )}
 
                     {/* Resources */}
-                    {(resources.gold !== undefined || resources.contacts?.length > 0) && (
+                    {(resources.gold !== undefined || !!resources.contacts?.length) && (
                       <div>
                         <h3 className="text-sm font-medium uppercase tracking-wide text-myth-ink-faint mb-2">RESOURCES</h3>
                         <div className="space-y-2">
@@ -394,7 +370,7 @@ export default function CharacterSnapshotModal({
                             <div className="bg-myth-surface-sunken rounded-lg p-3 border border-myth-border">
                               <span className="text-xs text-myth-ink-faint block mb-1">Contacts:</span>
                               <div className="flex flex-wrap gap-1">
-                                {resources.contacts.map((contact: string, idx: number) => (
+                                {resources.contacts.map((contact, idx) => (
                                   <span key={idx} className="text-xs bg-myth-surface text-myth-ink-muted px-2 py-1 rounded border border-myth-border">
                                     {contact}
                                   </span>

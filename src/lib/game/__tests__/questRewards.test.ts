@@ -16,6 +16,11 @@ describe('mergeGrantedItems', () => {
     expect(result.items).toEqual([{ id: 'gold-coin', name: 'Gold Coin', quantity: 8, tags: [] }])
   })
 
+  it('counts one of something carried without a count', () => {
+    const result = mergeGrantedItems({ items: [{ id: 'rope', name: 'Rope' }] }, [{ id: 'rope', name: 'Rope', quantity: 2 }])
+    expect(result.items[0].quantity).toBe(3)
+  })
+
   it('preserves existing items untouched when nothing is granted', () => {
     const current = { items: [{ id: 'a', name: 'A', quantity: 1, tags: [] }] }
     const result = mergeGrantedItems(current, undefined)

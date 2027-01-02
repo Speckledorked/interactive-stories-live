@@ -11,7 +11,6 @@ import { clampHarm, getHarmStatus, harmStatusLabel, harmThemeFor } from '@/lib/g
 interface RosterCharacter {
   id: string
   name: string
-  concept?: string
   currentLocation?: string
   isAlive: boolean
   away?: boolean
@@ -113,7 +112,6 @@ export function CharacterRoster({
                       <span className="text-xs text-myth-ink-faint">{character.user.name || character.user.email}</span>
                     )}
                   </div>
-                  {character.concept && <p className="mt-0.5 text-sm text-myth-ink-muted">{character.concept}</p>}
                   <div className="mt-1 flex flex-wrap items-center gap-2">
                     {character.currentLocation && (
                       <span className="text-xs text-myth-ink-faint">{character.currentLocation}</span>

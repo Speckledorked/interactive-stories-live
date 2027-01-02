@@ -13,6 +13,8 @@
 // engine is (see economy.ts's clampGoldDelta).
 
 import { Prisma } from '@prisma/client'
+import { dataOf } from './characterData'
+import type { InventoryItem } from './inventory'
 import { applyStandingChanges, StandingChange } from './standing'
 import { clampGoldDelta, applyGoldDelta } from './economy'
 import { assessPayout, describeDefault } from './factionPayout'
@@ -43,15 +45,7 @@ export interface RewardGrant {
   paid_by_faction?: string
 }
 
-interface InventoryForMerge {
-  items?: Array<{
-    id: string; name: string; quantity: number; tags?: string[]
-    armorValue?: number
-    itemType?: 'weapon' | 'armor' | 'consumable' | 'quest' | 'currency' | 'misc'
-    damageBonus?: number
-    effect?: { kind: 'heal' | 'custom'; amount?: number; description: string }
-  }>
-}
+interface InventoryForMerge { items?: InventoryItem[] }
 
 /**
  * Pure: merge granted items into an existing inventory blob — same
@@ -66,7 +60,7 @@ export function mergeGrantedItems(
   for (const item of granted || []) {
     const existing = items.find(i => i.id === item.id)
     if (existing) {
-      existing.quantity += item.quantity
+      existing.quantity = (existing.quantity ?? 1) + item.quantity
     } else {
       items.push({ ...item, tags: item.tags || [] })
     }
@@ -77,8 +71,8 @@ export function mergeGrantedItems(
 interface RecipientCharacter {
   id: string
   name: string
-  resources: any
-  inventory: any
+  resources: Prisma.JsonValue
+  inventory: Prisma.JsonValue
 }
 
 /**
@@ -226,7 +220,7 @@ export async function applyQuestRewardGrant(
     const updateData: Record<string, unknown> = {}
 
     if (hasGold && goldEach > 0) {
-      const resources = (recipient.resources as any) || { gold: 0, contacts: [], reputation: {} }
+      const resources = dataOf(recipient, 'resources') || { gold: 0, contacts: [], reputation: {} }
       resources.gold = applyGoldDelta(resources.gold, goldEach)
       updateData.resources = resources
       log.push(`${recipient.name} received ${goldEach} gold from completing "${questName}"`)
@@ -237,7 +231,7 @@ export async function applyQuestRewardGrant(
       // budget is a property of a character's own haul, not of the party's.
       let toGrant = grant.items || []
       if (typeof currentTurn === 'number') {
-        const existing = ((recipient.inventory as any)?.items || []) as Array<{ rarity?: string | null; grantedTurn?: number | null }>
+        const existing = dataOf(recipient, 'inventory')?.items || []
         const budget = applyGrantBudget(existing, toGrant, currentTurn)
         for (const skippedItem of budget.skipped) {
           log.push(`${skippedItem.name} was promised but is beyond what ${recipient.name} has earned this arc`)
@@ -246,7 +240,7 @@ export async function applyQuestRewardGrant(
       }
 
       if (toGrant.length > 0) {
-        updateData.inventory = mergeGrantedItems(recipient.inventory as any, toGrant)
+        updateData.inventory = mergeGrantedItems(dataOf(recipient, 'inventory'), toGrant)
         const itemNames = toGrant.map(i => `${i.quantity}x ${i.name}`).join(', ')
         log.push(`${recipient.name} received ${itemNames} from completing "${questName}"`)
       }

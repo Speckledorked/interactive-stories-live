@@ -150,6 +150,7 @@ export const GENERATED_COLUMN_FLOWS: DataFlow[] = [
       'src/lib/worlds/worldSnapshot.ts': 'consume',
       'src/lib/ai/sceneResolutionRequest.ts': { role: 'deliver', evidence: { kind: 'payload-key', key: 'advancement_track' } },
       'src/components/character/CharacterSheetDisplay.tsx': 'consume',
+      'src/lib/game/characterSheet.ts': 'consume',
       'src/components/character/CharacterSnapshotModal.tsx': 'consume',
       'src/lib/game/worldUpdaters/characters.ts': 'consume',
       'src/lib/game/stateUpdater.ts': 'consume',
@@ -187,6 +188,7 @@ export const GENERATED_COLUMN_FLOWS: DataFlow[] = [
       'src/lib/game/worldUpdate/missing.ts': 'consume',
       'src/app/api/campaigns/[id]/characters/[characterId]/route.ts': 'deliver',
       'src/components/character/CharacterSheetDisplay.tsx': 'consume',
+      'src/lib/game/characterSheet.ts': 'consume',
       'src/components/character/CharacterSnapshotModal.tsx': 'consume',
       // The campaign GET returns every scalar column, so this page has it
       // without a select; the roster turns it into a status word.
@@ -209,6 +211,7 @@ export const GENERATED_COLUMN_FLOWS: DataFlow[] = [
       'src/lib/ai/sceneResolutionRequest.ts': { role: 'deliver', evidence: { kind: 'payload-key', key: 'corruption_theme' } },
       'src/lib/game/stateUpdater.ts': 'deliver',
       'src/components/character/CharacterSheetDisplay.tsx': 'consume',
+      'src/lib/game/characterSheet.ts': 'consume',
       'src/lib/game/resolution.ts': 'consume',
       // #479: the starting-location gate branches on the theme, because a
       // gate left on a row in a re-themed or imported campaign must not
@@ -255,6 +258,7 @@ export const GENERATED_COLUMN_FLOWS: DataFlow[] = [
       'src/app/campaigns/[id]/page.tsx': 'deliver',
       'src/app/help/[mechanicId]/page.tsx': 'consume',
       'src/components/character/CharacterSheetDisplay.tsx': 'consume',
+      'src/lib/game/characterSheet.ts': 'consume',
       'src/components/forms/EnhancedCreateCharacterForm.tsx': 'consume',
       'src/lib/ai/moveFlavor.ts': 'consume',
       'src/lib/ai/worldExtras.ts': 'consume',

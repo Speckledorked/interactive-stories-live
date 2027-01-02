@@ -15,7 +15,7 @@ import type { Equipment } from './possessions'
 import type { RegardMap } from './regard'
 
 /** `grantedTurn` is when it was given, which is what limits how much is (itemValue.ts). */
-export type CarriedItem = InventoryItem & { rarity?: string; grantedTurn?: number }
+export type CarriedItem = InventoryItem & { rarity?: string; grantedTurn?: number; description?: string }
 
 export interface Inventory { items?: CarriedItem[] }
 

@@ -12,10 +12,10 @@ import CharacterAvatar from './CharacterAvatar'
 import { PaintPortrait } from './PaintPortrait'
 import { portraitState } from '@/lib/game/portraitTypes'
 import ConsequenceBadge from './ConsequenceBadge'
-import { Downtime } from '@/components/downtime/Downtime'
+import { Downtime, type DowntimeActivity } from '@/components/downtime/Downtime'
 import { SectionHeader } from '@/components/ui/section-header'
 import { parseCorruptionTheme, corruptionStage, MAX_CORRUPTION } from '@/lib/game/corruption'
-import { clampHarm, getHarmStatus, harmThemeFor, harmStatusLabel } from '@/lib/game/harm'
+import { clampHarm, getHarmStatus, harmThemeFor, harmStatusLabel, parseHarmState, type Condition } from '@/lib/game/harm'
 import { Tabs } from '@/components/ui/tabs'
 import { Backpack, BarChart3, ClipboardList, HeartHandshake, Moon, Sparkles, Sprout, Star, Target, TrendingUp } from 'lucide-react'
 import { type IconComponent } from '@/lib/ui/icons'
@@ -25,17 +25,21 @@ import type { PledgeForSheet } from '@/lib/game/pledges'
 import { normalizeConsequenceList } from '@/lib/game/consequenceRecords'
 import { CONSEQUENCE_LABELS } from '@/lib/game/consequenceLabels'
 import { parseAdvancementTrack, tierProgress, slotProgress } from '@/lib/game/advancementTrack'
-import { gatherStats, statLabelFor, type StatKey, type StoredStatLabels } from '@/lib/game/statLabels'
+import { dataOf, type CarriedItem, type ConsequenceKey } from '@/lib/game/characterData'
+import { asNamed, type CharacterSheet, type SheetCampaign } from '@/lib/game/characterSheet'
+import type { Move, Perk } from '@/lib/game/advancement'
+import { parseKnowledgeState } from '@/lib/game/knowledge'
+import { gatherStats, statLabelFor, type StatKey } from '@/lib/game/statLabels'
 
 interface CharacterSheetDisplayProps {
-  character: any
-  campaign?: any
+  character: CharacterSheet
+  campaign?: SheetCampaign
   /** The owner, or a campaign admin. */
   canPaintPortrait?: boolean
   // Downtime — rendered in its own tab rather than always-on below the
   // sheet. Omit these props (or leave activities undefined) to hide the
   // tab entirely, e.g. when viewing another player's character.
-  downtimeActivities?: any[]
+  downtimeActivities?: DowntimeActivity[]
   downtimeSuggestions?: string[]
   /** Both resolve to what to tell the player when it could not be done. */
   onSpendDowntime?: (description: string, instead: boolean) => Promise<string | null>
@@ -43,6 +47,10 @@ interface CharacterSheetDisplayProps {
 }
 
 // Reference/utility card — CRUD-ish or tabular content (see docs/design-system.md).
+/** Something worn or wielded. */
+type Held = { name: string; description?: string }
+type SheetTab = 'overview' | 'stats' | 'inventory' | 'relationships' | 'downtime'
+
 function Card({ children, className = '' }: { children: React.ReactNode; className?: string }) {
   return (
     <div className={`rounded-lg border border-myth-border bg-myth-surface p-5 ${className}`}>
@@ -71,7 +79,7 @@ export default function CharacterSheetDisplay({
 }: CharacterSheetDisplayProps) {
   const params = useParams()
   const campaignId = params?.id as string
-  const [activeTab, setActiveTab] = useState<'overview' | 'stats' | 'inventory' | 'relationships' | 'downtime'>('overview')
+  const [activeTab, setActiveTab] = useState<SheetTab>('overview')
   const [paintedUrl, setPaintedUrl] = useState<string | null>(null)
   const portraitUrl = paintedUrl ?? character?.portraitUrl
   const showDowntimeTab = downtimeActivities !== undefined
@@ -88,17 +96,17 @@ export default function CharacterSheetDisplay({
   }
 
   // Parse stats
-  const statLabels = campaign?.statLabels as StoredStatLabels | null | undefined
-  const stats = gatherStats(character?.stats, statLabels)
+  const statLabels = campaign?.statLabels
+  const stats = gatherStats(dataOf(character, 'stats'), statLabels)
   const statEntries = Object.entries(stats)
 
   // Parse consequences
-  const consequences = character?.consequences as any || {}
+  const consequences = dataOf(character, 'consequences') ?? {}
   // Consequences carry a status now, so the sheet can distinguish "still
   // hunting you" from "you got out from under it". Active drives the cards;
   // resolved is kept as history and shown only on request, the same split
   // the Conditions / Past Conditions cards use.
-  const consequenceEntries = (key: string, type: 'debt' | 'enemy' | 'longTermThreat') =>
+  const consequenceEntries = (key: ConsequenceKey, type: 'debt' | 'enemy' | 'longTermThreat') =>
     normalizeConsequenceList(consequences[key]).map((r) => ({ type, description: r.text, status: r.status, resolvedAt: r.resolvedAt }))
 
   const pledges: PledgeForSheet[] = character?.promises || []
@@ -111,38 +119,38 @@ export default function CharacterSheetDisplay({
   const resolvedConsequences = everyConsequence.filter((c) => c.status === 'resolved')
 
   // Parse inventory
-  const inventory = character?.inventory as any || {}
-  const items = inventory.items || []
+  const items = (dataOf(character, 'inventory')?.items ?? []).map(asNamed<CarriedItem>)
 
   // Parse equipment
-  const equipment = character?.equipment as any || {}
+  const held = dataOf(character, 'equipment')
+  const equipment = {
+    weapon: held?.weapon && asNamed<Held>(held.weapon),
+    armor: held?.armor && asNamed<Held>(held.armor),
+    misc: held?.misc && asNamed<Held>(held.misc),
+  }
 
   // Parse resources
-  const resources = character?.resources as any || {}
+  const resources = dataOf(character, 'resources') ?? {}
 
   // Parse perks
-  const perks = character?.perks as any || []
-  const perksList = Array.isArray(perks) ? perks : []
+  const perks = dataOf(character, 'perks')
+  const perksList = Array.isArray(perks) ? perks.map(asNamed<Perk>) : []
 
   // Parse conditions
-  const conditions = character?.conditions as any || {}
-  const conditionsList = conditions.conditions || []
+  const conditions = parseHarmState(character.conditions)
+  const conditionsList = conditions.conditions.map(asNamed<Condition>)
   // #173: the event ("was Restrained") is now tracked separately from
   // current state ("is Restrained") — see conditionHistory in harm.ts.
-  const conditionHistoryList = conditions.conditionHistory || []
+  const conditionHistoryList = conditions.conditionHistory
 
   // Structured, permanent declarative knowledge (#173/#174) — distinct
   // from capabilitySummary below (system existence + proficiency). See
   // lib/game/knowledge.ts.
-  const knownConcepts = (character?.knownConcepts as any)?.concepts || []
+  const knownConcepts = parseKnowledgeState(character.knownConcepts).concepts
 
   // Knowledge-relative sheet (server ships bands + hints only, never raw
   // proficiency numbers — see the character GET route)
-  const capabilitySummary = character?.capabilitySummary as {
-    known: Array<{ name: string; domain: string; band: string; description: string | null }>
-    glimpsed: Array<{ domain: string; hint: string | null }>
-    knownDomains: string[]
-  } | undefined
+  const capabilitySummary = character.capabilitySummary
   const capabilityDomains: string[] = capabilitySummary?.knownDomains || []
 
   // Per-universe progression. Null track = this world has no ranks and no
@@ -159,18 +167,15 @@ export default function CharacterSheetDisplay({
   // slots), what you can do (stats, perks, abilities), and how you got here
   // (this log). Splitting it meant a tab named Advancement that showed no
   // advancement track, and a rank you could only find somewhere else.
-  const advLog = (character.advancementLog as any) || { entries: [], totalStatIncreases: 0, totalPerksGained: 0, totalMovesLearned: 0 }
-  const advEntries: any[] = advLog.entries || []
+  const advLog = dataOf(character, 'advancementLog') ?? { entries: [], totalStatIncreases: 0, totalPerksGained: 0, totalMovesLearned: 0 }
+  const advEntries = advLog.entries || []
 
   // Debt economy — diegetic summary from the character GET route
-  const debtSummary = character?.debtSummary as {
-    owedByCharacter: Array<{ counterparty: string; description: string; asks?: string }>
-    owedToCharacter: Array<{ counterparty: string; description: string }>
-  } | undefined
+  const debtSummary = character.debtSummary
   const hasDebts = !!debtSummary && (debtSummary.owedByCharacter.length > 0 || debtSummary.owedToCharacter.length > 0)
 
   // Faction standing — qualitative labels only ("honored by", "hostile with")
-  const standingSummary = (character?.standingSummary || []) as Array<{ faction: string; label: string }>
+  const standingSummary = character.standingSummary || []
 
   // Corruption — only exists when this campaign's universe has a
   // power-at-a-cost concept (Campaign.corruptionTheme); rendered
@@ -186,7 +191,8 @@ export default function CharacterSheetDisplay({
 
   // Parse moves — legacy rows may still hold bare strings; new rows are
   // {id, name, trigger, description} objects (see lib/game/advancement.ts)
-  const moves = Array.isArray(character?.moves) ? character.moves : []
+  const abilities = dataOf(character, 'moves')
+  const moves = Array.isArray(abilities) ? abilities.map(asNamed<Move>) : []
 
   return (
     <div className="space-y-6">
@@ -211,9 +217,6 @@ export default function CharacterSheetDisplay({
             </h2>
             {character.pronouns && (
               <p className="mb-2 text-sm text-myth-ink-muted">{character.pronouns}</p>
-            )}
-            {character.concept && (
-              <p className="mb-3 text-lg italic text-myth-ink-muted">{character.concept}</p>
             )}
 
             {/* Quick Stats Grid */}
@@ -245,7 +248,7 @@ export default function CharacterSheetDisplay({
         variant="pill"
         aria-label="Character sheet sections"
         value={activeTab}
-        onChange={(key) => setActiveTab(key as any)}
+        onChange={(key) => setActiveTab(key as SheetTab)}
         className="mb-2"
         items={[
           { key: 'overview', label: 'Overview', icon: ClipboardList },
@@ -306,9 +309,9 @@ export default function CharacterSheetDisplay({
               <Card>
                 <CardLabel>Abilities</CardLabel>
                 <div className="space-y-2">
-                  {moves.map((move: any, idx: number) => (
+                  {moves.map((move, idx) => (
                     <div key={idx} className="rounded-lg border border-myth-border bg-myth-surface-sunken p-3">
-                      <div className="text-sm font-medium text-myth-ink">{move.name || move}</div>
+                      <div className="text-sm font-medium text-myth-ink">{move.name}</div>
                       {move.trigger && (
                         <div className="mt-1 text-xs italic text-myth-ink-faint">{move.trigger}</div>
                       )}
@@ -356,12 +359,12 @@ export default function CharacterSheetDisplay({
               <Card>
                 <CardLabel>Conditions</CardLabel>
                 <div className="flex flex-wrap gap-2">
-                  {conditionsList.map((cond: any, idx: number) => (
+                  {conditionsList.map((cond, idx) => (
                     <span
                       key={idx}
                       className="rounded-full border border-myth-danger/30 bg-myth-danger/10 px-3 py-1 text-xs font-medium text-myth-danger"
                     >
-                      {typeof cond === 'string' ? cond : cond.name}
+                      {cond.name}
                     </span>
                   ))}
                 </div>
@@ -389,7 +392,7 @@ export default function CharacterSheetDisplay({
                     <span className="hidden text-xs text-myth-ink-faint group-open:inline">hide</span>
                   </summary>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {[...conditionHistoryList].reverse().map((entry: any, idx: number) => (
+                    {[...conditionHistoryList].reverse().map((entry, idx) => (
                       <span
                         key={idx}
                         className="rounded-full border border-myth-border bg-myth-surface-sunken px-3 py-1 text-xs font-medium text-myth-ink-faint"
@@ -408,10 +411,10 @@ export default function CharacterSheetDisplay({
               <Card className="md:col-span-2">
                 <CardLabel>Perks & Abilities</CardLabel>
                 <div className="grid gap-3 md:grid-cols-2">
-                  {perksList.map((perk: any, idx: number) => (
+                  {perksList.map((perk, idx) => (
                     <div key={idx} className="rounded-lg border border-myth-border bg-myth-surface-sunken p-4">
                       <div className="mb-1 font-medium text-myth-ink">
-                        {perk.name || perk}
+                        {perk.name}
                       </div>
                       {perk.description && (
                         <p className="text-xs text-myth-ink-muted">{perk.description}</p>
@@ -490,8 +493,8 @@ export default function CharacterSheetDisplay({
                         <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-myth-ink-faint">{domain}</div>
                         <div className="grid gap-3 md:grid-cols-2">
                           {capabilitySummary.known
-                            .filter((k: any) => k.domain === domain)
-                            .map((k: any, idx: number) => (
+                            .filter((k) => k.domain === domain)
+                            .map((k, idx) => (
                               <div key={`k-${idx}`} className="rounded-lg border border-myth-border bg-myth-surface-sunken p-4">
                                 <div className="mb-1 flex items-center justify-between gap-2">
                                   <span className="font-medium text-myth-ink">{k.name}</span>
@@ -503,8 +506,8 @@ export default function CharacterSheetDisplay({
                               </div>
                             ))}
                           {capabilitySummary.glimpsed
-                            .filter((g: any) => g.domain === domain)
-                            .map((g: any, idx: number) => (
+                            .filter((g) => g.domain === domain)
+                            .map((g, idx) => (
                               <div key={`g-${idx}`} className="rounded-lg border border-dashed border-myth-border p-4">
                                 <div className="mb-1 font-medium text-myth-ink-faint">???</div>
                                 <p className="text-xs italic text-myth-ink-faint">
@@ -527,7 +530,7 @@ export default function CharacterSheetDisplay({
               <Card className="md:col-span-2">
                 <CardLabel>Known Facts</CardLabel>
                 <div className="flex flex-wrap gap-2">
-                  {knownConcepts.map((concept: any, idx: number) => (
+                  {knownConcepts.map((concept, idx) => (
                     <span
                       key={idx}
                       className="rounded-full border border-myth-border bg-myth-surface-sunken px-3 py-1 text-xs font-medium text-myth-ink-muted"
@@ -654,7 +657,7 @@ export default function CharacterSheetDisplay({
                     </div>
                   ) : (
                     <div className="space-y-3">
-                      {[...advEntries].reverse().map((entry: any, idx: number) => {
+                      {[...advEntries].reverse().map((entry, idx) => {
                         const date = new Date(entry.timestamp).toLocaleDateString()
                         const turnInfo = entry.turnNumber ? ` · Turn ${entry.turnNumber}` : ''
                         let Icon: IconComponent = Star
@@ -667,11 +670,11 @@ export default function CharacterSheetDisplay({
                         } else if (entry.type === 'perk_gained') {
                           Icon = Sparkles
                           color = 'text-myth-good'
-                          label = entry.details.perkName || entry.details.perkId
+                          label = entry.details.perkName || 'Something new'
                         } else if (entry.type === 'move_learned') {
                           Icon = Target
                           color = 'text-myth-ink'
-                          label = entry.details.moveId
+                          label = entry.details.moveName || 'Something new'
                         }
                         return (
                           <div key={idx} className="flex items-start gap-3 rounded-lg border border-myth-border bg-myth-surface-sunken p-3">
@@ -703,7 +706,7 @@ export default function CharacterSheetDisplay({
                     <div className="rounded-lg border border-myth-border bg-myth-surface-sunken p-3">
                       <span className="mb-1 block text-xs text-myth-ink-faint">Weapon</span>
                       <p className="font-medium text-myth-ink">
-                        {typeof equipment.weapon === 'string' ? equipment.weapon : equipment.weapon.name}
+                        {equipment.weapon.name}
                       </p>
                       {equipment.weapon.description && (
                         <p className="mt-1 text-xs text-myth-ink-muted">{equipment.weapon.description}</p>
@@ -714,7 +717,7 @@ export default function CharacterSheetDisplay({
                     <div className="rounded-lg border border-myth-border bg-myth-surface-sunken p-3">
                       <span className="mb-1 block text-xs text-myth-ink-faint">Armor</span>
                       <p className="font-medium text-myth-ink">
-                        {typeof equipment.armor === 'string' ? equipment.armor : equipment.armor.name}
+                        {equipment.armor.name}
                       </p>
                       {equipment.armor.description && (
                         <p className="mt-1 text-xs text-myth-ink-muted">{equipment.armor.description}</p>
@@ -725,7 +728,7 @@ export default function CharacterSheetDisplay({
                     <div className="rounded-lg border border-myth-border bg-myth-surface-sunken p-3">
                       <span className="mb-1 block text-xs text-myth-ink-faint">Misc</span>
                       <p className="font-medium text-myth-ink">
-                        {typeof equipment.misc === 'string' ? equipment.misc : equipment.misc.name}
+                        {equipment.misc.name}
                       </p>
                     </div>
                   )}
@@ -738,10 +741,10 @@ export default function CharacterSheetDisplay({
               <Card>
                 <CardLabel>Inventory</CardLabel>
                 <div className="grid grid-cols-2 gap-2">
-                  {items.map((item: any, idx: number) => (
+                  {items.map((item, idx) => (
                     <div key={idx} className="rounded-lg border border-myth-border bg-myth-surface-sunken p-3 transition-colors hover:border-myth-border-strong">
                       <div className="text-sm font-medium text-myth-ink">
-                        {typeof item === 'string' ? item : item.name}
+                        {item.name}
                       </div>
                       {item.quantity && (
                         <div className="text-xs text-myth-ink-faint">×{item.quantity}</div>
@@ -756,7 +759,7 @@ export default function CharacterSheetDisplay({
             )}
 
             {/* Resources */}
-            {(resources.gold !== undefined || resources.contacts?.length > 0 || Object.keys(resources).length > 0) && (
+            {(resources.gold !== undefined || !!resources.contacts?.length || Object.keys(resources).length > 0) && (
               <Card className="md:col-span-2">
                 <CardLabel>Resources</CardLabel>
                 <div className="grid gap-3 md:grid-cols-3">
@@ -799,7 +802,7 @@ export default function CharacterSheetDisplay({
                     <div className="rounded-lg border border-myth-border bg-myth-surface-sunken p-4 md:col-span-3">
                       <span className="mb-2 block text-sm text-myth-ink-muted">Contacts</span>
                       <div className="flex flex-wrap gap-2">
-                        {resources.contacts.map((contact: string, idx: number) => (
+                        {resources.contacts.map((contact, idx) => (
                           <Link
                             key={idx}
                             href={`/campaigns/${campaignId}/world?type=NPC&search=${encodeURIComponent(contact)}`}

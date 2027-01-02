@@ -49,6 +49,17 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'named-not-numbered',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'Your growth history reads properly',
+    gist: 'Abilities you learn show by name in your growth history, and quest rewards add up with what you already carry.',
+    body: [
+      'An ability you had learned could show as an internal code on your character sheet. It now shows its name.',
+      'Being rewarded with more of something you already carried could lose count of it. It adds up now.',
+    ],
+  },
+  {
     id: 'one-refusal-once',
     version: '1.4',
     date: '2027-01-02',

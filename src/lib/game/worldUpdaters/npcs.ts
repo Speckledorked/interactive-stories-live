@@ -7,7 +7,8 @@ import { Prisma, NPC, Character } from '@prisma/client'
 import type { WorldUpdates } from '@/lib/contract/schema'
 import { resolveEntityByNameOrId } from '../entityResolution'
 import { applyHarm, healHarm, HarmLevel } from '../harm'
-import { resolveDamageBonus } from '../inventory'
+import { dataOf } from '../characterData'
+import { resolveDamageBonus, type CharacterInventory } from '../inventory'
 import { appendBounded, GM_NOTES_BOUNDS } from '../textAppend'
 import { isUniqueConstraintViolation } from './uniqueConstraintGuard'
 import { sceneWorldChange } from './sceneWorldEvents'
@@ -51,7 +52,7 @@ export async function applyNpcChanges(
 
     if (npc) {
       involvedNpcIds.add(npc.id)
-      const updateData: any = {}
+      const updateData: Partial<Pick<NPC, 'gmNotes' | 'description' | 'voice' | 'goals' | 'goalProgress' | 'harm' | 'isAlive' | 'isDiscovered' | 'minCorruption' | 'maxCorruption'>> = {}
       let attacker: Character | null = null
 
       // Append to GM notes if provided
@@ -86,8 +87,8 @@ export async function applyNpcChanges(
           const attackerResolution = resolveEntityByNameOrId(charactersForResolution, npcChange.changes.harm_damage_dealt_by)
           attacker = attackerResolution.kind === 'found' ? attackerResolution.entity : null
           if (attacker) {
-            const weaponName = (attacker.equipment as any)?.weapon || ''
-            weaponBonus = resolveDamageBonus(attacker.inventory as any, weaponName)
+            const weaponName = dataOf(attacker, 'equipment')?.weapon || ''
+            weaponBonus = resolveDamageBonus(attacker.inventory as CharacterInventory | null, weaponName)
           }
         }
         const harmResult = applyHarm(
@@ -152,13 +153,13 @@ export async function applyNpcChanges(
         // #175: derived from the same updateData diff about to be
         // persisted. gmNotes/corruption-gate fields deliberately skipped
         // (verbose free text / not narratively interesting on their own).
-        if ('goals' in updateData) {
+        if (updateData.goals) {
           worldChanges.push(sceneWorldChange(
             campaignId, 'NPC', npc.id, npc.name, 'goals',
             npc.goals || '(none)', updateData.goals, 'Scene resolution'
           ))
         }
-        if ('harm' in updateData && (npc.harm ?? 0) !== updateData.harm) {
+        if (updateData.harm !== undefined && (npc.harm ?? 0) !== updateData.harm) {
           worldChanges.push(sceneWorldChange(
             campaignId, 'NPC', npc.id, npc.name, 'harm',
             npc.harm ?? 0, updateData.harm, 'Scene resolution'

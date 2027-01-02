@@ -183,7 +183,7 @@ export async function applyQuestChanges(
       : null
 
     if (existing) {
-      const updateData: any = {}
+      const updateData: Partial<Pick<Quest, 'description' | 'objective' | 'objectiveKey' | 'givenBy' | 'givenByNpcId' | 'givenByFactionId' | 'reward' | 'minCorruption' | 'maxCorruption' | 'progressLog' | 'status' | 'resolvedAt'>> = {}
       if (changes.description) updateData.description = changes.description
       if (changes.objective) updateData.objective = changes.objective
       if (changes.given_by) {
@@ -275,7 +275,7 @@ export async function applyQuestChanges(
         // others (description/objective/reward/progressLog/giver links)
         // are mostly bookkeeping already visible through TimelineEvent or
         // the quest's own progressLog.
-        if ('status' in updateData) {
+        if (updateData.status) {
           worldChanges.push(sceneWorldChange(
             campaignId, 'QUEST', existing.id, existing.name, 'status',
             existing.status, updateData.status, 'Scene resolution',
@@ -283,7 +283,7 @@ export async function applyQuestChanges(
           ))
         }
 
-        if ('status' in updateData) {
+        if (updateData.status) {
           // #212: a check-then-act race — existing.status was read at the
           // top of this iteration, before any write. Two scene resolutions
           // racing on the same quest (a retried request, rapid double-

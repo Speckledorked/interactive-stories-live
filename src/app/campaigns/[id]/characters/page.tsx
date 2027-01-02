@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
+import type { Character } from '@prisma/client'
 import { User, Home, Scroll } from 'lucide-react'
 import { authenticatedFetch, getUser, isAuthenticated, setLastCampaignId } from '@/lib/clientAuth'
 import { TavernPage } from '@/components/tavern/TavernPage'
@@ -13,13 +14,15 @@ import { EmptyState } from '@/components/ui/empty-state'
 import CharacterAvatar from '@/components/character/CharacterAvatar'
 import { HEADER_OFFSET_SUBROW } from '@/components/tavern/headerOffset'
 
+type Member = Pick<Character, 'id' | 'name' | 'userId' | 'portraitUrl' | 'description'> & { user?: { name: string | null; email: string } }
+
 export default function CharactersListPage() {
   const router = useRouter()
   const params = useParams()
   const campaignId = params.id as string
 
-  const [characters, setCharacters] = useState<any[]>([])
-  const [campaign, setCampaign] = useState<any>(null)
+  const [characters, setCharacters] = useState<Member[]>([])
+  const [campaign, setCampaign] = useState<object | null>(null)
   const [userRole, setUserRole] = useState<'ADMIN' | 'PLAYER' | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -48,7 +51,7 @@ export default function CharactersListPage() {
 
         if (campaignData.campaign?.characters) {
           // Your own first.
-          const mine = (c: any) => c.userId === getUser()?.id
+          const mine = (c: Member) => c.userId === getUser()?.id
           setCharacters([...campaignData.campaign.characters].sort((a, b) => Number(mine(b)) - Number(mine(a))))
         }
       } else {
@@ -119,7 +122,7 @@ export default function CharactersListPage() {
           />
         ) : (
           <>
-          {!characters.some((c: any) => c.userId === getUser()?.id) && (
+          {!characters.some((c) => c.userId === getUser()?.id) && (
             <EmptyState
               className="mb-6"
               title="You are not among them yet."
@@ -127,7 +130,7 @@ export default function CharactersListPage() {
             />
           )}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {characters.map((character: any) => (
+            {characters.map((character) => (
               <Link
                 key={character.id}
                 href={`/campaigns/${campaignId}/characters/${character.id}`}
@@ -137,10 +140,6 @@ export default function CharactersListPage() {
                   <CharacterAvatar name={character.name} imageUrl={character.portraitUrl} size="lg" />
                   <h3 className="font-display text-xl font-semibold text-myth-ink">{character.name}</h3>
                 </div>
-
-                {character.class && (
-                  <p className="mb-3 text-sm font-medium text-myth-ink-muted">{character.class}</p>
-                )}
 
                 {character.description && (
                   <p className="mb-4 line-clamp-2 text-sm leading-relaxed text-myth-ink-muted">

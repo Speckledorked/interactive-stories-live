@@ -49,6 +49,16 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'what-ails-you',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'What ails you, where you can see it',
+    gist: 'Your card beside the story now names anything you are suffering from.',
+    body: [
+      'The card next to the story was meant to name whatever is wrong with your character, and never did. Now it does, right where you decide what to do next.',
+    ],
+  },
+  {
     id: 'heal-the-patient',
     version: '1.4',
     date: '2027-01-02',

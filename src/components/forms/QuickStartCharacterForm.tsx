@@ -148,6 +148,7 @@ export default function QuickStartCharacterForm({
           stats: loadout.stats,
           advancementTier: card.startingTier ?? undefined,
           startingCapabilityIds: card.startingCapabilityIds,
+          resources: { gold: loadout.gold },
           ...(loadout.equipment ? { equipment: loadout.equipment } : {}),
           ...(loadout.items
             ? {

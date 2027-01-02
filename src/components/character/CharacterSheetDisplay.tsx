@@ -17,8 +17,9 @@ import { SectionHeader } from '@/components/ui/section-header'
 import { parseCorruptionTheme, corruptionStage, MAX_CORRUPTION } from '@/lib/game/corruption'
 import { clampHarm, getHarmStatus, harmThemeFor, harmStatusLabel } from '@/lib/game/harm'
 import { Tabs } from '@/components/ui/tabs'
-import { Backpack, BarChart3, Circle, ClipboardList, Coins, CreditCard, DollarSign, HeartHandshake, JapaneseYen, Moon, Sparkles, Sprout, Star, Target, TrendingUp } from 'lucide-react'
+import { Backpack, BarChart3, ClipboardList, HeartHandshake, Moon, Sparkles, Sprout, Star, Target, TrendingUp } from 'lucide-react'
 import { type IconComponent } from '@/lib/ui/icons'
+import { moneyName } from '@/lib/money'
 import PledgeList from './PledgeList'
 import type { PledgeForSheet } from '@/lib/game/pledges'
 import { normalizeConsequenceList } from '@/lib/game/consequenceRecords'
@@ -39,34 +40,6 @@ interface CharacterSheetDisplayProps {
   /** Both resolve to what to tell the player when it could not be done. */
   onSpendDowntime?: (description: string, instead: boolean) => Promise<string | null>
   onAnswerDowntime?: (eventId: string, response: string) => Promise<string | null>
-}
-
-// Helper function to get currency name based on universe
-function getCurrencyName(universe?: string): { singular: string; plural: string; icon: IconComponent } {
-  if (!universe) return { singular: 'gold', plural: 'gold', icon: Coins }
-
-  const lowerUniverse = universe.toLowerCase()
-
-  // My Hero Academia / Modern settings
-  if (lowerUniverse.includes('hero') || lowerUniverse.includes('mha') || lowerUniverse.includes('modern')) {
-    if (lowerUniverse.includes('japan')) {
-      return { singular: 'yen', plural: 'yen', icon: JapaneseYen }
-    }
-    return { singular: 'dollar', plural: 'dollars', icon: DollarSign }
-  }
-
-  // Sci-fi settings
-  if (lowerUniverse.includes('space') || lowerUniverse.includes('sci-fi') || lowerUniverse.includes('cyberpunk')) {
-    return { singular: 'credit', plural: 'credits', icon: CreditCard }
-  }
-
-  // Post-apocalyptic
-  if (lowerUniverse.includes('apocalypse') || lowerUniverse.includes('wasteland')) {
-    return { singular: 'cap', plural: 'caps', icon: Circle }
-  }
-
-  // Default to gold for fantasy
-  return { singular: 'gold', plural: 'gold', icon: Coins }
 }
 
 // Reference/utility card — CRUD-ish or tabular content (see docs/design-system.md).
@@ -104,7 +77,7 @@ export default function CharacterSheetDisplay({
   const showDowntimeTab = downtimeActivities !== undefined
 
   // Get currency info from campaign universe
-  const currency = getCurrencyName(campaign?.universe)
+  const currency = moneyName(campaign?.universe)
 
   if (!character) {
     return (
@@ -790,7 +763,7 @@ export default function CharacterSheetDisplay({
                   {resources.gold !== undefined && (
                     <div className="rounded-lg border border-myth-border bg-myth-surface-sunken p-4">
                       <span className="mb-1 block text-sm capitalize text-myth-ink-muted">
-                        {resources.gold === 1 ? currency.singular : currency.plural}
+                        {currency.label}
                       </span>
                       <span className="text-2xl font-bold text-myth-ink">
                         <currency.icon className="mr-1 inline h-4 w-4 align-[-0.15em]" />

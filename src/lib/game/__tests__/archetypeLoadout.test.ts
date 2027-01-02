@@ -68,6 +68,7 @@ describe('archetypeLoadout', () => {
       stats: null,
       equipment: null,
       items: null,
+      gold: expect.any(Number),
     })
   })
 })

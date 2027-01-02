@@ -8,6 +8,7 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import ConditionList from './ConditionList'
 import HarmTracker, { HARM_STATUS_COLORS, healthRemaining } from './HarmTracker'
+import { OwnWords } from './OwnWords'
 import StatBar from './StatBar'
 import CharacterAvatar from './CharacterAvatar'
 import { PaintPortrait } from './PaintPortrait'
@@ -29,6 +30,7 @@ import { parseAdvancementTrack, tierProgress, slotProgress } from '@/lib/game/ad
 import { dataOf, type CarriedItem, type ConsequenceKey } from '@/lib/game/characterData'
 import { asNamed, type CharacterSheet, type SheetCampaign } from '@/lib/game/characterSheet'
 import type { Move, Perk } from '@/lib/game/advancement'
+import type { WordField } from '@/lib/game/wordLimits'
 import { parseKnowledgeState } from '@/lib/game/knowledge'
 import { gatherStats, statLabelFor, type StatKey } from '@/lib/game/statLabels'
 
@@ -45,7 +47,18 @@ interface CharacterSheetDisplayProps {
   /** Both resolve to what to tell the player when it could not be done. */
   onSpendDowntime?: (description: string, instead: boolean) => Promise<string | null>
   onAnswerDowntime?: (eventId: string, response: string) => Promise<string | null>
+  /** Keep what the player wrote of them. Resolves the same way. */
+  onWrite?: (field: WordField, text: string) => Promise<string | null>
 }
+
+/** What is told of them, and what to ask for where nothing is. */
+const PROSE = [
+  ['description', 'Description', 'Who are they, in a line or two?'],
+  ['appearance', 'Appearance', 'What do people see when they walk in?'],
+  ['personality', 'Personality', 'What are they like to be around?'],
+  ['backstory', 'Backstory', 'Where did they come from, and who did they leave behind? MythOS takes what you write here as true.'],
+  ['goals', 'Goals', 'What do they want?'],
+] as const
 
 // Reference/utility card — CRUD-ish or tabular content (see docs/design-system.md).
 /** Something worn or wielded. */
@@ -77,6 +90,7 @@ export default function CharacterSheetDisplay({
   downtimeSuggestions,
   onSpendDowntime,
   onAnswerDowntime,
+  onWrite,
 }: CharacterSheetDisplayProps) {
   const params = useParams()
   const campaignId = params?.id as string
@@ -216,9 +230,7 @@ export default function CharacterSheetDisplay({
             <h2 className="font-display mb-1 text-3xl font-semibold text-myth-ink">
               {character.name}
             </h2>
-            {character.pronouns && (
-              <p className="mb-2 text-sm text-myth-ink-muted">{character.pronouns}</p>
-            )}
+            <OwnWords field="pronouns" label="Pronouns" text={character.pronouns ?? ''} invite="Add their pronouns" onSave={character.canEdit ? onWrite : undefined} />
 
             {/* Quick Stats Grid */}
             <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -267,40 +279,17 @@ export default function CharacterSheetDisplay({
             {/* Prose fields — narrative content, no card chrome (see
                 docs/design-system.md): these are meant to be read, not
                 acted on. */}
-            {character.description && (
-              <div>
-                <CardLabel>Description</CardLabel>
-                <p className="leading-relaxed text-myth-ink-muted">{character.description}</p>
-              </div>
-            )}
-
-            {character.appearance && (
-              <div>
-                <CardLabel>Appearance</CardLabel>
-                <p className="leading-relaxed text-myth-ink-muted">{character.appearance}</p>
-              </div>
-            )}
-
-            {character.personality && (
-              <div>
-                <CardLabel>Personality</CardLabel>
-                <p className="leading-relaxed text-myth-ink-muted">{character.personality}</p>
-              </div>
-            )}
-
-            {character.backstory && (
-              <div>
-                <CardLabel>Backstory</CardLabel>
-                <p className="leading-relaxed text-myth-ink-muted">{character.backstory}</p>
-              </div>
-            )}
-
-            {character.goals && (
-              <div>
-                <CardLabel>Goals</CardLabel>
-                <p className="leading-relaxed text-myth-ink-muted">{character.goals}</p>
-              </div>
-            )}
+            {PROSE.map(([field, label, invite]) => (
+              <OwnWords
+                key={field}
+                field={field}
+                label={label}
+                text={character[field] ?? ''}
+                invite={invite}
+                addOnly={field === 'backstory' && character.backstoryAddOnly}
+                onSave={character.canEdit ? onWrite : undefined}
+              />
+            ))}
 
             {/* Moves — displayed as "Abilities", a generic term that reads
                 correctly regardless of universe (internal naming stays

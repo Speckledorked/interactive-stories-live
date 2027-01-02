@@ -13,6 +13,8 @@ vi.mock('@/lib/prisma', () => ({
   prisma: {
     character: { findUnique: vi.fn(), update: vi.fn() },
     campaign: { findUnique: vi.fn() },
+    playerAction: { findFirst: vi.fn() },
+    scene: { findFirst: vi.fn() },
   },
 }))
 vi.mock('@/lib/game/deletedCharacters', () => ({ deleteCharacter: vi.fn(async () => true) }))
@@ -52,6 +54,8 @@ function deleteRequest() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  db.playerAction.findFirst.mockResolvedValue(null)
+  db.scene.findFirst.mockResolvedValue(null)
   ;(getUser as any).mockResolvedValue({ userId: 'player1', email: 'player1@example.com' })
   ;(getCampaignMembership as any).mockResolvedValue({ role: 'PLAYER' })
   // GET reads the campaign's advancement ladder alongside the character.
@@ -178,6 +182,45 @@ describe('PATCH', () => {
       where: { id: 'char1' },
       data: { name: 'New Name', backstory: 'A quiet upbringing.' },
     })
+  })
+
+  describe('a past the story has drawn on', () => {
+    const write = async (backstory: string) => {
+      db.character.findUnique.mockResolvedValue({ id: 'char1', userId: 'player1', backstory: 'A quiet upbringing.' })
+      db.character.update.mockResolvedValue({ id: 'char1' })
+      return (await PATCH(patchRequest({ backstory }), { params: { id: 'camp1', characterId: 'char1' } })).status
+    }
+    it('can be rewritten until they have been in a scene', async () => {
+      expect(await write('Raised by wolves.')).toBe(200)
+    })
+    it('is only added to after', async () => {
+      db.playerAction.findFirst.mockResolvedValue({ id: 'a' })
+      expect(await write('Raised by wolves.')).toBe(400)
+      expect(await write('')).toBe(400)
+      expect(db.character.update).not.toHaveBeenCalled()
+      expect(await write('A quiet upbringing.\n\nThen the war came.')).toBe(200)
+    })
+    it('counts a scene they were in and have not acted in', async () => {
+      db.scene.findFirst.mockResolvedValue({ id: 's' })
+      expect(await write('Raised by wolves.')).toBe(400)
+    })
+    it('is still open to whoever runs the campaign', async () => {
+      ;(getCampaignMembership as any).mockResolvedValue({ role: 'ADMIN' })
+      db.playerAction.findFirst.mockResolvedValue({ id: 'a' })
+      expect(await write('Raised by wolves.')).toBe(200)
+    })
+  })
+
+  it('keeps an empty field as nothing, and refuses no name, too much, or what is not text', async () => {
+    db.character.findUnique.mockResolvedValue({ id: 'char1', userId: 'player1' })
+    db.character.update.mockResolvedValue({ id: 'char1' })
+    const status = async (body: object) => (await PATCH(patchRequest(body), { params: { id: 'camp1', characterId: 'char1' } })).status
+    expect(await status({ name: ' ' })).toBe(400)
+    expect(await status({ goals: 'x'.repeat(1001) })).toBe(400)
+    expect(await status({ goals: { a: 1 } })).toBe(400)
+    expect(db.character.update).not.toHaveBeenCalled()
+    expect(await status({ goals: '  ' })).toBe(200)
+    expect(db.character.update.mock.calls[0][0].data).toEqual({ goals: null })
   })
 
   it('strips identity fields from the body even for an admin', async () => {

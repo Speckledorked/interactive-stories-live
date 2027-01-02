@@ -27,6 +27,10 @@ export type CharacterSheet = Pick<Character, 'id' | 'name' | 'harm'>
     promises?: PledgeForSheet[]
     standingSummary?: StandingSummaryEntry[]
     campaign?: SheetCampaign
+    /** The owner, or whoever runs the campaign. */
+    canEdit?: boolean
+    /** Their past has been played on: it grows, and is not rewritten. */
+    backstoryAddOnly?: boolean
   }
 
 /** Somebody made long ago may have only the name where a whole entry is kept now. */

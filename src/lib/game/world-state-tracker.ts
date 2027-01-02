@@ -9,7 +9,7 @@ import type { AdherenceResult } from './outcomeAdherence'
 import type { MoveVarietyResult } from './moveVariety'
 import { statLabelFor, type StatKey, type StoredStatLabels } from './statLabels'
 
-interface WorldStateSnapshot {
+export interface WorldStateSnapshot {
   npcs: Record<string, any>
   factions: Record<string, any>
   clocks: Record<string, any>

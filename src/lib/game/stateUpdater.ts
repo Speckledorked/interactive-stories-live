@@ -10,7 +10,7 @@
 // (stateUpdater decomposition) for why this file used to
 // be ~1,400 lines with no direct test coverage.
 
-import { Clock } from '@prisma/client'
+import { Clock, Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { AIGMResponse } from '@/lib/ai/client'
 import type { ActionMechanics } from './resolution'
@@ -32,6 +32,7 @@ import { applyFactionRule, type Refusal } from './worldUpdaters/factionRule'
 import { storeGmNotesForTurn } from './worldUpdaters/worldMetaNotes'
 import { currentSimulationTurn } from './tick/simulationClock'
 import { simTurn, type SimTurn, type SceneTurn } from './turnClock'
+import { TurnAlreadySaved } from './resolvedTurn'
 import { persistWorldEvents } from './tick/worldEventLog'
 import type { WorldChange } from './tick/types'
 import { parseAdvancementTrack, type AdvancementTrack } from './advancementTrack'
@@ -66,7 +67,21 @@ export interface AppliedWorldUpdates {
    * never sees is indistinguishable from the purchase having happened.
    */
   gateRefusals: string[]
+  /** Orders to a faction that were turned down, for whoever gave them. */
+  refusedOrders: Refusal[]
 }
+
+/** Saves a turn in the same transaction as its changes (see resolvedTurn.ts). */
+export interface TurnSave {
+  /** First, before anything changes. */
+  claim(tx: Prisma.TransactionClient): Promise<void>
+  /** Last, once everything has. */
+  commit(tx: Prisma.TransactionClient, applied: AppliedWorldUpdates): Promise<void>
+}
+
+// A turn's changes and everything saved with them. Prisma's own limit is five
+// seconds, which a large turn on a slow connection could pass.
+const SAVE_LIMITS = { maxWait: 10_000, timeout: 30_000 }
 
 export async function applyWorldUpdates(
   campaignId: string,
@@ -106,7 +121,10 @@ export async function applyWorldUpdates(
   // comment above, now extended from entity discovery to event knowledge.
   witnessCharacterIds: string[] = [],
   /** The scene being resolved, if one is. */
-  sceneId?: string
+  sceneId?: string,
+  /** For a turn. Who is told of the changes is then up to the caller, since
+   *  a turn has to be safely saved before anything follows from it. */
+  turnSave?: TurnSave
 ): Promise<AppliedWorldUpdates> {
   console.log('💾 Applying world updates to database...')
 
@@ -124,6 +142,8 @@ export async function applyWorldUpdates(
   // other call site of this function).
   const worldChanges: WorldChange[] = []
   const refusedOrders: Refusal[] = []
+  const applied = (): AppliedWorldUpdates =>
+    ({ involvedNpcIds, involvedFactionIds, unresolvedCharacterNames, worldChanges, gateRefusals, refusedOrders })
 
   // #437: read at most once per call, and only when something shared-history
   // actually needs it — a scene with no timeline events and no significant
@@ -138,6 +158,8 @@ export async function applyWorldUpdates(
 
   try {
     await prisma.$transaction(async (tx) => {
+      await turnSave?.claim(tx)
+
       // Lazily fetched the first time a corruption_change or bargain_offer
       // appears, and shared between the two — undefined means "not looked
       // up yet", null means "this campaign has no theme".
@@ -309,68 +331,85 @@ export async function applyWorldUpdates(
       if (world_updates.notes_for_gm) {
         await storeGmNotesForTurn(tx, campaignId, currentTurnNumber, world_updates.notes_for_gm)
       }
-    })
+
+      await turnSave?.commit(tx, applied())
+    }, SAVE_LIMITS)
 
     console.log('✅ All world updates applied successfully')
-    await tellOfRefusals(campaignId, refusedOrders)
+    if (!turnSave) await recordWorldChanges(campaignId, applied(), sceneOrigin, witnessCharacterIds, simulationTurn)
 
-    // #175: best-effort, outside the transaction — same placement
-    // worldTick.ts/consequences.ts already use for this exact call. A
-    // failure here must not undo (or block) the world updates that just
-    // committed; persistWorldEvents' own doc comment covers the tradeoff.
-    if (worldChanges.length > 0) {
-      // #374: stamped on the SIMULATION clock, not currentTurnNumber (the
-      // scene counter this function is called with). WorldEvent.turnNumber
-      // is read as elapsed simulation time by informationTick's age
-      // arithmetic and by the per-turn event windows in beliefTick /
-      // npcDispositionTick; mixing the two counters into one column makes
-      // every window over it meaningless. Several scenes resolving between
-      // two world turns legitimately share one simulation turn.
-      const eventTurn = await simulationTurn()
-      const { events } = await persistWorldEvents(campaignId, eventTurn, worldChanges)
-      if (sceneOrigin) await tellOfWar(campaignId, worldChanges)
+    return applied()
+  } catch (error) {
+    if (error instanceof TurnAlreadySaved) throw error
+    console.error('❌ Failed to apply world updates:', error)
+    throw new Error(`Failed to apply world updates: ${error}`)
+  }
+}
 
-      // #101: everyone present in this scene WITNESSED whatever significant
-      // things just happened in it — this is the scene's whole party, not
-      // narrowed to exactly who caused/was targeted by any one change (the
-      // same scene-level, not exchange-level, granularity fog-of-war
-      // discovery already operates at above). Gated on sceneOrigin, same as
-      // discovery: the offscreen background-tick path must not silently
-      // teach a character about something they were never there for.
-      if (sceneOrigin && witnessCharacterIds.length > 0) {
-        const significantEventIds = events.filter((e) => e.significant).map((e) => e.id)
-        if (significantEventIds.length > 0) {
-          try {
-            await prisma.eventWitness.createMany({
-              data: significantEventIds.flatMap((worldEventId) =>
-                witnessCharacterIds.map((characterId) => ({
-                  campaignId,
-                  worldEventId,
-                  characterId,
-                  grade: 'WITNESSED' as const,
-                  // #437: the SIMULATION turn, same as the WorldEvent this
-                  // row witnesses — resolved by the memo above, for exactly
-                  // the reason the #374 comment there gives. This stamped
-                  // currentTurnNumber, so EventWitness.turnNumber had two
-                  // writers on two clocks (informationTick writes the sim
-                  // turn) and the recency window in worldSummary compared
-                  // the mixture against a third.
-                  turnNumber: eventTurn,
-                }))
-              ),
-              skipDuplicates: true,
-            })
-          } catch (error) {
-            console.error('⚠️ Failed to persist event witnesses (non-critical):', error)
-          }
+/**
+ * Writes what just changed into the world's history and tells whoever should
+ * hear of it. After the changes are committed, never as part of them.
+ */
+export async function recordWorldChanges(
+  campaignId: string,
+  { worldChanges, refusedOrders }: AppliedWorldUpdates,
+  sceneOrigin: boolean,
+  witnessCharacterIds: string[],
+  simulationTurn = async (): Promise<SimTurn> => simTurn(await currentSimulationTurn(campaignId))
+): Promise<void> {
+  await tellOfRefusals(campaignId, refusedOrders)
+
+  // #175: best-effort, outside the transaction — same placement
+  // worldTick.ts/consequences.ts already use for this exact call. A
+  // failure here must not undo (or block) the world updates that just
+  // committed; persistWorldEvents' own doc comment covers the tradeoff.
+  if (worldChanges.length > 0) {
+    // #374: stamped on the SIMULATION clock, not currentTurnNumber (the
+    // scene counter this function is called with). WorldEvent.turnNumber
+    // is read as elapsed simulation time by informationTick's age
+    // arithmetic and by the per-turn event windows in beliefTick /
+    // npcDispositionTick; mixing the two counters into one column makes
+    // every window over it meaningless. Several scenes resolving between
+    // two world turns legitimately share one simulation turn.
+    const eventTurn = await simulationTurn()
+    const { events } = await persistWorldEvents(campaignId, eventTurn, worldChanges)
+    if (sceneOrigin) await tellOfWar(campaignId, worldChanges)
+
+    // #101: everyone present in this scene WITNESSED whatever significant
+    // things just happened in it — this is the scene's whole party, not
+    // narrowed to exactly who caused/was targeted by any one change (the
+    // same scene-level, not exchange-level, granularity fog-of-war
+    // discovery already operates at above). Gated on sceneOrigin, same as
+    // discovery: the offscreen background-tick path must not silently
+    // teach a character about something they were never there for.
+    if (sceneOrigin && witnessCharacterIds.length > 0) {
+      const significantEventIds = events.filter((e) => e.significant).map((e) => e.id)
+      if (significantEventIds.length > 0) {
+        try {
+          await prisma.eventWitness.createMany({
+            data: significantEventIds.flatMap((worldEventId) =>
+              witnessCharacterIds.map((characterId) => ({
+                campaignId,
+                worldEventId,
+                characterId,
+                grade: 'WITNESSED' as const,
+                // #437: the SIMULATION turn, same as the WorldEvent this
+                // row witnesses — resolved by the memo above, for exactly
+                // the reason the #374 comment there gives. This stamped
+                // currentTurnNumber, so EventWitness.turnNumber had two
+                // writers on two clocks (informationTick writes the sim
+                // turn) and the recency window in worldSummary compared
+                // the mixture against a third.
+                turnNumber: eventTurn,
+              }))
+            ),
+            skipDuplicates: true,
+          })
+        } catch (error) {
+          console.error('⚠️ Failed to persist event witnesses (non-critical):', error)
         }
       }
     }
-
-    return { involvedNpcIds, involvedFactionIds, unresolvedCharacterNames, worldChanges, gateRefusals }
-  } catch (error) {
-    console.error('❌ Failed to apply world updates:', error)
-    throw new Error(`Failed to apply world updates: ${error}`)
   }
 }
 

@@ -2,6 +2,7 @@
 // Phase 16: Exchange-Based Action System for PbtA-style freeform combat
 // Manages action exchanges without strict turn order
 
+import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 
 /**
@@ -42,8 +43,8 @@ export class ExchangeManager {
   /**
    * Initialize a new exchange for a scene
    */
-  async initializeExchange(): Promise<ExchangeState> {
-    const scene = await prisma.scene.findUnique({
+  async initializeExchange(db: Prisma.TransactionClient = prisma): Promise<ExchangeState> {
+    const scene = await db.scene.findUnique({
       where: { id: this.sceneId },
       include: {
         playerActions: {
@@ -58,16 +59,26 @@ export class ExchangeManager {
 
     const currentExchangeNumber = (scene.currentExchange || 0) + 1
 
+    // Sent while the last turn was being written, so it was not in it. It is
+    // that player's action in this exchange.
+    const early = scene.playerActions
+    if (early.length > 0) {
+      await db.playerAction.updateMany({
+        where: { id: { in: early.map(a => a.id) } },
+        data: { exchangeNumber: currentExchangeNumber }
+      })
+    }
+
     const exchangeState: ExchangeState = {
-      playersActed: [],
+      playersActed: [...new Set(early.map(a => a.characterId))],
       exchangeNumber: currentExchangeNumber,
       isComplete: false,
-      complexity: 'simple',
-      actionsThisExchange: 0,
+      complexity: early.length > 3 ? 'complex' : 'simple',
+      actionsThisExchange: early.length,
       timestamp: new Date()
     }
 
-    await prisma.scene.update({
+    await db.scene.update({
       where: { id: this.sceneId },
       data: {
         currentExchange: currentExchangeNumber,
@@ -99,15 +110,6 @@ export class ExchangeManager {
     // cleanup filter never matched it — which looked to the player
     // like the game refusing new actions after a resolution. `?? 0`
     // preserves a real 0.
-    const exchangeNumber = scene.currentExchange ?? 0
-
-    // Stamped once, up front — this doesn't change across the retries
-    // below (only the shared exchangeState blob is contended).
-    await prisma.playerAction.update({
-      where: { id: actionId },
-      data: { exchangeNumber }
-    })
-
     // Merge this character into the scene's shared exchangeState.
     // Two players acting within the same instant would otherwise hit a
     // classic lost update here: both read the same exchangeState, both
@@ -123,6 +125,14 @@ export class ExchangeManager {
       if (!liveScene) {
         throw new Error('Scene not found')
       }
+
+      // `?? 0` and not `|| 1`: see the note above. Stamped on every try,
+      // because the race may have been lost to the end of the exchange.
+      const exchangeNumber = liveScene.currentExchange ?? 0
+      await prisma.playerAction.update({
+        where: { id: actionId },
+        data: { exchangeNumber }
+      })
 
       const currentState = (liveScene.exchangeState as any as ExchangeState) || {
         playersActed: [],
@@ -276,9 +286,10 @@ export class ExchangeManager {
 
   /**
    * Complete the current exchange and prepare for next one
+   * @param answered the actions the narrator was given
    */
-  async completeExchange(): Promise<void> {
-    const scene = await prisma.scene.findUnique({
+  async completeExchange(answered: string[], db: Prisma.TransactionClient = prisma): Promise<void> {
+    const scene = await db.scene.findUnique({
       where: { id: this.sceneId }
     })
 
@@ -299,19 +310,14 @@ export class ExchangeManager {
 
     currentState.isComplete = true
 
-    // Mark all pending actions for this exchange as resolved
-    await prisma.playerAction.updateMany({
-      where: {
-        sceneId: this.sceneId,
-        exchangeNumber: scene.currentExchange,
-        status: 'pending'
-      },
+    await db.playerAction.updateMany({
+      where: { id: { in: answered } },
       data: {
         status: 'resolved'
       }
     })
 
-    await prisma.scene.update({
+    await db.scene.update({
       where: { id: this.sceneId },
       data: {
         exchangeState: currentState as any

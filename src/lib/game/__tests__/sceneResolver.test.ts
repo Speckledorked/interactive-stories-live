@@ -8,6 +8,7 @@ vi.mock('@/lib/prisma', () => ({
   prisma: {
     scene: {
       findUnique: vi.fn(),
+      findUniqueOrThrow: vi.fn(async () => ({ sceneIntroText: 'Scene intro' })),
       findFirst: vi.fn(),
       findMany: vi.fn(),
       create: vi.fn(),
@@ -66,8 +67,21 @@ vi.mock('../travelTime', () => ({
   hoursTravelled: vi.fn(async () => 0),
 }));
 
+// Saving a turn is the database's job and is proved against a real one
+// (resolvedTurn.liveDb.test.ts). Here the row is always free to take.
+vi.mock('../resolvedTurn', async (original) => ({
+  ...(await original<object>()),
+  claimTurn: vi.fn(async () => undefined),
+  keepStory: vi.fn(async () => undefined),
+  takeUnfinishedTurn: vi.fn(async () => null),
+  beginStep: vi.fn(async () => undefined),
+  finishTurn: vi.fn(async () => undefined),
+  letGoOfTurn: vi.fn(async () => undefined),
+}));
+
 vi.mock('../stateUpdater', () => ({
   applyWorldUpdates: vi.fn(),
+  recordWorldChanges: vi.fn(async () => undefined),
   summarizeWorldUpdates: vi.fn(() => 'test summary'),
   enrichStubNPCs: vi.fn().mockResolvedValue(undefined),
   enrichStubFactions: vi.fn().mockResolvedValue(undefined),
@@ -152,6 +166,15 @@ import { buildScenePrompt } from '../../ai/imageGeneration';
 import { enqueueSceneImageGeneration } from '../imageGenQueue';
 import { generateSceneStakes } from '@/lib/ai/sceneStakes';
 
+/** Stands in for the transaction: claims the turn, applies nothing, saves it. */
+const savesTheTurn = (async (...args: any[]) => {
+  const applied = { involvedNpcIds: [], involvedFactionIds: [], unresolvedCharacterNames: [], worldChanges: [], gateRefusals: [], refusedOrders: [] };
+  const turnSave = args[8];
+  await turnSave.claim(prisma);
+  await turnSave.commit(prisma, applied);
+  return applied;
+}) as unknown as typeof applyWorldUpdates;
+
 describe('Scene Resolver', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -228,7 +251,7 @@ describe('Scene Resolver', () => {
       vi.mocked(prisma.worldMeta.update).mockResolvedValue(mockWorldMeta as any);
       vi.mocked(buildSceneResolutionRequest).mockResolvedValue({} as any);
       vi.mocked(callAIGM).mockResolvedValue(mockAIResponse);
-      vi.mocked(applyWorldUpdates).mockResolvedValue({ involvedNpcIds: [], involvedFactionIds: [], unresolvedCharacterNames: [], worldChanges: [], gateRefusals: [] });
+      vi.mocked(applyWorldUpdates).mockImplementation(savesTheTurn);
       // Maps are opt-in per campaign and default OFF (#9/#59); this test
       // asserts the generation path, so enable them for this campaign.
       vi.mocked(prisma.campaign.findUnique).mockResolvedValue({ mapGenerationEnabled: true } as any);
@@ -255,6 +278,7 @@ describe('Scene Resolver', () => {
         data: {
           sceneResolutionText: mockAIResponse.scene_text,
           status: 'AWAITING_ACTIONS',
+          progressState: expect.any(Object),
         },
       });
 
@@ -323,7 +347,7 @@ describe('Scene Resolver', () => {
         problems: ['Kess: engine rolled weakHit, narration reported miss'],
       };
       vi.mocked(callAIGM).mockResolvedValue({ ...mockAIResponse, _outcomeAdherence: adherence } as any);
-      vi.mocked(applyWorldUpdates).mockResolvedValue({ involvedNpcIds: [], involvedFactionIds: [], unresolvedCharacterNames: [], worldChanges: [], gateRefusals: [] });
+      vi.mocked(applyWorldUpdates).mockImplementation(savesTheTurn);
       vi.mocked(prisma.campaign.findUnique).mockResolvedValue({ mapGenerationEnabled: false } as any);
 
       await resolveScene(mockCampaignId, mockSceneId);
@@ -349,7 +373,7 @@ describe('Scene Resolver', () => {
       vi.mocked(prisma.worldMeta.update).mockResolvedValue(mockWorldMeta as any);
       vi.mocked(buildSceneResolutionRequest).mockResolvedValue({ _mechanicsUnavailable: true } as any);
       vi.mocked(callAIGM).mockResolvedValue({ ...mockAIResponse } as any);
-      vi.mocked(applyWorldUpdates).mockResolvedValue({ involvedNpcIds: [], involvedFactionIds: [], unresolvedCharacterNames: [], worldChanges: [], gateRefusals: [] });
+      vi.mocked(applyWorldUpdates).mockImplementation(savesTheTurn);
       vi.mocked(prisma.campaign.findUnique).mockResolvedValue({ mapGenerationEnabled: false } as any);
       // Fresh array per test: the file-level mock resolves to one shared []
       // literal, so pushing into it here (as this test's own assertion
@@ -372,7 +396,7 @@ describe('Scene Resolver', () => {
       vi.mocked(buildSceneResolutionRequest).mockResolvedValue({ _mechanicsUnavailable: false } as any);
       vi.mocked(detectWorldStateChanges).mockResolvedValueOnce([]);
       vi.mocked(callAIGM).mockResolvedValue({ ...mockAIResponse } as any);
-      vi.mocked(applyWorldUpdates).mockResolvedValue({ involvedNpcIds: [], involvedFactionIds: [], unresolvedCharacterNames: [], worldChanges: [], gateRefusals: [] });
+      vi.mocked(applyWorldUpdates).mockImplementation(savesTheTurn);
       vi.mocked(prisma.campaign.findUnique).mockResolvedValue({ mapGenerationEnabled: false } as any);
 
       await resolveScene(mockCampaignId, mockSceneId);
@@ -390,7 +414,7 @@ describe('Scene Resolver', () => {
       vi.mocked(prisma.worldMeta.update).mockResolvedValue(mockWorldMeta as any);
       vi.mocked(buildSceneResolutionRequest).mockResolvedValue({} as any);
       vi.mocked(callAIGM).mockResolvedValue(mockAIResponse);
-      vi.mocked(applyWorldUpdates).mockResolvedValue({ involvedNpcIds: [], involvedFactionIds: [], unresolvedCharacterNames: [], worldChanges: [], gateRefusals: [] });
+      vi.mocked(applyWorldUpdates).mockImplementation(savesTheTurn);
       vi.mocked(prisma.campaign.findUnique).mockResolvedValue({ mapGenerationEnabled: false } as any);
 
       const result = await resolveScene(mockCampaignId, mockSceneId);
@@ -408,7 +432,7 @@ describe('Scene Resolver', () => {
       vi.mocked(prisma.worldMeta.update).mockResolvedValue(mockWorldMeta as any);
       vi.mocked(buildSceneResolutionRequest).mockResolvedValue({} as any);
       vi.mocked(callAIGM).mockResolvedValue(mockAIResponse);
-      vi.mocked(applyWorldUpdates).mockResolvedValue({ involvedNpcIds: [], involvedFactionIds: [], unresolvedCharacterNames: [], worldChanges: [], gateRefusals: [] });
+      vi.mocked(applyWorldUpdates).mockImplementation(savesTheTurn);
       vi.mocked(prisma.campaign.findUnique).mockRejectedValue(new Error('db blip'));
 
       const result = await resolveScene(mockCampaignId, mockSceneId);
@@ -433,7 +457,7 @@ describe('Scene Resolver', () => {
       vi.mocked(prisma.worldMeta.update).mockResolvedValue(mockWorldMeta as any);
       vi.mocked(buildSceneResolutionRequest).mockResolvedValue({} as any);
       vi.mocked(callAIGM).mockResolvedValue(mockAIResponse);
-      vi.mocked(applyWorldUpdates).mockResolvedValue({ involvedNpcIds: [], involvedFactionIds: [], unresolvedCharacterNames: [], worldChanges: [], gateRefusals: [] });
+      vi.mocked(applyWorldUpdates).mockImplementation(savesTheTurn);
       vi.mocked(prisma.campaign.findUnique).mockResolvedValue({ mapGenerationEnabled: false, sceneImageGenerationEnabled: true } as any);
 
       const result = await resolveScene(mockCampaignId, mockSceneId);
@@ -452,7 +476,7 @@ describe('Scene Resolver', () => {
       vi.mocked(prisma.worldMeta.update).mockResolvedValue(mockWorldMeta as any);
       vi.mocked(buildSceneResolutionRequest).mockResolvedValue({} as any);
       vi.mocked(callAIGM).mockResolvedValue(mockAIResponse);
-      vi.mocked(applyWorldUpdates).mockResolvedValue({ involvedNpcIds: [], involvedFactionIds: [], unresolvedCharacterNames: [], worldChanges: [], gateRefusals: [] });
+      vi.mocked(applyWorldUpdates).mockImplementation(savesTheTurn);
       vi.mocked(prisma.campaign.findUnique).mockResolvedValue({ mapGenerationEnabled: false, sceneImageGenerationEnabled: false } as any);
 
       const result = await resolveScene(mockCampaignId, mockSceneId);
@@ -469,7 +493,7 @@ describe('Scene Resolver', () => {
       vi.mocked(prisma.worldMeta.update).mockResolvedValue(mockWorldMeta as any);
       vi.mocked(buildSceneResolutionRequest).mockResolvedValue({} as any);
       vi.mocked(callAIGM).mockResolvedValue(mockAIResponse);
-      vi.mocked(applyWorldUpdates).mockResolvedValue({ involvedNpcIds: [], involvedFactionIds: [], unresolvedCharacterNames: [], worldChanges: [], gateRefusals: [] });
+      vi.mocked(applyWorldUpdates).mockImplementation(savesTheTurn);
       vi.mocked(prisma.campaign.findUnique).mockResolvedValue({ mapGenerationEnabled: false, sceneImageGenerationEnabled: true } as any);
 
       const result = await resolveScene(mockCampaignId, mockSceneId);
@@ -485,7 +509,7 @@ describe('Scene Resolver', () => {
       vi.mocked(prisma.worldMeta.update).mockResolvedValue(mockWorldMeta as any);
       vi.mocked(buildSceneResolutionRequest).mockResolvedValue({} as any);
       vi.mocked(callAIGM).mockResolvedValue(mockAIResponse);
-      vi.mocked(applyWorldUpdates).mockResolvedValue({ involvedNpcIds: [], involvedFactionIds: [], unresolvedCharacterNames: [], worldChanges: [], gateRefusals: [] });
+      vi.mocked(applyWorldUpdates).mockImplementation(savesTheTurn);
       vi.mocked(prisma.campaign.findUnique).mockResolvedValue({ mapGenerationEnabled: false, sceneImageGenerationEnabled: true } as any);
       vi.mocked(enqueueSceneImageGeneration).mockRejectedValueOnce(new Error('worker kick failed'));
 
@@ -590,7 +614,7 @@ describe('Scene Resolver', () => {
       vi.mocked(prisma.worldMeta.update).mockResolvedValue(mockWorldMeta as any);
       vi.mocked(buildSceneResolutionRequest).mockResolvedValue(mockAIRequest as any);
       vi.mocked(callAIGM).mockResolvedValue(mockAIResponse);
-      vi.mocked(applyWorldUpdates).mockResolvedValue({ involvedNpcIds: [], involvedFactionIds: [], unresolvedCharacterNames: [], worldChanges: [], gateRefusals: [] });
+      vi.mocked(applyWorldUpdates).mockImplementation(savesTheTurn);
 
       await resolveScene(mockCampaignId, mockSceneId);
 
@@ -628,12 +652,12 @@ describe('Scene Resolver', () => {
       vi.mocked(prisma.worldMeta.update).mockResolvedValue(mockWorldMeta as any);
       vi.mocked(buildSceneResolutionRequest).mockResolvedValue(mockAIRequest as any);
       vi.mocked(callAIGM).mockResolvedValue(mockAIResponse);
-      vi.mocked(applyWorldUpdates).mockResolvedValue({ involvedNpcIds: [], involvedFactionIds: [], unresolvedCharacterNames: [], worldChanges: [], gateRefusals: [] });
+      vi.mocked(applyWorldUpdates).mockImplementation(savesTheTurn);
 
       await resolveScene(mockCampaignId, mockSceneId);
 
       expect(applyWorldUpdates).toHaveBeenCalledWith(
-        mockCampaignId, mockAIResponse, expect.anything(), true, expect.anything(), expect.anything(), ['char-a', 'char-b'], mockSceneId
+        mockCampaignId, mockAIResponse, expect.anything(), true, expect.anything(), expect.anything(), ['char-a', 'char-b'], mockSceneId, expect.anything()
       );
     });
 
@@ -660,12 +684,12 @@ describe('Scene Resolver', () => {
       vi.mocked(prisma.worldMeta.update).mockResolvedValue(mockWorldMeta as any);
       vi.mocked(buildSceneResolutionRequest).mockResolvedValue(mockAIRequest as any);
       vi.mocked(callAIGM).mockResolvedValue(mockAIResponse);
-      vi.mocked(applyWorldUpdates).mockResolvedValue({ involvedNpcIds: [], involvedFactionIds: [], unresolvedCharacterNames: [], worldChanges: [], gateRefusals: [] });
+      vi.mocked(applyWorldUpdates).mockImplementation(savesTheTurn);
 
       await resolveScene(mockCampaignId, mockSceneId);
 
       expect(applyWorldUpdates).toHaveBeenCalledWith(
-        mockCampaignId, mockAIResponse, expect.anything(), true, expect.anything(), expect.anything(), ['char-a'], mockSceneId
+        mockCampaignId, mockAIResponse, expect.anything(), true, expect.anything(), expect.anything(), ['char-a'], mockSceneId, expect.anything()
       );
     });
 
@@ -678,12 +702,12 @@ describe('Scene Resolver', () => {
       vi.mocked(prisma.worldMeta.update).mockResolvedValue(mockWorldMeta as any);
       vi.mocked(buildSceneResolutionRequest).mockResolvedValue(mockAIRequest as any);
       vi.mocked(callAIGM).mockResolvedValue(mockAIResponse);
-      vi.mocked(applyWorldUpdates).mockResolvedValue({ involvedNpcIds: [], involvedFactionIds: [], unresolvedCharacterNames: [], worldChanges: [], gateRefusals: [] });
+      vi.mocked(applyWorldUpdates).mockImplementation(savesTheTurn);
 
       await resolveScene(mockCampaignId, mockSceneId);
 
       expect(applyWorldUpdates).toHaveBeenCalledWith(
-        mockCampaignId, mockAIResponse, expect.anything(), true, expect.anything(), expect.anything(), [], mockSceneId
+        mockCampaignId, mockAIResponse, expect.anything(), true, expect.anything(), expect.anything(), [], mockSceneId, expect.anything()
       );
     });
   });

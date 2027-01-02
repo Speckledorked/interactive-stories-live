@@ -662,6 +662,9 @@ export interface AIGMRequest {
     tiers: Array<{ key: string; label: string; description?: string }>
   } | null
   player_actions: Array<{
+    /** Which action this is, so that only what was narrated is marked as
+     *  answered. Not rendered into the prompt. */
+    action_id?: string
     character_name: string
     character_id: string
     action_text: string

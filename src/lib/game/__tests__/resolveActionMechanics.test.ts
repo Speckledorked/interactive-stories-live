@@ -28,7 +28,7 @@ vi.mock('@/lib/prisma', () => ({
     campaign: { findUnique: vi.fn(async () => ({ corruptionTheme: null })) },
     debt: { findMany: vi.fn(async () => []) },
     diceRoll: { create: vi.fn() },
-    playerAction: { update: vi.fn(async () => ({})) },
+    playerAction: { findMany: vi.fn(async () => []), update: vi.fn(async () => ({})) },
   },
 }))
 

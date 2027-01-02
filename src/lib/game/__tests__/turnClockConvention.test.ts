@@ -87,9 +87,9 @@ const SIM_TURN_SOURCES = new Set([
   // runWorldTick's own SimTurn parameter
   'src/lib/game/tick/worldEventLog.ts: turnNumber',
   // resolved from currentSimulationTurn() immediately above the write —
-  // `currentTurn` in this file is the SCENE counter, which is what made
+  // `turn.currentTurn` in this file is the SCENE counter, which is what made
   // this a crossing in the first place
-  'src/lib/game/sceneResolver.ts: beatTurn',
+  'src/lib/game/turnFollowUps.ts: beatTurn',
 ])
 
 function sourceFiles(dir: string): string[] {

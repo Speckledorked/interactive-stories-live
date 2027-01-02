@@ -153,6 +153,7 @@ export async function buildSceneResolutionRequest(
   const playerActions = scene.playerActions.map(action => {
     const mechanics = mechanicsByActionId.get(action.id)
     return {
+      action_id: action.id,
       character_name: action.character.name,
       character_id: action.character.id,
       action_text: action.actionText,

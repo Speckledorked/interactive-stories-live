@@ -2725,9 +2725,35 @@ model Scene {
   // Phase 9: Notifications
   notifications Notification[] @relation("SceneNotifications")
   turnTracker   TurnTracker[]  @relation("SceneTurnTracker")
+  resolvedTurns ResolvedTurn[]
 
   @@index([campaignId])
   @@index([status])
+}
+
+// A turn that has been saved (#635). The unique pair is what makes a turn
+// reach the world once however many times it is attempted: the row goes in
+// first, in the same transaction as everything the turn did.
+// See lib/game/resolvedTurn.ts.
+model ResolvedTurn {
+  id             String @id @default(cuid())
+  campaignId     String
+  sceneId        String
+  exchangeNumber Int
+
+  // What the follow-ups need, kept only until they are done (TurnStory).
+  story      Json?
+  // The follow-ups already begun, by name (turnFollowUps.ts).
+  begun      String[]  @default([])
+  // When the attempt working on the follow-ups started. Null when nobody is.
+  workedOnAt DateTime?
+
+  savedAt    DateTime  @default(now())
+  finishedAt DateTime?
+
+  scene Scene @relation(fields: [sceneId], references: [id], onDelete: Cascade)
+
+  @@unique([sceneId, exchangeNumber])
 }
 
 //
@@ -3118,6 +3144,9 @@ model DiceRoll {
 
   outcome     String // "strongHit" (10+), "weakHit" (7-9), "miss" (6-)
   description String? // Context for the roll
+  // The whole roll as the engine made it (ActionMechanics), so a turn that
+  // has to be told again keeps its dice.
+  receipt     Json?
 
   forward Int? @default(0) // +1 forward granted
   ongoing Int? @default(0) // +1 ongoing granted

@@ -6,7 +6,7 @@
 
 import { prisma } from '@/lib/prisma'
 import { askForJson, canAsk } from '@/lib/ai/askForJson'
-import { NO_RANK, parseAdvancementTrack, resolveTierKey, startingTierKey, tierProgress, type AdvancementTrack } from './advancementTrack'
+import { NO_RANK, parseAdvancementTrack, rankLacks, rankless, resolveTierKey, startingTierKey, tierProgress, type AdvancementTrack } from './advancementTrack'
 
 const MOST_POWERS = 4
 
@@ -48,9 +48,11 @@ interface Card { originFamiliarity: string; startingTier: string | null; startin
 /** Pure: a card's start as the creation forms use it. `startsAs` is for the player to read. */
 export function cardStart(card: Card, nodes: Node[], track: AdvancementTrack | null) {
   const powers = cardPowers(card.startingCapabilityKeys ?? [], nodes, track)
-  const tier = card.startingTier === NO_RANK ? null
+  const placed = card.startingTier === NO_RANK ? null
     : resolveTierKey(track, card.startingTier) ??
       startingTierKey(track, { outsider: card.originFamiliarity === 'OUTSIDER', hasPowers: powers.length > 0 })
+  // A rank that takes a power is not theirs without one.
+  const tier = rankLacks(track, placed, powers.map((p) => p.domain)) ? rankless(track) : placed
   const ranks = !!track && track.tiers.length > 0
   const said = [
     ranks && (tier ? `Begins at ${tierProgress(track, tier)!.label}` : 'Begins without a rank'),

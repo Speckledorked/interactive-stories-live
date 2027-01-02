@@ -133,6 +133,8 @@ export const GENERATED_COLUMN_FLOWS: DataFlow[] = [
       'src/lib/ai/worldExtras.ts': 'generate',
       'src/lib/game/campaignCreation.ts': { role: 'persist', evidence: { kind: 'prisma-write' } },
       'src/lib/game/worldExtrasBackfill.ts': 'backfill',
+      'src/lib/game/rankNeeds.ts': 'backfill',
+      'src/lib/game/worldIdentity.ts': 'backfill',
       'src/lib/game/worldUpdate/missing.ts': 'consume',
       'src/lib/lore/reseedWorld.ts': 'backfill',
       'src/app/api/campaigns/[id]/characters/[characterId]/route.ts': {

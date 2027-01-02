@@ -13,16 +13,24 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import type { Character } from '@prisma/client'
+import { getCampaignMembership } from './campaignAccess'
 
+// Leaving, being removed and being banned all leave the character behind, still
+// theirs (see lib/game/present.ts), so owning it is not enough to play it.
+// A route that names a campaign passes it, and the character must be from there.
 export async function requireCharacterOwner(
   userId: string,
-  characterId: string
+  characterId: string,
+  campaignId?: string
 ): Promise<{ character: Character } | { response: NextResponse }> {
   const character = await prisma.character.findUnique({ where: { id: characterId } })
-  if (!character || character.userId !== userId) {
+  if (!character || character.userId !== userId || (campaignId && character.campaignId !== campaignId)) {
     return {
       response: NextResponse.json({ error: 'Character not found or does not belong to you' }, { status: 403 }),
     }
+  }
+  if (!(await getCampaignMembership(userId, character.campaignId))) {
+    return { response: NextResponse.json({ error: 'You are not a member of this campaign' }, { status: 403 }) }
   }
   return { character }
 }

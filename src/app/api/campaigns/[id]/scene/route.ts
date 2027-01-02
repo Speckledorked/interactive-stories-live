@@ -18,6 +18,7 @@ import { moderatePlayerText } from '@/lib/ai/moderation'
 import { isAble } from '@/lib/game/party'
 import { sceneCast } from '@/lib/game/sceneCast'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
+import { requireCharacterOwner } from '@/lib/db/characterAccess'
 import { handleRouteError } from '@/lib/api/errors'
 import { submitPlayerAction, type SceneParticipants } from '@/lib/game/actionSubmission'
 
@@ -176,7 +177,12 @@ export async function POST(
     }
     const actionText = validated.text
 
-    // Rate limit before any DB/AI work — action submission can trigger a
+    // Theirs, from this campaign, and they are still in it.
+    const owned = await requireCharacterOwner(user.userId, characterId, campaignId)
+    if ('response' in owned) return owned.response
+    const { character } = owned
+
+    // Rate limit before any AI work — action submission can trigger a
     // full scene resolution (an LLM call) inline.
     const rateLimit = await checkRateLimit(user.userId, AI_ACTION_LIMIT.bucket, AI_ACTION_LIMIT.limit, AI_ACTION_LIMIT.windowSeconds)
     if (!rateLimit.allowed) {
@@ -206,18 +212,6 @@ export async function POST(
       )
     }
 
-    // Verify character belongs to user
-    const character = await prisma.character.findUnique({
-      where: { id: characterId }
-    })
-
-    if (!character || character.userId !== user.userId) {
-      return NextResponse.json<ErrorResponse>(
-        { error: 'Character not found or does not belong to you' },
-        { status: 403 }
-      )
-    }
-
     // Verify scene is accepting actions
     const scene = await prisma.scene.findUnique({
       where: { id: sceneId },
@@ -229,11 +223,14 @@ export async function POST(
     // shared notion of a lifecycle — status here, isPaused there — which is
     // how three orthogonal signals ended up with as many effective states
     // as there were call sites combining them. See lib/game/sceneLifecycle.ts.
-    if (!scene || !acceptsPlayerActions(scene)) {
+    if (!scene || scene.campaignId !== campaignId) {
+      return NextResponse.json<ErrorResponse>({ error: 'Scene not found' }, { status: 404 })
+    }
+    if (!acceptsPlayerActions(scene)) {
       // A paused scene is not "not accepting actions" in the same sense as
       // a resolved one — it is resumable, and the distinct status code and
       // message matter to the client.
-      if (scene && sceneLifecycle(scene) === 'paused') {
+      if (sceneLifecycle(scene) === 'paused') {
         return NextResponse.json<ErrorResponse>(
           { error: 'This scene is paused for a safety check-in. The campaign host must resume it before play continues.' },
           { status: 423 }

@@ -97,7 +97,7 @@ beforeEach(() => {
   ;(checkRateLimit as any).mockResolvedValue({ allowed: true, remaining: 9, retryAfterSeconds: 0 })
   ;(moderatePlayerText as any).mockResolvedValue({ flagged: false, categories: [] })
   db.campaign.findUnique.mockResolvedValue({ contentModerationLevel: 'standard' })
-  db.character.findUnique.mockResolvedValue({ id: 'char1', userId: 'user1' })
+  db.character.findUnique.mockResolvedValue({ id: 'char1', userId: 'user1', campaignId: 'camp1' })
   // Default: the caller is the only living character in the campaign, so
   // an open scene's "whole party" is just them — resolves immediately,
   // same as before this was made to actually wait. Tests that care about
@@ -171,9 +171,25 @@ describe('POST /api/campaigns/[id]/scene', () => {
   })
 
   it("rejects a character that isn't the caller's own", async () => {
-    db.character.findUnique.mockResolvedValue({ id: 'char1', userId: 'someone-else' })
+    db.character.findUnique.mockResolvedValue({ id: 'char1', userId: 'someone-else', campaignId: 'camp1' })
     const response = await call()
     expect(response.status).toBe(403)
+  })
+
+  it('refuses somebody who has left or been banned, before anything is spent', async () => {
+    db.campaignMembership.findUnique.mockResolvedValue(null)
+    expect((await call()).status).toBe(403)
+    expect(moderatePlayerText).not.toHaveBeenCalled()
+    expect(db.playerAction.create).not.toHaveBeenCalled()
+  })
+
+  it('refuses a character or a scene from another campaign', async () => {
+    db.character.findUnique.mockResolvedValue({ id: 'char1', userId: 'user1', campaignId: 'camp2' })
+    expect((await call()).status).toBe(403)
+    db.character.findUnique.mockResolvedValue({ id: 'char1', userId: 'user1', campaignId: 'camp1' })
+    db.scene.findUnique.mockResolvedValue({ ...makeBaseScene(), campaignId: 'camp2' })
+    expect((await call()).status).toBe(404)
+    expect(db.playerAction.create).not.toHaveBeenCalled()
   })
 
   it('rejects submitting to a scene that is not accepting actions', async () => {
@@ -251,7 +267,7 @@ describe('POST /api/campaigns/[id]/scene', () => {
   })
 
   it('has somebody who is down sit out while anybody else can act, and not when nobody can', async () => {
-    db.character.findUnique.mockResolvedValue({ id: 'char1', name: 'Bo', userId: 'user1', harm: 6, conditions: null })
+    db.character.findUnique.mockResolvedValue({ id: 'char1', name: 'Bo', userId: 'user1', campaignId: 'camp1', harm: 6, conditions: null })
     db.character.findMany.mockResolvedValue([{ id: 'char1', userId: 'user1', harm: 6 }, { id: 'char2', userId: 'user2', harm: 0 }])
     const refused = await call()
     expect(refused.status).toBe(409)
@@ -301,7 +317,7 @@ describe('POST /api/campaigns/[id]/scene', () => {
       ...makeBaseScene(),
       participants: { characterIds: ['char1'], userIds: ['user1'] },
     })
-    db.character.findUnique.mockResolvedValue({ id: 'char2', userId: 'user2' })
+    db.character.findUnique.mockResolvedValue({ id: 'char2', userId: 'user2', campaignId: 'camp1' })
     db.character.findMany.mockResolvedValue([{ userId: 'user1' }, { userId: 'user2' }])
     // Only char2's action (the one this request just created) is pending
     // this exchange — char1/user1 hasn't acted yet this round, even

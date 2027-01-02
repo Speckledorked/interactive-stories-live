@@ -14,6 +14,7 @@ vi.mock('@/lib/prisma', () => ({
     campaign: { findUnique: vi.fn() },
     character: { findUnique: vi.fn() },
     scene: { findUnique: vi.fn() },
+    campaignMembership: { findUnique: vi.fn() },
     gmClarification: { create: vi.fn() },
   },
 }))
@@ -53,7 +54,8 @@ beforeEach(() => {
   ;(moderatePlayerText as any).mockResolvedValue({ flagged: false, categories: [] })
   ;(PusherServer as any).mockReturnValue(null)
   db.campaign.findUnique.mockResolvedValue({ title: 'Test Campaign', universe: 'Fantasy', contentModerationLevel: 'standard' })
-  db.character.findUnique.mockResolvedValue({ id: 'char1', userId: 'player1', name: 'Rowan' })
+  db.character.findUnique.mockResolvedValue({ id: 'char1', userId: 'player1', campaignId: 'camp1', name: 'Rowan' })
+  db.campaignMembership.findUnique.mockResolvedValue({ userId: 'player1', campaignId: 'camp1', role: 'PLAYER' })
   db.scene.findUnique.mockResolvedValue({ id: 'scene1', campaignId: 'camp1', status: 'AWAITING_ACTIONS', sceneIntroText: 'intro', sceneResolutionText: null })
   ;(generateGmAnswer as any).mockResolvedValue('It smells of old parchment.')
   db.gmClarification.create.mockResolvedValue({
@@ -98,6 +100,16 @@ describe('POST', () => {
     db.character.findUnique.mockResolvedValue({ id: 'char1', userId: 'someone-else' })
     const response = await POST(req(validBody), { params: { id: 'camp1' } })
     expect(response.status).toBe(403)
+  })
+
+  it('refuses somebody who has left, and a character from another campaign, before anything is spent', async () => {
+    db.campaignMembership.findUnique.mockResolvedValue(null)
+    expect((await POST(req(validBody), { params: { id: 'camp1' } })).status).toBe(403)
+    db.campaignMembership.findUnique.mockResolvedValue({ role: 'PLAYER' })
+    db.character.findUnique.mockResolvedValue({ id: 'char1', userId: 'player1', campaignId: 'camp2', name: 'Rowan' })
+    expect((await POST(req(validBody), { params: { id: 'camp1' } })).status).toBe(403)
+    expect(moderatePlayerText).not.toHaveBeenCalled()
+    expect(generateGmAnswer).not.toHaveBeenCalled()
   })
 
   it('404s when the scene does not exist or belongs to a different campaign', async () => {

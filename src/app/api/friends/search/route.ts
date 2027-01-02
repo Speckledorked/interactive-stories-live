@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getUser } from '@/lib/auth'
+import { normalizeEmail } from '@/lib/auth/normalizeEmail'
 import { checkRateLimit, rateLimitExceededResponse, FRIEND_SEARCH_LIMIT } from '@/lib/rateLimit'
 
 // Force dynamic rendering for this route
@@ -37,7 +38,8 @@ export async function GET(request: NextRequest) {
 
     const userId = user.userId
 
-    // Search for users by email or name
+    // By part of a name, or by a whole email. Part of an email would let
+    // anybody list addresses a few letters at a time.
     const users = await prisma.user.findMany({
       where: {
         AND: [
@@ -49,10 +51,7 @@ export async function GET(request: NextRequest) {
           {
             OR: [
               {
-                email: {
-                  contains: query,
-                  mode: 'insensitive',
-                },
+                email: normalizeEmail(query),
               },
               {
                 name: {
@@ -66,7 +65,6 @@ export async function GET(request: NextRequest) {
       },
       select: {
         id: true,
-        email: true,
         name: true,
         isOnline: true,
       },

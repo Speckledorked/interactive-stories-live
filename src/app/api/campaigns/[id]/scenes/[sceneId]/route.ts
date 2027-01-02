@@ -46,7 +46,7 @@ export async function DELETE(
           sceneId,
           sceneNumber: scene.sceneNumber,
           campaignId,
-          deletedBy: user.email
+          deletedBy: user.userId
         })
       }
     } catch (pusherError) {

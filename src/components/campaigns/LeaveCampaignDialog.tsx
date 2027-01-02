@@ -1,5 +1,6 @@
 'use client'
 
+import { playerName } from '@/lib/playerName'
 import { useEffect, useState } from 'react'
 import { authenticatedFetch, getUser } from '@/lib/clientAuth'
 import { Button } from '@/components/ui/button'
@@ -9,7 +10,8 @@ import { Select } from '@/components/ui/select'
 interface Member {
   userId: string
   role: 'ADMIN' | 'PLAYER'
-  user: { name: string | null; email: string }
+  user: { name: string | null }
+  characterName: string | null
 }
 
 /** Asks before leaving, and who takes over when nobody else runs the campaign. */
@@ -68,7 +70,7 @@ export function LeaveCampaignDialog({ campaign, onClose, onLeft }: {
               Who takes over?
               <Select className="mt-1" value={successorId} onChange={(e) => setSuccessorId(e.target.value)}>
                 <option value="">Choose somebody</option>
-                {others.map((m) => <option key={m.userId} value={m.userId}>{m.user.name || m.user.email}</option>)}
+                {others.map((m) => <option key={m.userId} value={m.userId}>{playerName(m.user, m.characterName)}</option>)}
               </Select>
             </label>
           )}

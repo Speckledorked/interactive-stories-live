@@ -49,6 +49,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'email-stays-yours',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'Your email stays private',
+    gist: 'Other players no longer see your email address. Pick a display name in Settings so they know who you are.',
+    body: [
+      'If you had not picked a display name, other players saw your email address instead. Now they see "A player", with your character\'s name beside it where that helps.',
+      'You can pick a display name in Settings.',
+      'To find a friend by email, type the whole address. Part of a name still works.',
+    ],
+  },
+  {
     id: 'only-the-story',
     version: '1.4',
     date: '2027-01-02',

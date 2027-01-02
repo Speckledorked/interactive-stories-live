@@ -24,7 +24,7 @@ const note = (over: Partial<RealtimeNoteUpdate> = {}): RealtimeNoteUpdate => ({
   authorId: 'user1',
   campaignId: 'camp1',
   action: 'created',
-  author: { id: 'user1', email: 'gm@example.com' },
+  author: { id: 'user1', name: 'Gale' },
   ...over,
 })
 

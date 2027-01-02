@@ -3,6 +3,7 @@
 
 'use client'
 
+import { safeReturnTo } from '@/lib/safeReturnTo'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -27,9 +28,8 @@ export default function SignupPage() {
   // window.location rather than useSearchParams() to avoid needing a
   // Suspense boundary for this whole page.
   const returnTo = typeof window !== 'undefined'
-    ? new URLSearchParams(window.location.search).get('returnTo')
+    ? safeReturnTo(new URLSearchParams(window.location.search).get('returnTo'))
     : null
-  const safeReturnTo = returnTo && returnTo.startsWith('/') ? returnTo : null
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -49,7 +49,7 @@ export default function SignupPage() {
 
     try {
       await signup(email, password)
-      router.push(safeReturnTo || '/campaigns')
+      router.push(returnTo || '/campaigns')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Signup failed')
     } finally {
@@ -168,7 +168,7 @@ export default function SignupPage() {
           <p className="text-center text-sm text-myth-ink-muted">
             Already have an account?{' '}
             <Link
-              href={safeReturnTo ? `/login?returnTo=${encodeURIComponent(safeReturnTo)}` : '/login'}
+              href={returnTo ? `/login?returnTo=${encodeURIComponent(returnTo)}` : '/login'}
               className="font-semibold text-myth-accent transition-colors hover:text-myth-accent-hover"
             >
               Login here

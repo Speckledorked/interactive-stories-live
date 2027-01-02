@@ -1,5 +1,6 @@
 // src/app/api/campaigns/[id]/notes/[noteId]/route.ts
 
+import { playerName } from '@/lib/playerName'
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyAuth } from '@/lib/auth';
@@ -40,7 +41,7 @@ export async function GET(
       },
       include: {
         author: {
-          select: { id: true, email: true, name: true }
+          select: { id: true, name: true }
         },
         character: {
           select: { id: true, name: true }
@@ -173,7 +174,7 @@ export async function PUT(
       data: updateData,
       include: {
         author: {
-          select: { id: true, email: true, name: true }
+          select: { id: true, name: true }
         },
         character: {
           select: { id: true, name: true }
@@ -193,7 +194,7 @@ export async function PUT(
     // Only fire when visibility just BECAME shared — editing an
     // already-shared note's content shouldn't re-notify everyone.
     if (visibility === 'SHARED' && existingNote.visibility !== 'SHARED') {
-      const authorLabel = updatedNote.author.name || updatedNote.author.email;
+      const authorLabel = playerName(updatedNote.author);
       notifyNoteShared(params.id, user.userId, authorLabel, updatedNote.title);
     }
 
@@ -216,7 +217,6 @@ export async function PUT(
       action: wentPrivate ? 'deleted' : 'updated',
       author: {
         id: updatedNote.author.id,
-        email: updatedNote.author.email,
         name: updatedNote.author.name ?? undefined,
       },
     });
@@ -268,7 +268,7 @@ export async function DELETE(
       authorId: existingNote.authorId,
       campaignId: params.id,
       action: 'deleted',
-      author: { id: existingNote.authorId, email: '' },
+      author: { id: existingNote.authorId },
     });
 
     return NextResponse.json({ message: 'Note deleted successfully' });

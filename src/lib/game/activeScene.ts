@@ -9,7 +9,7 @@ export const activeSceneInclude = {
     where: { status: 'pending' },
     include: {
       character: true,
-      user: { select: { id: true, email: true, name: true } },
+      user: { select: { id: true, name: true } },
     },
   },
   // Ask-the-GM: out-of-character Q&A, visible to the whole party — never a

@@ -27,7 +27,7 @@ export async function GET(
     const users = userIds.length
       ? await prisma.user.findMany({
           where: { id: { in: userIds } },
-          select: { id: true, name: true, email: true },
+          select: { id: true, name: true },
         })
       : []
     const userById = new Map(users.map(u => [u.id, u]))

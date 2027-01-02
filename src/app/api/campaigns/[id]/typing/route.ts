@@ -1,5 +1,7 @@
 // src/app/api/campaigns/[id]/typing/route.ts
 
+import { playerName } from '@/lib/playerName'
+import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAuth } from '@/lib/auth';
 import { triggerUserTyping } from '@/lib/realtime/pusher-server';
@@ -30,7 +32,7 @@ export async function POST(
     await triggerUserTyping(
       params.id,
       user.userId,
-      user.email,
+      playerName(await prisma.user.findUnique({ where: { id: user.userId }, select: { name: true } })),
       Boolean(isTyping)
     );
 

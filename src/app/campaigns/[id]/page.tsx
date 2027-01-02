@@ -4,6 +4,7 @@
 
 'use client'
 
+import { playerName } from '@/lib/playerName'
 import { useEffect, useState } from 'react'
 import { useRouter, useParams, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
@@ -586,6 +587,7 @@ export default function CampaignLobbyPage() {
           <div>
             <PlayersPanel
               memberships={campaign.memberships}
+              characters={campaign.characters}
               currentUserId={currentUser?.id}
               blockedUserIds={blockedUserIds}
               blockingUserId={blockingUserId}
@@ -766,7 +768,7 @@ export default function CampaignLobbyPage() {
           <ChatPanel
             campaignId={campaignId}
             currentUserId={getUser()?.id || ''}
-            currentUserName={getUser()?.email || 'Unknown'}
+            currentUserName={playerName(getUser())}
             userCharacters={data.campaign.characters}
             sceneId={''}
           />

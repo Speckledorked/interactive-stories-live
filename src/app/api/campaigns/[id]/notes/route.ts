@@ -1,5 +1,6 @@
 // src/app/api/campaigns/[id]/notes/route.ts
 
+import { playerName } from '@/lib/playerName'
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyAuth } from '@/lib/auth';
@@ -71,7 +72,7 @@ export async function GET(
       where,
       include: {
         author: {
-          select: { id: true, email: true, name: true }
+          select: { id: true, name: true }
         },
         character: {
           select: { id: true, name: true }
@@ -191,7 +192,7 @@ export async function POST(
       },
       include: {
         author: {
-          select: { id: true, email: true, name: true }
+          select: { id: true, name: true }
         },
         character: {
           select: { id: true, name: true }
@@ -209,7 +210,7 @@ export async function POST(
     });
 
     if (note.visibility === 'SHARED') {
-      const authorLabel = note.author.name || note.author.email;
+      const authorLabel = playerName(note.author);
       notifyNoteShared(params.id, user.userId, authorLabel, note.title);
     }
 
@@ -225,7 +226,6 @@ export async function POST(
       action: 'created',
       author: {
         id: note.author.id,
-        email: note.author.email,
         name: note.author.name ?? undefined,
       },
     });

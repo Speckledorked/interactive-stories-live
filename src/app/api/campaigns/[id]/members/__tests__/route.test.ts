@@ -12,7 +12,7 @@ vi.mock('@/lib/db/campaignAccess', () => ({ getCampaignMembership: vi.fn() }))
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     campaignMembership: { findMany: vi.fn() },
-    character: { count: vi.fn() },
+    character: { findMany: vi.fn() },
   },
 }))
 
@@ -32,7 +32,7 @@ beforeEach(() => {
   ;(requireAuth as any).mockResolvedValue({ userId: 'u1' })
   ;(getCampaignMembership as any).mockResolvedValue({ role: 'PLAYER' })
   db.campaignMembership.findMany.mockResolvedValue([])
-  db.character.count.mockResolvedValue(0)
+  db.character.findMany.mockResolvedValue([])
 })
 
 describe('GET', () => {
@@ -50,10 +50,11 @@ describe('GET', () => {
 
   it('scopes each member\'s character count to this campaign', async () => {
     db.campaignMembership.findMany.mockResolvedValue([{ userId: 'u1', role: 'ADMIN' }])
-    db.character.count.mockResolvedValue(2)
+    db.character.findMany.mockResolvedValue([{ userId: 'u1', name: 'Wren' }, { userId: 'u2', name: 'Oda' }, { userId: 'u1', name: 'Pike' }])
     const response = await GET(req(), { params: { id: 'camp1' } })
     const body = await response.json()
-    expect(db.character.count).toHaveBeenCalledWith({ where: { userId: 'u1', campaignId: 'camp1' } })
+    expect(db.character.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { campaignId: 'camp1' } }))
     expect(body.members[0]._count.characters).toBe(2)
+    expect(body.members[0].characterName).toBe('Wren')
   })
 })

@@ -1,5 +1,6 @@
 // A player going out of a campaign, and coming back into it.
 
+import { playerName } from '@/lib/playerName'
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { NotificationService } from '@/lib/notifications/notification-service'
@@ -125,14 +126,14 @@ async function leaveScene(campaignId: string, sceneId: string, userId: string, m
 async function tellTheAdmins(campaignId: string, userId: string, successorId?: string): Promise<void> {
   try {
     const [who, campaign, admins] = await Promise.all([
-      prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true } }),
+      prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
       prisma.campaign.findUnique({ where: { id: campaignId }, select: { title: true } }),
       prisma.campaignMembership.findMany({ where: { campaignId, role: 'ADMIN' }, select: { userId: true } }),
     ])
     for (const admin of admins) {
       await NotificationService.createNotification({
         type: 'CAMPAIGN_INVITE', userId: admin.userId, campaignId, title: 'A player has left',
-        message: `${who?.name || who?.email || 'A player'} left ${campaign?.title ?? 'the campaign'}. Their character stays in the world, and is theirs again if they come back.${admin.userId === successorId ? ' They asked you to run it from here.' : ''}`,
+        message: `${playerName(who)} left ${campaign?.title ?? 'the campaign'}. Their character stays in the world, and is theirs again if they come back.${admin.userId === successorId ? ' They asked you to run it from here.' : ''}`,
         actionUrl: `/campaigns/${campaignId}?tab=members`,
       })
     }

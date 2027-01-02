@@ -11,8 +11,9 @@ import TurnTracker from '@/components/turns/TurnTracker'
 import { Button } from '@/components/ui/button'
 
 interface TurnOrderPanelProps {
-  currentScene: any
-  sceneTurnInfo: any
+  currentScene: { id: string } | null
+  /** Whether anybody has started one. The tracker reads it for itself. */
+  sceneTurnInfo: object | null
   campaignId: string
   currentUserId: string
   isHost: boolean

@@ -6,17 +6,20 @@
 
 'use client'
 
+import type { StoryCharacter } from '@/lib/game/activeScene'
 import Link from 'next/link'
 import { parseHarmState } from '@/lib/game/harm'
 import { Select } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { MapPin, UserPlus } from 'lucide-react'
 
+type Shown = Pick<StoryCharacter, 'id' | 'name'> & Partial<Pick<StoryCharacter, 'conditions' | 'currentLocation'>>
+
 interface CharacterSelectorPanelProps {
-  userCharacters: any[]
+  userCharacters: Shown[]
   selectedCharacterId: string
   onSelectCharacter: (characterId: string) => void
-  selectedCharacter: any
+  selectedCharacter: Shown | null | undefined
   onShowSnapshot: () => void
   /** Needed for the no-characters CTA below. */
   campaignId: string

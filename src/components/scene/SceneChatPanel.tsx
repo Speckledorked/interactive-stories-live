@@ -4,13 +4,15 @@
 
 'use client'
 
+import type { StoredUser } from '@/lib/clientAuth'
+import type { StoryCharacter } from '@/lib/game/activeScene'
 import ChatPanel from '@/components/chat/ChatPanel'
 
 interface SceneChatPanelProps {
-  currentScene: any
-  user: any
+  currentScene: { id: string } | null
+  user: StoredUser | null
   campaignId: string
-  userCharacters: any[]
+  userCharacters: StoryCharacter[]
 }
 
 export function SceneChatPanel({ currentScene, user, campaignId, userCharacters }: SceneChatPanelProps) {

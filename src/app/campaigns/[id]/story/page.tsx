@@ -3,25 +3,17 @@
 
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
-import { useRouter, useParams } from 'next/navigation'
+import { useState } from 'react'
+import type { StoryScene } from '@/lib/game/activeScene'
 import Link from 'next/link'
 import { PaymentNotice } from '@/components/PaymentNotice'
 import { TopUpPicker } from '@/components/TopUpPicker'
-import { authenticatedFetch, isAuthenticated, getUser, setLastCampaignId } from '@/lib/clientAuth'
-import { pusherClient } from '@/lib/pusher'
 import { truncateWithEllipsis } from '@/lib/format'
 import { acceptsPlayerActions } from '@/lib/game/sceneLifecycle'
-import type { MapData } from '@/lib/maps/map-service'
 import AILoadingState from '@/components/scene/AILoadingState'
 import SceneMoodTag, { detectSceneMood } from '@/components/scene/SceneMoodTag'
-import AITransparencyPanel, { type WorldStateChange } from '@/components/scene/AITransparencyPanel'
-import { extractWorldStateChanges, extractOutcomeAdherence, extractMoveVariety } from '@/lib/game/worldStateChanges'
-import type { AdherenceResult } from '@/lib/game/outcomeAdherence'
-import type { MoveVarietyResult } from '@/lib/game/moveVariety'
+import AITransparencyPanel from '@/components/scene/AITransparencyPanel'
 import CharacterSnapshotModal from '@/components/character/CharacterSnapshotModal'
-import { useCommandPalette } from '@/contexts/CommandPaletteContext'
-import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
 import KeyboardShortcutsModal from '@/components/KeyboardShortcutsModal'
 import SimpleXCard from '@/components/safety/SimpleXCard'
 import ReportContentModal from '@/components/safety/ReportContentModal'
@@ -50,52 +42,20 @@ import { Timeline, TimelineItem } from '@/components/ui/timeline'
 import { UI_ICONS } from '@/lib/ui/icons'
 import { HEADER_OFFSET_SUBROW } from '@/components/tavern/headerOffset'
 import { TOUCH_HEIGHT } from '@/components/ui/styles'
-import { freeCharacters, groupsByPlace, inWords, isAble, stillToAct, whereEverybodyIs, type PartyMember } from '@/lib/game/party'
-import { campaignChannel } from '@/lib/realtime/channels'
-
-// Whether `characterId` may act in `scene` — participants is null for a
-// genuinely open scene (anyone can act; membership grows dynamically as
-// people do, see scene/route.ts). scoped: true means the GM scoped this
-// scene to specific characters at creation (a Character-Focused scene, or
-// one half of a split party) — see start-scene/route.ts. Gating on
-// `characterIds.length === 0` alone used to misfire here: an open scene's
-// participants also becomes a non-empty {characterIds, userIds} object
-// the instant its first player acts, which made this return false for
-// every OTHER character from then on — they'd see "No Active Scene" and
-// start a brand-new one instead of joining the existing one, splitting
-// the party into two disconnected stories.
-//
-// `allActiveScenes` closes a real gap: a split-party/Character-Focused
-// scene can be created for a character before that character has ever
-// acted in a still-open scene (the open scene's participants stay null
-// until someone submits, so the start-scene overlap check sees nothing to
-// conflict with). Once that happens, the character is scoped into the new
-// scene AND still shown as eligible for the open one — this mirrors
-// scene/route.ts's actual submission-time "already in another active
-// scene" rejection so the UI doesn't offer an action box that would just
-// 400 on submit.
-function canParticipateInScene(scene: any, characterId: string, allActiveScenes: any[] = []): boolean {
-  const participants = scene.participants as any
-  if (!participants?.scoped) {
-    const committedElsewhere = allActiveScenes.some(other =>
-      other.id !== scene.id &&
-      (other.participants as any)?.scoped &&
-      ((other.participants as any).characterIds || []).includes(characterId)
-    )
-    return !committedElsewhere
-  }
-  return (participants.characterIds || []).includes(characterId)
-}
+import { canParticipateInScene, roster, inWords, isAble, stillToAct, whereEverybodyIs, type PartyMember } from '@/lib/game/party'
+import { useStory } from '@/components/story/useStory'
+import { useStoryActions } from '@/components/story/useStoryActions'
+import { useStoryLive } from '@/components/story/useStoryLive'
 
 // Tab label for a concurrent scene — the characters actually in it reads
 // better than a bare scene number when the party's split across several
 // scenes at once. Falls back to the scene number for an open scene with
 // no recorded participants yet (nobody's acted in it).
-function sceneTabLabel(scene: any, characters: any[]): string {
-  const characterIds = (scene.participants as any)?.characterIds as string[] | undefined
+function sceneTabLabel(scene: StoryScene, characters: PartyMember[]): string {
+  const characterIds = roster(scene).characterIds
   if (characterIds && characterIds.length > 0) {
     const names = characterIds
-      .map(id => characters.find((c: any) => c.id === id)?.name)
+      .map(id => characters.find((c) => c.id === id)?.name)
       .filter(Boolean)
     if (names.length > 0) return names.join(', ')
   }
@@ -113,45 +73,29 @@ const SUGGESTION_ICONS: Record<ActionSuggestion['kind'], React.ComponentType<{ c
   observe: Eye,
 }
 
-// Typed so a field read off the wrong level fails to compile; this was `any`
-// holding the whole response, and half the page quietly read undefined.
-interface StoryCampaign {
-  title: string
-  characters?: PartyMember[]
-  locations?: { id: string; name: string }[]
-  clocks?: any[]
-  timeline?: any[]
-  worldMeta?: { currentInGameDate?: string | null } | null
-  sceneImageGenerationEnabled?: boolean
-}
-
-const SAVED_TURN_CHECK_MS = 60_000
-
 export default function StoryPage() {
-  const router = useRouter()
-  const params = useParams()
-  const campaignId = params.id as string
+  const story = useStory()
+  useStoryLive(story)
+  const {
+    campaignId, campaign, activeScenes, resolvedScenes, userCharacters, selectedCharacterId,
+    setSelectedCharacterId, loading, error, success, activeMap, sceneWorldStateChanges, sceneImageUrls,
+    generatingImageFor, imageGenError, sceneOutcomeAdherence, sceneMoveVariety, setActiveSceneId,
+    sceneTurnInfo, resolvingMessage, turnSaved, user, isAdmin, availableScenes, currentScene, party, free,
+    placeGroups,
+  } = story
+  const {
+    actionText, setActionText, submitting, askGmText, setAskGmText, askingGm, askGmError, resolving,
+    startingScene, endingScene, regeneratingSceneId, deletingSceneId, showKeyboardShortcuts,
+    setShowKeyboardShortcuts, enablingTurnOrder, endingTurnOrder, showSceneOptions, setShowSceneOptions,
+    selectedSceneCharacters, setSelectedSceneCharacters, showInsufficientFunds, setShowInsufficientFunds,
+    insufficientFundsDetails, handleEnableTurnOrder, handleEndTurnOrder, handleSubmitAction, handleAskGm,
+    handleResolveScene, handleStartSplitPartyScenes, handleContinueStory, handleCharacterFocusedScene,
+    toggleCharacterSelection, handleEndScene, handleGenerateSceneImage, handleResetScene,
+    handleRegenerateScene, handleDeleteScene, handleResumeScene,
+  } = useStoryActions(story)
 
-  const [campaign, setCampaign] = useState<StoryCampaign | null>(null)
-  const [userRole, setUserRole] = useState<string | null>(null)
-  const [activeScenes, setActiveScenes] = useState<any[]>([])
-  const [resolvedScenes, setResolvedScenes] = useState<any[]>([])
-  const [userCharacters, setUserCharacters] = useState<any[]>([])
   const [showEarlier, setShowEarlier] = useState<Record<string, boolean>>({})
-  const [selectedCharacterId, setSelectedCharacterId] = useState<string>('')
-  const [actionText, setActionText] = useState<Record<string, string>>({})
-  const [loading, setLoading] = useState(true)
-  const [submitting, setSubmitting] = useState<Record<string, boolean>>({})
-  // Ask-the-GM: an out-of-character clarifying question, deliberately
-  // separate from the action form's state — asking a question shouldn't be
-  // blocked by having already submitted your real action for this exchange.
-  const [askGmText, setAskGmText] = useState<Record<string, string>>({})
-  const [askingGm, setAskingGm] = useState<Record<string, boolean>>({})
-  const [askGmError, setAskGmError] = useState<Record<string, string>>({})
   const [showAskGm, setShowAskGm] = useState<Record<string, boolean>>({})
-  const [resolving, setResolving] = useState(false)
-  const [error, setError] = useState('')
-  const [success, setSuccess] = useState('')
   const [expandedActions, setExpandedActions] = useState<Record<string, boolean>>({})
   // Per-scene, per-exchange collapse overrides for a scene's resolution
   // history. Absent = default (only the most recent exchange starts
@@ -159,878 +103,8 @@ export default function StoryPage() {
   // overrides rather than a full map means a brand-new exchange always
   // defaults correctly without this state needing to be seeded anywhere.
   const [expandedExchanges, setExpandedExchanges] = useState<Record<string, Record<number, boolean>>>({})
-  const [activeMap, setActiveMap] = useState<MapData | null>(null)
   const [showCharacterSnapshot, setShowCharacterSnapshot] = useState(false)
-  const [sceneWorldStateChanges, setSceneWorldStateChanges] = useState<Record<string, WorldStateChange[]>>({})
-  // #96: scene illustration. Populated two ways: on load, from each
-  // scene's sceneImage field (attached by GET /scene, since SceneImage
-  // has no Prisma relation to ride an `include` on); live, from the
-  // scene:image-ready Pusher event below for a generation kicked off
-  // while the page is open.
-  const [sceneImageUrls, setSceneImageUrls] = useState<Record<string, string>>({})
-  // Admin-only manual backfill (generate-image route) for a scene that
-  // never got — or failed to get — its automatic first-exchange image,
-  // e.g. one already open when sceneImageGenerationEnabled was turned on.
-  const [generatingImageFor, setGeneratingImageFor] = useState<Record<string, boolean>>({})
-  const [imageGenError, setImageGenError] = useState<Record<string, string>>({})
-  const [sceneOutcomeAdherence, setSceneOutcomeAdherence] = useState<Record<string, AdherenceResult>>({})
-  const [sceneMoveVariety, setSceneMoveVariety] = useState<Record<string, MoveVarietyResult>>({})
   const [expandedTransparency, setExpandedTransparency] = useState<Record<string, boolean>>({})
-  const [startingScene, setStartingScene] = useState(false)
-  const [endingScene, setEndingScene] = useState(false)
-  const [regeneratingSceneId, setRegeneratingSceneId] = useState<string | null>(null)
-  const [deletingSceneId, setDeletingSceneId] = useState<string | null>(null)
-  // Which of several genuinely concurrent scenes (a split party) the
-  // viewer is currently looking at. Falls back to the first available
-  // scene below rather than needing to be kept in sync on every
-  // load/resolve/end — a stale id from a scene that just resolved or
-  // ended simply stops matching and the fallback takes over.
-  const [activeSceneId, setActiveSceneId] = useState<string | null>(null)
-  const [showKeyboardShortcuts, setShowKeyboardShortcuts] = useState(false)
-  // Turn order — an opt-in, advisory queue layered on top of the scene's
-  // real (simultaneous) action collection; see TurnTracker's doc comment.
-  // null = no turn tracker exists for this scene (the default/only state
-  // until a player enables one).
-  const [sceneTurnInfo, setSceneTurnInfo] = useState<any>(null)
-  const [enablingTurnOrder, setEnablingTurnOrder] = useState(false)
-  const [endingTurnOrder, setEndingTurnOrder] = useState(false)
-  const [showSceneOptions, setShowSceneOptions] = useState(false)
-  const [selectedSceneCharacters, setSelectedSceneCharacters] = useState<string[]>([])
-  const [showInsufficientFunds, setShowInsufficientFunds] = useState(false)
-  const [insufficientFundsDetails, setInsufficientFundsDetails] = useState('')
-  const [resolvingMessage, setResolvingMessage] = useState('')
-  const [turnSaved, setTurnSaved] = useState(false)
-
-  const user = getUser()
-  const isAdmin = userRole === 'ADMIN'
-
-  // The scene(s) the viewer's selected character can actually act in.
-  // Picking activeScenes[0] unconditionally (the old behavior) broke down
-  // the moment more than one scene could be active at once (a split
-  // party): a player would see chat/turn-order/map for whichever scene
-  // happened to be created first, not the one their own character is in.
-  const availableScenes = useMemo(
-    () => activeScenes.filter(scene => selectedCharacterId && canParticipateInScene(scene, selectedCharacterId, activeScenes)),
-    [activeScenes, selectedCharacterId]
-  )
-  // The scene the viewer is actively looking at — the tab they picked,
-  // when they've genuinely got more than one concurrent scene available,
-  // otherwise just the one they've got.
-  const currentScene = availableScenes.find(s => s.id === activeSceneId) ?? availableScenes[0] ?? null
-
-  // Two or more groups means the party is apart. Nothing splits it on its
-  // own: the table chooses to.
-  const party = useMemo(() => campaign?.characters ?? [], [campaign])
-  const free = useMemo(() => freeCharacters(party, activeScenes), [party, activeScenes])
-  const placeGroups = useMemo(() => groupsByPlace(free), [free])
-
-  // Command palette context
-  const { setContext, registerAction } = useCommandPalette()
-
-  useEffect(() => {
-    if (!isAuthenticated()) {
-      router.push('/login')
-      return
-    }
-
-    loadData()
-  }, [campaignId])
-
-  const loadData = async () => {
-    try {
-      // Load campaign data
-      const campResponse = await authenticatedFetch(`/api/campaigns/${campaignId}`)
-      if (!campResponse.ok) throw new Error('Failed to load campaign')
-      const campData = await campResponse.json()
-      if (campData.campaign?.characters) {
-        // Nobody plays them any more, so no scene or turn order can need them.
-        campData.campaign.characters = campData.campaign.characters.filter((c: any) => !c.away)
-      }
-      setCampaign(campData.campaign)
-      setUserRole(campData.userRole)
-      setLastCampaignId(campaignId)
-
-      // Load active scenes
-      const sceneResponse = await authenticatedFetch(`/api/campaigns/${campaignId}/scene`)
-      if (!sceneResponse.ok) throw new Error('Failed to load scenes')
-      const sceneData = await sceneResponse.json()
-      setActiveScenes(sceneData.scenes || [])
-      setTurnSaved(Boolean(sceneData.turnSaved))
-      const loadedImages: Record<string, string> = {}
-      for (const s of sceneData.scenes || []) {
-        if (s.sceneImage?.status === 'COMPLETED' && s.sceneImage?.imageUrl) {
-          loadedImages[s.id] = s.sceneImage.imageUrl
-        }
-      }
-      if (Object.keys(loadedImages).length > 0) {
-        setSceneImageUrls(prev => ({ ...loadedImages, ...prev }))
-      }
-
-      // Load all scenes to find resolved ones
-      try {
-        const allScenesResponse = await authenticatedFetch(`/api/campaigns/${campaignId}/scenes`)
-        if (allScenesResponse.ok) {
-          const allScenesData = await allScenesResponse.json()
-          const resolved = allScenesData.scenes?.filter((s: any) => s.status === 'RESOLVED') || []
-          setResolvedScenes(resolved)
-        }
-      } catch (err) {
-        console.error('Failed to load resolved scenes:', err)
-        // Not critical - continue without resolved scenes
-      }
-
-      // Load world state changes for scenes
-      const changesMap: Record<string, WorldStateChange[]> = {}
-      const adherenceMap: Record<string, AdherenceResult> = {}
-      const moveVarietyMap: Record<string, MoveVarietyResult> = {}
-      for (const scene of sceneData.scenes || []) {
-        // Shape lives in one place (world-state-tracker) rather than being
-        // hand-read out of an untyped Json blob here.
-        const sceneChanges = extractWorldStateChanges(scene.consequences)
-        if (sceneChanges.length > 0) {
-          changesMap[scene.id] = sceneChanges
-        }
-        const adherence = extractOutcomeAdherence(scene.consequences)
-        if (adherence) {
-          adherenceMap[scene.id] = adherence
-        }
-        const moveVariety = extractMoveVariety(scene.consequences)
-        if (moveVariety) {
-          moveVarietyMap[scene.id] = moveVariety
-        }
-      }
-      setSceneWorldStateChanges(changesMap)
-      setSceneOutcomeAdherence(adherenceMap)
-      setSceneMoveVariety(moveVarietyMap)
-
-      // Get user's characters
-      const userChars = campData.campaign?.characters?.filter(
-        (c: any) => c.userId === user?.id
-      ) || []
-      setUserCharacters(userChars)
-      if (userChars.length > 0 && !selectedCharacterId) {
-        setSelectedCharacterId(userChars[0].id)
-      }
-
-      // Load active map
-      try {
-        const mapResponse = await authenticatedFetch(`/api/campaigns/${campaignId}/maps/active`)
-        if (mapResponse.ok) {
-          const mapData = await mapResponse.json()
-          setActiveMap(mapData.map)
-        }
-      } catch (mapErr) {
-        // Map loading is optional, don't fail the whole page
-        console.error('Failed to load map:', mapErr)
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load data')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  // Asking is also what sends a saved turn on its way.
-  useEffect(() => {
-    if (!turnSaved) return
-    const again = setInterval(loadData, SAVED_TURN_CHECK_MS)
-    return () => clearInterval(again)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only while one is waiting
-  }, [turnSaved])
-
-  const loadTurnInfo = async (sceneId: string) => {
-    try {
-      const response = await authenticatedFetch(`/api/campaigns/${campaignId}/turns?sceneId=${sceneId}`)
-      if (response.ok) {
-        const json = await response.json()
-        setSceneTurnInfo(json.turnInfo)
-      }
-    } catch {
-      // Non-critical — the "Enable turn order" prompt just won't reflect
-      // an already-active tracker until the next Pusher update or reload.
-    }
-  }
-
-  useEffect(() => {
-    if (currentScene?.id) {
-      loadTurnInfo(currentScene.id)
-    } else {
-      setSceneTurnInfo(null)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentScene?.id])
-
-  const handleEnableTurnOrder = async () => {
-    if (!currentScene?.id) return
-    setEnablingTurnOrder(true)
-    try {
-      const participants = (campaign?.characters || [])
-        .filter((c: any) => c.isAlive !== false)
-        .map((c: any) => ({ userId: c.userId, characterId: c.id, name: c.name }))
-
-      if (participants.length === 0) {
-        setError('No characters to put in turn order yet.')
-        return
-      }
-
-      const response = await authenticatedFetch(`/api/campaigns/${campaignId}/turns`, {
-        method: 'POST',
-        body: JSON.stringify({ action: 'initialize', sceneId: currentScene.id, participants }),
-      })
-
-      if (response.ok) {
-        await loadTurnInfo(currentScene.id)
-      } else {
-        const data = await response.json()
-        setError(data.error || 'Failed to enable turn order')
-      }
-    } catch {
-      setError('Failed to enable turn order')
-    } finally {
-      setEnablingTurnOrder(false)
-    }
-  }
-
-  const handleEndTurnOrder = async () => {
-    if (!currentScene?.id) return
-    setEndingTurnOrder(true)
-    try {
-      const response = await authenticatedFetch(
-        `/api/campaigns/${campaignId}/turns?sceneId=${currentScene.id}`,
-        { method: 'DELETE' }
-      )
-      if (response.ok) {
-        setSceneTurnInfo(null)
-      }
-    } finally {
-      setEndingTurnOrder(false)
-    }
-  }
-
-  // Pusher realtime subscriptions
-  useEffect(() => {
-    // Check if Pusher is configured
-    if (!pusherClient) {
-      console.warn('Pusher not configured - falling back to polling for updates.')
-      return
-    }
-
-    // Subscribe to the campaign channel
-    const channel = pusherClient.subscribe(campaignChannel(campaignId))
-
-    // Listen for new actions
-    channel.bind('action:created', (data: any) => {
-      console.log('New action created:', data)
-      // Refresh data so actions list stays up to date
-      loadData()
-    })
-
-    // Listen for ask-the-GM clarifications — shared with the whole party,
-    // the same "said out loud at the table" visibility a real question has.
-    channel.bind('gm:clarification', (data: any) => {
-      console.log('GM clarification:', data)
-      loadData()
-    })
-
-    // Turn order updates — null means a player just ended tracking for the
-    // scene (hides the widget); otherwise the fresh turn state for
-    // whichever scene is active. Also drives whether the "Enable turn
-    // order" prompt shows at all, so every connected client agrees on
-    // whether tracking is on for this scene without a page reload.
-    channel.bind('turn-update', (data: any) => {
-      setSceneTurnInfo(data)
-    })
-
-    // Listen for scene resolution starting
-    channel.bind('scene:resolving', (data: any) => {
-      console.log('Scene resolving:', data)
-      setResolvingMessage(data.message || 'MythOS is processing your actions...')
-      setError('') // Clear any previous errors
-      // Refresh to show RESOLVING status
-      loadData()
-    })
-
-    // Listen for scene resolutions
-    channel.bind('scene:resolved', (data: any) => {
-      console.log('Scene resolved:', data)
-      setResolvingMessage('') // Clear resolving message
-      setSuccess('')
-      // Refresh data so scene resolution appears
-      loadData()
-    })
-
-    // MythOS cannot answer yet, so the turn waits
-    channel.bind('scene:turn-saved', () => {
-      setResolvingMessage('')
-      setSuccess('')
-      setTurnSaved(true)
-      loadData()
-    })
-
-    // Listen for resolution failures
-    channel.bind('scene:resolution-failed', (data: any) => {
-      console.error('Scene resolution failed:', data)
-      setResolvingMessage('') // Clear resolving message
-      const isTimeout = data.error?.includes('timeout') || data.errorType === 'TimeoutError'
-      const message = isTimeout
-        ? `MythOS took too long to respond. This can happen during high load. The scene is ready to try again.`
-        : `Scene resolution encountered an issue: ${data.error}. The scene is ready to try again.`
-      setError(message)
-      loadData()
-    })
-
-    // Listen for a completed scene illustration (#96) — arrives well after
-    // scene:resolved since it runs in its own worker invocation; patches
-    // the image in directly rather than a full loadData() refetch, since
-    // this is the one piece of scene state this page doesn't otherwise
-    // reload for.
-    channel.bind('scene:image-ready', (data: any) => {
-      console.log('Scene image ready:', data)
-      if (data.sceneId && data.imageUrl) {
-        setSceneImageUrls(prev => ({ ...prev, [data.sceneId]: data.imageUrl }))
-        setGeneratingImageFor(prev => (prev[data.sceneId] ? { ...prev, [data.sceneId]: false } : prev))
-      }
-    })
-
-    // Listen for scene resets
-    channel.bind('scene:reset', (data: any) => {
-      console.log('Scene reset:', data)
-      loadData()
-    })
-
-    // Listen for a regenerated scene intro
-    channel.bind('scene:regenerated', (data: any) => {
-      console.log('Scene intro regenerated:', data)
-      loadData()
-    })
-
-    // Listen for a deleted scene
-    channel.bind('scene:deleted', (data: any) => {
-      console.log('Scene deleted:', data)
-      loadData()
-    })
-
-    // Listen for clock updates
-    channel.bind('clock:updated', (data: any) => {
-      console.log('Clock updated:', data)
-      // Reload to get latest clock state
-      loadData()
-    })
-
-    channel.bind('clock:ticked', (data: any) => {
-      console.log('Clock ticked:', data)
-      // Reload to update clock progress
-      loadData()
-    })
-
-    // Listen for map updates (#291: map generation is now an async job —
-    // the completion event carries only a mapId, same minimal-payload
-    // convention scene:image-ready uses, so the client refetches the full
-    // map rather than expecting the broadcast to carry it).
-    channel.bind('map:ready', async (data: any) => {
-      console.log('Map generated:', data)
-      try {
-        const mapResponse = await authenticatedFetch(`/api/campaigns/${campaignId}/maps/active`)
-        if (mapResponse.ok) {
-          const mapData = await mapResponse.json()
-          setActiveMap(mapData.map)
-        }
-      } catch (mapErr) {
-        console.error('Failed to refresh map after generation:', mapErr)
-      }
-    })
-
-    // NOTE (#412): the ai-character-moved / ai-element-added /
-    // ai-element-removed listeners lived here, each triggering a full
-    // loadData(). Nothing ever published them — AIVisualService's
-    // token-movement methods were their only producers and had zero
-    // callers themselves — so they were three subscriptions to an event
-    // stream that did not exist. Removed with the producers.
-
-    // Safety pause (X-Card). The safety service has always published these
-    // and nothing has ever listened, so hitting the X-Card stopped the
-    // scene on the server while every other player's screen carried on as
-    // though nothing had happened — they kept writing into a scene that
-    // could no longer accept anything, and found out only when submission
-    // failed. Of everything on this channel, this is the event that most
-    // needs to land immediately.
-    channel.bind('scene:paused', (data: any) => {
-      console.log('Scene paused for a safety check-in:', data)
-      setResolvingMessage('')
-      setError('')
-      loadData()
-    })
-
-    channel.bind('scene:resumed', (data: any) => {
-      console.log('Scene resumed:', data)
-      setError('')
-      loadData()
-    })
-
-    // Scene ended by the GM — also published and never listened for, so
-    // the table sat on a finished scene until someone reloaded.
-    channel.bind('scene:ended', (data: any) => {
-      console.log('Scene ended:', data)
-      setResolvingMessage('')
-      setSuccess('')
-      loadData()
-    })
-
-    // Cleanup on unmount
-    return () => {
-      if (pusherClient) {
-        pusherClient.unsubscribe(campaignChannel(campaignId))
-      }
-    }
-  }, [campaignId])
-
-  // Fallback polling when Pusher is not configured or scene is resolving
-  useEffect(() => {
-    const hasResolvingScene = activeScenes.some(scene => scene.status === 'RESOLVING')
-    const hasActiveScene = activeScenes.some(scene => scene.status === 'AWAITING_ACTIONS' || scene.status === 'RESOLVING')
-    // Always poll when resolving; poll every 10s as a safety net when Pusher may miss events
-    const shouldPoll = hasResolvingScene || !pusherClient || hasActiveScene
-
-    if (!shouldPoll) {
-      return
-    }
-
-    // Poll every 3 seconds when a scene is resolving, 10 seconds otherwise
-    const pollInterval = hasResolvingScene ? 3000 : 10000
-
-    const pollTimer = setInterval(() => {
-      // Silently poll for updates
-      loadData()
-    }, pollInterval)
-
-    return () => {
-      clearInterval(pollTimer)
-    }
-  }, [campaignId, activeScenes, pusherClient])
-
-  // Set command palette context
-  useEffect(() => {
-    setContext({ campaignId, sceneId: currentScene?.id })
-  }, [campaignId, currentScene?.id, setContext])
-
-  // Register command palette actions
-  useEffect(() => {
-    registerAction('submit-action', () => {
-      const firstScene = activeScenes[0]
-      if (firstScene) {
-        const formEvent = new Event('submit') as any
-        handleSubmitAction(formEvent, firstScene.id)
-      }
-    })
-
-    registerAction('resolve-exchange', () => {
-      if (currentScene) handleResolveScene(currentScene.id)
-    })
-
-    registerAction('end-scene', () => {
-      if (currentScene) handleEndScene(currentScene.id)
-    })
-
-    registerAction('create-character', () => {
-      router.push(`/campaigns/${campaignId}`)
-    })
-
-    registerAction('show-shortcuts', () => {
-      setShowKeyboardShortcuts(true)
-    })
-  }, [activeScenes, currentScene, registerAction, campaignId, router])
-
-  // Keyboard shortcuts
-  useKeyboardShortcuts({
-    campaignId,
-    onSubmitAction: () => {
-      const firstScene = activeScenes[0]
-      if (firstScene && selectedCharacterId && actionText[firstScene.id]?.trim()) {
-        const formEvent = { preventDefault: () => {} } as React.FormEvent
-        handleSubmitAction(formEvent, firstScene.id)
-      }
-    },
-    onResolveExchange: () => {
-      // Force-resolve is a host-only rescue tool; normal resolution
-      // fires automatically once everyone has acted.
-      if (currentScene && isAdmin) handleResolveScene(currentScene.id)
-    },
-    onEndScene: () => {
-      // Any player — story pacing belongs to the table, not a human GM.
-      if (currentScene) handleEndScene(currentScene.id)
-    },
-    onStartScene: () => {
-      handleStartNewScene()
-    },
-    onShowShortcuts: () => {
-      setShowKeyboardShortcuts(true)
-    }
-  })
-
-  const handleSubmitAction = async (e: React.FormEvent, sceneId: string) => {
-    e.preventDefault()
-    if (!sceneId || !selectedCharacterId || !actionText[sceneId]?.trim()) return
-
-    setSubmitting(prev => ({ ...prev, [sceneId]: true }))
-    setError('')
-    setSuccess('')
-
-    try {
-      const response = await authenticatedFetch(`/api/campaigns/${campaignId}/scene`, {
-        method: 'POST',
-        body: JSON.stringify({
-          sceneId,
-          characterId: selectedCharacterId,
-          actionText: actionText[sceneId].trim()
-        })
-      })
-
-      if (!response.ok) {
-        const data = await response.json()
-        if (response.status === 402) {
-          setInsufficientFundsDetails(data.details || 'You need to add funds to take this turn.')
-          setShowInsufficientFunds(true)
-          return
-        }
-        throw new Error(data.error || 'Failed to submit action')
-      }
-
-      setSuccess('Action submitted! The scene will auto-resolve once everyone has acted.')
-      setActionText(prev => ({ ...prev, [sceneId]: '' }))
-      await loadData() // Reload to show new action
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to submit action')
-    } finally {
-      setSubmitting(prev => ({ ...prev, [sceneId]: false }))
-    }
-  }
-
-  // Ask-the-GM: an out-of-character clarifying question. Deliberately a
-  // separate endpoint from handleSubmitAction — this never creates a
-  // PlayerAction, never rolls dice, never counts toward the exchange.
-  const handleAskGm = async (e: React.FormEvent, sceneId: string) => {
-    e.preventDefault()
-    const question = askGmText[sceneId]?.trim()
-    if (!question || !selectedCharacterId) return
-
-    setAskingGm(prev => ({ ...prev, [sceneId]: true }))
-    setAskGmError(prev => ({ ...prev, [sceneId]: '' }))
-
-    try {
-      const response = await authenticatedFetch(`/api/campaigns/${campaignId}/scene/ask-gm`, {
-        method: 'POST',
-        body: JSON.stringify({ sceneId, characterId: selectedCharacterId, question })
-      })
-
-      if (!response.ok) {
-        const data = await response.json()
-        throw new Error(data.error || 'Failed to ask the GM')
-      }
-
-      setAskGmText(prev => ({ ...prev, [sceneId]: '' }))
-      await loadData() // Reload to show the new clarification
-    } catch (err) {
-      setAskGmError(prev => ({ ...prev, [sceneId]: err instanceof Error ? err.message : 'Failed to ask the GM' }))
-    } finally {
-      setAskingGm(prev => ({ ...prev, [sceneId]: false }))
-    }
-  }
-
-  const handleResolveScene = async (sceneId?: string) => {
-    const targetSceneId = sceneId || currentScene?.id
-    if (!targetSceneId) return
-
-    setResolving(true)
-    setError('')
-    setSuccess('')
-
-    try {
-      const response = await authenticatedFetch(
-        `/api/campaigns/${campaignId}/resolve-scene`,
-        {
-          method: 'POST',
-          body: JSON.stringify({ sceneId: targetSceneId })
-        }
-      )
-
-      if (!response.ok) {
-        const data = await response.json()
-        throw new Error(data.error || 'Failed to resolve scene')
-      }
-
-      setSuccess('Resolution started — MythOS is writing. Results will appear here shortly.')
-      await loadData()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to resolve scene')
-    } finally {
-      setResolving(false)
-    }
-  }
-
-  const handleStartNewScene = async (characterIds?: string[]) => {
-    setError('')
-    setSuccess('')
-    setStartingScene(true)
-
-    try {
-      const response = await authenticatedFetch(
-        `/api/campaigns/${campaignId}/start-scene`,
-        {
-          method: 'POST',
-          body: JSON.stringify({ characterIds })
-        }
-      )
-
-      if (!response.ok) {
-        const data = await response.json()
-        if (response.status === 402) {
-          setInsufficientFundsDetails(data.details || 'You need to add funds to start a scene.')
-          setShowInsufficientFunds(true)
-          return
-        }
-        throw new Error(data.error || 'Failed to start scene')
-      }
-
-      setSuccess('New scene started!')
-      setShowSceneOptions(false)
-      setSelectedSceneCharacters([])
-      await loadData()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to start scene')
-    } finally {
-      setStartingScene(false)
-    }
-  }
-
-  // One scene per place. The groups never overlap, so these cannot conflict
-  // with each other or with start-scene's own check.
-  const handleStartSplitPartyScenes = async () => {
-    setError('')
-    setSuccess('')
-    setStartingScene(true)
-    try {
-      for (const { characters } of placeGroups) {
-        const response = await authenticatedFetch(
-          `/api/campaigns/${campaignId}/start-scene`,
-          {
-            method: 'POST',
-            body: JSON.stringify({ characterIds: characters.map((c) => c.id) })
-          }
-        )
-        if (!response.ok) {
-          const data = await response.json()
-          if (response.status === 402) {
-            setInsufficientFundsDetails(data.details || 'You need to add funds to start a scene.')
-            setShowInsufficientFunds(true)
-            return
-          }
-          throw new Error(data.error || 'Failed to start a scene')
-        }
-      }
-      setSuccess('Each place now has its own scene.')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to start the scenes')
-    } finally {
-      // Even when one fails: the ones before it have started.
-      await loadData()
-      setStartingScene(false)
-    }
-  }
-
-  const handleContinueStory = () => {
-    handleStartNewScene() // No character IDs - AI chooses based on story flow
-  }
-
-  const handleCharacterFocusedScene = () => {
-    if (selectedSceneCharacters.length === 0) {
-      setError('Please select at least one character')
-      return
-    }
-    handleStartNewScene(selectedSceneCharacters)
-  }
-
-  const toggleCharacterSelection = (characterId: string) => {
-    setSelectedSceneCharacters(prev =>
-      prev.includes(characterId)
-        ? prev.filter(id => id !== characterId)
-        : [...prev, characterId]
-    )
-  }
-
-  const handleEndScene = async (sceneId: string) => {
-    setError('')
-    setSuccess('')
-    setEndingScene(true)
-
-    try {
-      const response = await authenticatedFetch(
-        `/api/campaigns/${campaignId}/end-scene`,
-        {
-          method: 'POST',
-          body: JSON.stringify({ sceneId })
-        }
-      )
-
-      if (!response.ok) {
-        const data = await response.json()
-        if (response.status === 402) {
-          setInsufficientFundsDetails(data.details || 'You need to add funds to end this scene.')
-          setShowInsufficientFunds(true)
-          return
-        }
-        throw new Error(data.error || 'Failed to end scene')
-      }
-
-      const { ended } = await response.json()
-      setSuccess(ended ? 'Scene ended!' : 'MythOS is writing how the scene ends. It closes once that is told.')
-      await loadData()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to end scene')
-    } finally {
-      setEndingScene(false)
-    }
-  }
-
-  // Admin-only manual backfill for a scene that never got — or failed to
-  // get — its automatic first-exchange image (e.g. one already open when
-  // sceneImageGenerationEnabled was turned on). Relies on the existing
-  // scene:image-ready Pusher listener to pick up a success; on a server-
-  // side failure there is no equivalent push event, so a bounded timeout
-  // clears the "Generating…" state instead of hanging forever — the same
-  // stuck-button bug already found and fixed once this session for the
-  // campaign hero image, not worth reintroducing here.
-  const handleGenerateSceneImage = async (sceneId: string) => {
-    setImageGenError(prev => ({ ...prev, [sceneId]: '' }))
-    setGeneratingImageFor(prev => ({ ...prev, [sceneId]: true }))
-    try {
-      const response = await authenticatedFetch(
-        `/api/campaigns/${campaignId}/scenes/${sceneId}/generate-image`,
-        { method: 'POST' }
-      )
-      if (!response.ok) {
-        const data = await response.json()
-        throw new Error(data.error || 'Failed to start scene image generation')
-      }
-      setTimeout(() => {
-        setGeneratingImageFor(prev => {
-          if (!prev[sceneId]) return prev
-          setImageGenError(errPrev => ({ ...errPrev, [sceneId]: 'Still processing — refresh in a bit to check.' }))
-          return { ...prev, [sceneId]: false }
-        })
-      }, 60000)
-    } catch (err) {
-      setImageGenError(prev => ({ ...prev, [sceneId]: err instanceof Error ? err.message : 'Failed to start scene image generation' }))
-      setGeneratingImageFor(prev => ({ ...prev, [sceneId]: false }))
-    }
-  }
-
-  const handleResetScene = async (sceneId: string) => {
-    if (!confirm('Are you sure you want to reset this stuck scene? This will set it back to AWAITING_ACTIONS state.')) {
-      return
-    }
-
-    setError('')
-    setSuccess('')
-
-    try {
-      const response = await authenticatedFetch(
-        `/api/campaigns/${campaignId}/scenes/${sceneId}/reset`,
-        {
-          method: 'POST'
-        }
-      )
-
-      if (!response.ok) {
-        const data = await response.json()
-        throw new Error(data.error || 'Failed to reset scene')
-      }
-
-      setSuccess('Scene has been reset! You can now try resolving again.')
-      await loadData()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to reset scene')
-    }
-  }
-
-  const handleRegenerateScene = async (sceneId: string) => {
-    if (!confirm('Regenerate this scene\'s opening? This replaces the current text — only available before anyone has acted.')) {
-      return
-    }
-
-    setError('')
-    setSuccess('')
-    setRegeneratingSceneId(sceneId)
-
-    try {
-      const response = await authenticatedFetch(
-        `/api/campaigns/${campaignId}/scenes/${sceneId}/regenerate-intro`,
-        { method: 'POST' }
-      )
-
-      if (!response.ok) {
-        const data = await response.json()
-        throw new Error(data.error || 'Failed to regenerate scene')
-      }
-
-      setSuccess('Scene regenerated.')
-      await loadData()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to regenerate scene')
-    } finally {
-      setRegeneratingSceneId(null)
-    }
-  }
-
-  const handleDeleteScene = async (sceneId: string) => {
-    if (!confirm('Permanently delete this scene? This cannot be undone. Anything that already happened in it (stat changes, world effects, log entries) stays in the campaign — only the scene itself goes away.')) {
-      return
-    }
-
-    setError('')
-    setSuccess('')
-    setDeletingSceneId(sceneId)
-
-    try {
-      const response = await authenticatedFetch(
-        `/api/campaigns/${campaignId}/scenes/${sceneId}`,
-        { method: 'DELETE' }
-      )
-
-      if (!response.ok) {
-        const data = await response.json()
-        throw new Error(data.error || 'Failed to delete scene')
-      }
-
-      setSuccess('Scene deleted.')
-      await loadData()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete scene')
-    } finally {
-      setDeletingSceneId(null)
-    }
-  }
-
-  const handleResumeScene = async (sceneId: string) => {
-    setError('')
-    setSuccess('')
-
-    try {
-      const response = await authenticatedFetch(
-        `/api/campaigns/${campaignId}/scenes/${sceneId}/resume`,
-        { method: 'POST' }
-      )
-
-      if (!response.ok) {
-        const data = await response.json()
-        throw new Error(data.error || 'Failed to resume scene')
-      }
-
-      setSuccess('Scene resumed.')
-      await loadData()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to resume scene')
-    }
-  }
 
   if (loading) {
     return (
@@ -1046,20 +120,20 @@ export default function StoryPage() {
   const selectedCharacter = userCharacters.find(c => c.id === selectedCharacterId)
 
   // Helper to check if user has already submitted action in the current exchange
-  const hasUserSubmitted = (scene: any) => {
+  const hasUserSubmitted = (scene: StoryScene) => {
     // currentExchange is 0 on a scene's first-ever exchange — `|| 1` here
     // would coerce that real 0 into 1 and could wrongly match a stale
     // action, permanently showing "already submitted" (see the matching
     // fix in exchange-manager.ts).
     const currentExchange = scene.currentExchange ?? 0
-    return scene.playerActions?.some((action: any) =>
+    return scene.playerActions?.some((action) =>
       action.userId === user?.id &&
       action.characterId === selectedCharacterId &&
       action.exchangeNumber === currentExchange
     )
   }
 
-  const getCurrentStageText = (scene: any) => {
+  const getCurrentStageText = (scene: StoryScene) => {
     // Only show intro text here - resolutions are displayed in the dedicated resolutions section
     return scene.sceneIntroText
   }
@@ -1464,7 +538,7 @@ export default function StoryPage() {
                       </button>
                       {expandedActions[scene.id] && (
                         <div className="space-y-3 mt-4">
-                          {scene.playerActions.map((action: any) => (
+                          {scene.playerActions.map((action) => (
                             <div key={action.id} className="bg-myth-surface-sunken rounded-lg p-4">
                               <div className="flex items-start justify-between mb-2">
                                 <span className="font-medium text-myth-ink">
@@ -1610,11 +684,11 @@ export default function StoryPage() {
                         <div className="mt-4 space-y-3">
                           {scene.gmClarifications && scene.gmClarifications.length > 0 && (
                             <div className="space-y-2">
-                              {scene.gmClarifications.map((c: any) => (
+                              {scene.gmClarifications.map((c) => (
                                 <div key={c.id} className="bg-myth-surface-sunken rounded-lg p-3 text-sm">
                                   <p className="text-myth-ink-muted">
                                     <span className="text-xs uppercase tracking-wide text-myth-ink-faint mr-1.5">[OOC]</span>
-                                    <span className="font-medium">{c.characterName || c.character?.name}</span>
+                                    <span className="font-medium">{c.character?.name}</span>
                                     {' asks: '}
                                     <span className="text-myth-ink-muted">{c.question}</span>
                                   </p>
@@ -1824,7 +898,7 @@ export default function StoryPage() {
                               <div className="flex-1">
                                 <div className="font-medium text-myth-ink">{character.name}</div>
                                 <div className="text-xs text-myth-ink-muted truncate">
-                                  {character.concept || character.description}
+                                  {character.description}
                                 </div>
                               </div>
                             </label>

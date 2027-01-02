@@ -4,7 +4,8 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { requireAuth } from '@/lib/auth'
+import { requireAuth, revokeAllSessions, createAccessToken, setSessionCookies } from '@/lib/auth'
+import { mintRefreshToken } from '@/lib/refreshToken'
 import { ErrorResponse } from '@/types/api'
 import { hashPassword, verifyPassword } from '@/lib/password'
 import { handleRouteError } from '@/lib/api/errors'
@@ -74,10 +75,22 @@ export async function POST(request: NextRequest) {
       }
     })
 
-    return NextResponse.json({
+    // Other browsers lose their sessions. This browser gets a fresh pair
+    // of cookies minted at the new tokenVersion, so the person who just
+    // changed the password stays signed in here.
+    const tokenVersion = await revokeAllSessions(tokenUser.userId)
+    const accessToken = createAccessToken({
+      userId: tokenUser.userId,
+      email: tokenUser.email,
+      tokenVersion,
+    })
+    const refresh = await mintRefreshToken(tokenUser.userId)
+
+    const response = NextResponse.json({
       success: true,
       message: 'Password updated successfully'
     })
+    return setSessionCookies(response, accessToken, refresh.token)
   } catch (error) {
     return handleRouteError(error, 'Change password error', 'Internal server error')
   }

@@ -22,6 +22,20 @@ vi.mock('@/lib/lore/loreQueue', () => ({
 vi.mock('@/lib/prisma', () => ({
   prisma: { loreImportJob: { findMany: vi.fn(), create: vi.fn() } },
 }))
+vi.mock('@/lib/safeOutboundUrl', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/safeOutboundUrl')>('@/lib/safeOutboundUrl')
+  return {
+    ...actual,
+    assertPublicHttpsUrl: vi.fn(async (raw: string) => {
+      const url = new URL(raw)
+      if (url.protocol !== 'https:') throw new actual.UnsafeOutboundUrlError('URL must use https')
+      if (url.hostname === '127.0.0.1' || url.hostname === '169.254.169.254') {
+        throw new actual.UnsafeOutboundUrlError('URL host is not a public address')
+      }
+      return url
+    }),
+  }
+})
 
 import { getUser } from '@/lib/auth'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
@@ -104,6 +118,20 @@ describe('POST', () => {
   it('requires a valid URL for URL/WIKI sources', async () => {
     const response = await POST(postRequest({ sourceType: 'URL', sourceUrl: 'not-a-url' }), { params: { id: 'camp1' } })
     expect(response.status).toBe(400)
+  })
+
+  it('rejects an http lore URL', async () => {
+    const response = await POST(postRequest({ sourceType: 'URL', sourceUrl: 'http://example.com/lore' }), { params: { id: 'camp1' } })
+    expect(response.status).toBe(400)
+    expect(db.loreImportJob.create).not.toHaveBeenCalled()
+  })
+
+  it('rejects a lore URL aimed at a private or metadata host', async () => {
+    const loopback = await POST(postRequest({ sourceType: 'WIKI', sourceUrl: 'https://127.0.0.1/wiki' }), { params: { id: 'camp1' } })
+    expect(loopback.status).toBe(400)
+    const metadata = await POST(postRequest({ sourceType: 'URL', sourceUrl: 'https://169.254.169.254/' }), { params: { id: 'camp1' } })
+    expect(metadata.status).toBe(400)
+    expect(db.loreImportJob.create).not.toHaveBeenCalled()
   })
 
   it('ignores excludeCategories for a non-WIKI source', async () => {

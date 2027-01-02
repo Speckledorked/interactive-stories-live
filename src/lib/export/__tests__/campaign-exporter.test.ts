@@ -8,8 +8,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('@/lib/prisma', () => ({
   prisma: {
-    campaign: { create: vi.fn() },
+    campaign: { create: vi.fn(), findUnique: vi.fn() },
     move: { create: vi.fn() },
+    message: { findMany: vi.fn() },
+    playerNote: { findMany: vi.fn() },
   },
 }));
 
@@ -68,5 +70,61 @@ describe('CampaignExporter.importCampaign — moves', () => {
 
     const written = vi.mocked(prisma.move.create).mock.calls[0][0].data as any;
     expect(written.outcomes).toEqual(outcomes);
+  });
+});
+
+describe('CampaignExporter.exportCampaign — notes and whispers', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(prisma.campaign.findUnique).mockResolvedValue({
+      id: 'camp1',
+      title: 'Test',
+      memberships: [],
+    } as any);
+    vi.mocked(prisma.message.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.playerNote.findMany).mockResolvedValue([]);
+  });
+
+  const onlyChat = {
+    includeCharacters: false,
+    includeScenes: false,
+    includeTimeline: false,
+    includeMessages: true,
+    includeNotes: true,
+    includeNPCs: false,
+    includeFactions: false,
+    includeClocks: false,
+    includeMoves: false,
+    includeWorldMeta: false,
+  };
+
+  it('exports only the caller\'s private notes, plus shared and GM notes', async () => {
+    await CampaignExporter.exportCampaign('camp1', 'player1', onlyChat);
+
+    expect(prisma.playerNote.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        campaignId: 'camp1',
+        OR: [
+          { authorId: 'player1', visibility: 'PRIVATE' },
+          { visibility: 'SHARED' },
+          { visibility: 'GM' },
+        ],
+      },
+    }));
+  });
+
+  it('exports only whispers the caller sent or received', async () => {
+    await CampaignExporter.exportCampaign('camp1', 'player1', onlyChat);
+
+    expect(prisma.message.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        campaignId: 'camp1',
+        OR: [
+          { targetUserId: null },
+          { targetUserId: 'player1' },
+          { authorId: 'player1' },
+        ],
+      },
+    }));
   });
 });

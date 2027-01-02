@@ -10,6 +10,7 @@ import { getUser } from '@/lib/auth'
 import { LORE_IMPORT_LIMIT, checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { kickLoreImportJob, recoverStaleLoreJobs } from '@/lib/lore/loreQueue'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
+import { assertPublicHttpsUrl, UnsafeOutboundUrlError } from '@/lib/safeOutboundUrl'
 
 const MAX_PASTE_CHARS = 200_000
 
@@ -110,9 +111,12 @@ export async function POST(
     } else {
       const urlCandidate = typeof body?.sourceUrl === 'string' ? body.sourceUrl.trim() : ''
       try {
-        new URL(urlCandidate)
-      } catch {
-        return NextResponse.json({ error: 'A valid sourceUrl is required' }, { status: 400 })
+        await assertPublicHttpsUrl(urlCandidate)
+      } catch (error) {
+        const message = error instanceof UnsafeOutboundUrlError
+          ? error.message
+          : 'A valid https sourceUrl is required'
+        return NextResponse.json({ error: message }, { status: 400 })
       }
       sourceUrl = urlCandidate
     }

@@ -13,6 +13,18 @@ vi.mock('@/lib/lore/mediaWikiClient', () => ({
   detectApiBase: vi.fn(),
   listCategories: vi.fn(),
 }))
+vi.mock('@/lib/safeOutboundUrl', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/safeOutboundUrl')>('@/lib/safeOutboundUrl')
+  return {
+    ...actual,
+    assertPublicHttpsUrl: vi.fn(async (raw: string) => {
+      const url = new URL(raw)
+      if (url.protocol !== 'https:') throw new actual.UnsafeOutboundUrlError('URL must use https')
+      if (url.hostname === '127.0.0.1') throw new actual.UnsafeOutboundUrlError('URL host is not a public address')
+      return url
+    }),
+  }
+})
 
 import { getUser } from '@/lib/auth'
 import { requireCampaignAdmin } from '@/lib/db/campaignAccess'
@@ -50,6 +62,12 @@ describe('GET', () => {
   it('rejects a malformed URL', async () => {
     const response = await GET(req('?url=not-a-url'), { params: { id: 'camp1' } })
     expect(response.status).toBe(400)
+  })
+
+  it('rejects a private wiki URL before asking the wiki', async () => {
+    const response = await GET(req('?url=https://127.0.0.1/wiki'), { params: { id: 'camp1' } })
+    expect(response.status).toBe(400)
+    expect(detectApiBase).not.toHaveBeenCalled()
   })
 
   it('rejects a URL with no detectable MediaWiki API', async () => {

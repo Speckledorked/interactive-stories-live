@@ -1,6 +1,10 @@
 // src/lib/lore/__tests__/loreImportService.test.ts
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
+vi.mock('node:dns/promises', () => ({
+  default: { lookup: vi.fn(async () => [{ address: '93.184.216.34', family: 4 }]) },
+}))
+
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     loreImportJob: { update: vi.fn().mockResolvedValue(undefined) },
@@ -150,6 +154,16 @@ describe('runLoreImport', () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404 }))
       const job = makeJob({ sourceType: 'URL', sourceUrl: 'https://example.com/missing' })
       await expect(runLoreImport(job as any)).rejects.toThrow('Failed to fetch')
+    })
+
+    it('refuses to fetch a private or non-https lore URL', async () => {
+      const fetchSpy = vi.fn()
+      vi.stubGlobal('fetch', fetchSpy)
+      await expect(runLoreImport(makeJob({ sourceType: 'URL', sourceUrl: 'http://example.com/lore' }) as any))
+        .rejects.toThrow(/https/)
+      await expect(runLoreImport(makeJob({ sourceType: 'URL', sourceUrl: 'https://127.0.0.1/lore' }) as any))
+        .rejects.toThrow(/public address/)
+      expect(fetchSpy).not.toHaveBeenCalled()
     })
 
     it('prefers the MediaWiki API when the URL points at a wiki page, never touching raw fetch', async () => {

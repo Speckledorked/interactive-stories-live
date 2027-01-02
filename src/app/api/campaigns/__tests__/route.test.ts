@@ -15,6 +15,20 @@ vi.mock('@/lib/game/campaignCreationQueue', () => ({ enqueueCampaignCreation: vi
 vi.mock('@/lib/prisma', () => ({
   prisma: { campaignMembership: { findMany: vi.fn() } },
 }))
+vi.mock('@/lib/safeOutboundUrl', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/safeOutboundUrl')>('@/lib/safeOutboundUrl')
+  return {
+    ...actual,
+    assertPublicHttpsUrl: vi.fn(async (raw: string) => {
+      const url = new URL(raw)
+      if (url.protocol !== 'https:') throw new actual.UnsafeOutboundUrlError('URL must use https')
+      if (url.hostname === '127.0.0.1' || url.hostname === '169.254.169.254') {
+        throw new actual.UnsafeOutboundUrlError('URL host is not a public address')
+      }
+      return url
+    }),
+  }
+})
 
 import { requireAuth } from '@/lib/auth'
 import { getTemplate } from '@/lib/templates/campaign-templates'
@@ -95,6 +109,18 @@ describe('POST', () => {
   it('requires a valid sourceUrl for a URL loreImport', async () => {
     const response = await POST(postRequest({ title: 'T', loreImport: { sourceType: 'URL', sourceUrl: 'not-a-url' } }))
     expect(response.status).toBe(400)
+  })
+
+  it('rejects an http loreImport URL', async () => {
+    const response = await POST(postRequest({ title: 'T', loreImport: { sourceType: 'URL', sourceUrl: 'http://example.com/lore' } }))
+    expect(response.status).toBe(400)
+    expect(enqueueCampaignCreation).not.toHaveBeenCalled()
+  })
+
+  it('rejects a loreImport URL aimed at a private host', async () => {
+    const response = await POST(postRequest({ title: 'T', loreImport: { sourceType: 'WIKI', sourceUrl: 'https://127.0.0.1/wiki' } }))
+    expect(response.status).toBe(400)
+    expect(enqueueCampaignCreation).not.toHaveBeenCalled()
   })
 
   // #493: creation is a job now. The route validates and hands off; it no

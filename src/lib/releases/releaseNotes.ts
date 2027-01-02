@@ -49,6 +49,17 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'notes-stay-yours',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'Private notes and whispers stay with the people they belong to',
+    gist: 'A private note stays yours, a whisper stays between the two of you, and changing your password signs out other devices.',
+    body: [
+      'A private note is only for the person who wrote it, including when notes are filtered or a campaign is exported. A whisper is only for the person who sent it and the person it was sent to.',
+      'Changing your password, or resetting it from email, signs out other devices. If you changed it while signed in, this browser stays signed in.',
+    ],
+  },
+  {
     id: 'only-the-story',
     version: '1.4',
     date: '2027-01-02',

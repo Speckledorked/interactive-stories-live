@@ -51,7 +51,7 @@ describe('GET', () => {
 
   it('includes every section by default', async () => {
     await GET(req(), { params: { id: 'camp1' } })
-    expect(CampaignExporter.exportCampaign).toHaveBeenCalledWith('camp1', {
+    expect(CampaignExporter.exportCampaign).toHaveBeenCalledWith('camp1', 'player1', {
       includeCharacters: true,
       includeScenes: true,
       includeTimeline: true,
@@ -67,11 +67,20 @@ describe('GET', () => {
 
   it('turns off a section when its flag is false', async () => {
     await GET(req('?characters=false&notes=false'), { params: { id: 'camp1' } })
-    expect(CampaignExporter.exportCampaign).toHaveBeenCalledWith('camp1', expect.objectContaining({
+    expect(CampaignExporter.exportCampaign).toHaveBeenCalledWith('camp1', 'player1', expect.objectContaining({
       includeCharacters: false,
       includeNotes: false,
       includeScenes: true,
     }))
+  })
+
+  it('asks the exporter to scope notes and whispers to the caller', async () => {
+    await GET(req(), { params: { id: 'camp1' } })
+    expect(CampaignExporter.exportCampaign).toHaveBeenCalledWith(
+      'camp1',
+      'player1',
+      expect.any(Object)
+    )
   })
 
   it('returns a downloadable JSON attachment', async () => {

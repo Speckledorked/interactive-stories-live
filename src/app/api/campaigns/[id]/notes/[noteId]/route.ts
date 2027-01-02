@@ -6,6 +6,7 @@ import { verifyAuth } from '@/lib/auth';
 import { notifyNoteShared } from '@/lib/notifications/noteShared';
 import { broadcastNoteUpdate } from '@/lib/realtime/pusher-server';
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
+import { notesVisibleTo } from '@/lib/notes/visibility'
 
 // GET /api/campaigns/[id]/notes/[noteId] - Get specific note
 export async function GET(
@@ -29,14 +30,7 @@ export async function GET(
       where: {
         id: params.noteId,
         campaignId: params.id,
-        OR: [
-          // Own private notes
-          { authorId: user.userId, visibility: 'PRIVATE' },
-          // Shared notes
-          { visibility: 'SHARED' },
-          // GM notes
-          { visibility: 'GM' }
-        ]
+        ...notesVisibleTo(user.userId),
       },
       include: {
         author: {

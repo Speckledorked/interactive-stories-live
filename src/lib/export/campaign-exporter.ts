@@ -10,6 +10,8 @@ import { prisma } from '@/lib/prisma'
 import { isUniqueConstraintViolation } from '@/lib/game/worldUpdaters/uniqueConstraintGuard';
 import { extractWorldStateChanges } from '@/lib/game/worldStateChanges';
 import { sanitizeMoveOutcomes } from '@/lib/game/resolution';
+import { notesVisibleTo } from '@/lib/notes/visibility';
+import { messagesVisibleTo } from '@/lib/messages/visibility';
 
 export interface ExportOptions {
   includeCharacters?: boolean;
@@ -46,6 +48,7 @@ export class CampaignExporter {
    */
   static async exportCampaign(
     campaignId: string,
+    viewerUserId: string,
     options: ExportOptions = {}
   ): Promise<CampaignExportData> {
     // Default to exporting everything
@@ -101,11 +104,11 @@ export class CampaignExporter {
     }
 
     if (opts.includeMessages) {
-      exportData.messages = await this.exportMessages(campaignId);
+      exportData.messages = await this.exportMessages(campaignId, viewerUserId);
     }
 
     if (opts.includeNotes) {
-      exportData.notes = await this.exportNotes(campaignId);
+      exportData.notes = await this.exportNotes(campaignId, viewerUserId);
     }
 
     if (opts.includeNPCs) {
@@ -203,9 +206,9 @@ export class CampaignExporter {
     });
   }
 
-  private static async exportMessages(campaignId: string) {
+  private static async exportMessages(campaignId: string, viewerUserId: string) {
     return await prisma.message.findMany({
-      where: { campaignId },
+      where: { campaignId, ...messagesVisibleTo(viewerUserId) },
       include: {
         author: {
           select: { name: true },
@@ -218,9 +221,9 @@ export class CampaignExporter {
     });
   }
 
-  private static async exportNotes(campaignId: string) {
+  private static async exportNotes(campaignId: string, viewerUserId: string) {
     return await prisma.playerNote.findMany({
-      where: { campaignId },
+      where: { campaignId, ...notesVisibleTo(viewerUserId) },
       include: {
         author: {
           select: { name: true },

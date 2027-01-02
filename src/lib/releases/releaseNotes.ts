@@ -49,6 +49,14 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'only-the-story',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'Cleaner story lines on your campaign page',
+    gist: 'The lines from your story on the campaign page no longer have stray dashes in them.',
+    body: ['The campaign page opens with the last thing that happened. Rows of dashes could turn up in the middle of it. They are gone.'],
+  },
+  {
     id: 'named-not-numbered',
     version: '1.4',
     date: '2027-01-02',

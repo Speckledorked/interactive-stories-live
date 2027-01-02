@@ -28,7 +28,8 @@ const EXCERPT_CHARS = 200
 
 /** The last sentence or two of the telling, whole ones where it can be. */
 export function lastWords(text: string | null | undefined, max = EXCERPT_CHARS): string | undefined {
-  const said = (text ?? '').replace(/[*_#>]/g, '').replace(/\s+/g, ' ').trim()
+  // Three dashes on a line of their own stand between turns.
+  const said = (text ?? '').replace(/^\s*-{3,}\s*$/gm, '').replace(/[*_#>]/g, '').replace(/\s+/g, ' ').trim()
   if (!said) return undefined
   if (said.length <= max) return said
   const tail = said.slice(-max)

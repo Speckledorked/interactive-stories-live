@@ -22,6 +22,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { usePathname } from 'next/navigation'
 import { authenticatedFetch, getUser, isAuthenticated } from '@/lib/clientAuth'
 import {
   hasSeenOrientationLocally,
@@ -29,12 +30,16 @@ import {
 } from '@/lib/tutorial/orientationClient'
 import { OrientationOverlay } from './OrientationOverlay'
 
+/** Where it is needed: the page somebody plays on. */
+const STORY_PAGE = /^\/campaigns\/[^/]+\/story$/
+
 export function OrientationGate() {
+  const onStory = STORY_PAGE.test(usePathname() ?? '')
   const [open, setOpen] = useState(false)
   const [userId, setUserId] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!isAuthenticated()) return
+    if (!onStory || !isAuthenticated()) return
 
     const user = getUser()
     if (!user?.id) return
@@ -70,7 +75,7 @@ export function OrientationGate() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [onStory])
 
   const dismiss = useCallback(() => {
     // Close first. The user's dismissal is honoured immediately and is not
@@ -91,7 +96,7 @@ export function OrientationGate() {
     })
   }, [userId])
 
-  if (!open) return null
+  if (!open || !onStory) return null
 
   return <OrientationOverlay open={open} onDismiss={dismiss} />
 }

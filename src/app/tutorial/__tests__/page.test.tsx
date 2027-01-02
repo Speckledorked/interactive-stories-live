@@ -83,6 +83,6 @@ describe('/tutorial page', () => {
 
   it('points at the full reference rather than trying to be it', () => {
     render(<TutorialPage />)
-    expect(screen.getByText('That is the whole tutorial')).toBeTruthy()
+    expect(screen.getByText('Browse the full reference').closest('a')?.getAttribute('href')).toBe('/help')
   })
 })

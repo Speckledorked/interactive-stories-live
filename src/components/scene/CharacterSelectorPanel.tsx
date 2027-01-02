@@ -59,7 +59,7 @@ export function CharacterSelectorPanel({
 
   return (
     <div className="rounded-lg border border-myth-border bg-myth-surface p-5">
-      <h3 className="text-sm font-medium uppercase tracking-wide text-myth-ink-faint mb-3">SELECT CHARACTER</h3>
+      <h3 className="text-sm font-medium uppercase tracking-wide text-myth-ink-faint mb-3">{userCharacters.length > 1 ? 'Playing as' : 'Your character'}</h3>
       <Select
         wrapperClassName="w-full"
         value={selectedCharacterId}

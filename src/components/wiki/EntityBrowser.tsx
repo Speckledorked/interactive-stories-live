@@ -406,9 +406,11 @@ export function EntityBrowser({ tabs, title, intro, basePath, redirectTypes }: E
                               )}
                               {entry.name}
                             </h4>
+                            {entry.importance !== 'normal' && (
                             <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${getImportanceColor(entry.importance)}`}>
                               {entry.importance}
                             </span>
+                            )}
                           </div>
                           <p className="line-clamp-2 text-xs leading-relaxed text-myth-ink-muted">{entry.summary}</p>
                           {/* Live simulation state, present only on the
@@ -482,9 +484,11 @@ export function EntityBrowser({ tabs, title, intro, basePath, redirectTypes }: E
                     </p>
                   )}
                 </div>
+                {selectedEntry.importance !== 'normal' && (
                 <span className={`rounded px-3 py-1 text-sm ${getImportanceColor(selectedEntry.importance)}`}>
                   {selectedEntry.importance}
                 </span>
+                )}
               </div>
 
               {/* Current state, repeated from the list card on purpose:

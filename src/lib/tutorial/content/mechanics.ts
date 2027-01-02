@@ -118,7 +118,7 @@ export const MECHANICS: readonly Mechanic[] = [
       'Phrasing something more confidently does not make it more likely to work. Detail helps only because it tells MythOS what you are actually doing.',
       'Once you submit an action you cannot take it back. Read it once before you send it.',
     ],
-    aliases: ['submit action', 'your action', 'what do you do', 'act', 'take an action', 'fail', 'succeed'],
+    aliases: ['do it', 'submit action', 'your action', 'what do you do', 'act', 'take an action', 'fail', 'succeed'],
     seeAlso: ['scenes', 'transparency', 'harm', 'character-sheet'],
   },
   {

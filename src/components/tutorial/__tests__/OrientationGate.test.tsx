@@ -29,6 +29,9 @@ vi.mock('@/lib/clientAuth', () => ({
   getToken: () => null,
 }))
 
+let pathname = '/campaigns/c1/story'
+vi.mock('next/navigation', () => ({ usePathname: () => pathname }))
+
 import { OrientationGate } from '../OrientationGate'
 import { ORIENTATION_CARDS } from '@/lib/tutorial/content/orientation'
 
@@ -41,6 +44,7 @@ function userResponse(orientationSeenAt: string | null) {
 beforeEach(() => {
   vi.clearAllMocks()
   window.localStorage.clear()
+  pathname = '/campaigns/c1/story'
   isAuthenticatedMock.mockReturnValue(true)
   getUserMock.mockReturnValue({ id: 'u1', email: 'u1@example.com' })
 })
@@ -64,6 +68,23 @@ describe('OrientationGate', () => {
 
     await waitFor(() => expect(authenticatedFetchMock).toHaveBeenCalled())
     expect(screen.queryByText(FIRST_CARD_TITLE)).toBeNull()
+  })
+
+  // #628: it used to open over the invite a new player had just followed.
+  it.each(['/join/token', '/campaigns', '/campaigns/c1', '/campaigns/c1/story-log'])('waits for the story page (%s)', (elsewhere) => {
+    pathname = elsewhere
+    const { container } = render(<OrientationGate />)
+    expect(container.firstChild).toBeNull()
+    expect(authenticatedFetchMock).not.toHaveBeenCalled()
+  })
+
+  it('appears on reaching the story without a reload', async () => {
+    pathname = '/signup'
+    authenticatedFetchMock.mockResolvedValue(userResponse(null))
+    const { rerender } = render(<OrientationGate />)
+    pathname = '/campaigns/c1/story'
+    rerender(<OrientationGate />)
+    await waitFor(() => expect(screen.getByText(FIRST_CARD_TITLE)).toBeTruthy())
   })
 
   it('renders nothing at all when signed out, so /login is unaffected', () => {
@@ -104,7 +125,7 @@ describe('OrientationGate', () => {
     render(<OrientationGate />)
     await waitFor(() => expect(screen.getByText(FIRST_CARD_TITLE)).toBeTruthy())
 
-    fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start playing' }))
 
     await waitFor(() =>
       expect(authenticatedFetchMock).toHaveBeenCalledWith(

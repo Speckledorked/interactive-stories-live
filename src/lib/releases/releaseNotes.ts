@@ -49,6 +49,17 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'live-again',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'Pages keep up with the story by themselves',
+    gist: 'The story, map, wiki and character pages update the moment something happens, and the bell and chat no longer go quiet.',
+    body: [
+      'The story page, the world map, the wiki and your character\'s page now change as soon as a scene is told. Some of them used to wait for you to reload.',
+      'Closing chat or ending turn order no longer stops the bell or the chat from updating for the rest of your visit.',
+    ],
+  },
+  {
     id: 'the-world-and-the-dice',
     version: '1.4',
     date: '2027-01-02',

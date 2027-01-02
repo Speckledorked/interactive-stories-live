@@ -12,7 +12,7 @@ import type { DowntimeActivity } from '@/components/downtime/Downtime'
 import CharacterKnowledgePanel from '@/components/character/CharacterKnowledgePanel'
 import CharacterFactionPanel from '@/components/character/CharacterFactionPanel'
 import CharacterSecretsPanel from '@/components/character/CharacterSecretsPanel'
-import { pusherClient } from '@/lib/pusher'
+import { openChannel } from '@/lib/realtime/pusher-client'
 import { Home, Scroll, User } from 'lucide-react'
 import { TavernPage } from '@/components/tavern/TavernPage'
 import { TavernHeader } from '@/components/tavern/TavernHeader'
@@ -52,19 +52,14 @@ export default function CharacterPage() {
 
   // Live-update character sheet when a scene resolves
   useEffect(() => {
-    if (!pusherClient) return
-
-    const channel = pusherClient.subscribe(campaignChannel(campaignId))
+    const channel = openChannel(campaignChannel(campaignId))
+    if (!channel) return
 
     channel.bind('scene:resolved', () => {
       loadData()
     })
 
-    return () => {
-      if (pusherClient) {
-        pusherClient.unsubscribe(campaignChannel(campaignId))
-      }
-    }
+    return () => channel.close()
   }, [campaignId])
 
   const loadData = async () => {

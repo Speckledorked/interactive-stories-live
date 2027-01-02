@@ -5,7 +5,7 @@
 
 import { useEffect } from 'react'
 import { authenticatedFetch } from '@/lib/clientAuth'
-import { pusherClient } from '@/lib/pusher'
+import { isPusherConfigured, openChannel } from '@/lib/realtime/pusher-client'
 import { campaignChannel } from '@/lib/realtime/channels'
 import type { Story } from './useStory'
 
@@ -17,14 +17,9 @@ export function useStoryLive(story: Story) {
 
   // Pusher realtime subscriptions
   useEffect(() => {
-    // Check if Pusher is configured
-    if (!pusherClient) {
-      console.warn('Pusher not configured - falling back to polling for updates.')
-      return
-    }
-
-    // Subscribe to the campaign channel
-    const channel = pusherClient.subscribe(campaignChannel(campaignId))
+    // Without live updates, the polling below carries the page.
+    const channel = openChannel(campaignChannel(campaignId))
+    if (!channel) return
 
     // Listen for new actions
     channel.bind('action:created', (data: unknown) => {
@@ -191,11 +186,7 @@ export function useStoryLive(story: Story) {
     })
 
     // Cleanup on unmount
-    return () => {
-      if (pusherClient) {
-        pusherClient.unsubscribe(campaignChannel(campaignId))
-      }
-    }
+    return () => channel.close()
   }, [campaignId])
 
 
@@ -204,7 +195,7 @@ export function useStoryLive(story: Story) {
     const hasResolvingScene = activeScenes.some(scene => scene.status === 'RESOLVING')
     const hasActiveScene = activeScenes.some(scene => scene.status === 'AWAITING_ACTIONS' || scene.status === 'RESOLVING')
     // Always poll when resolving; poll every 10s as a safety net when Pusher may miss events
-    const shouldPoll = hasResolvingScene || !pusherClient || hasActiveScene
+    const shouldPoll = hasResolvingScene || !isPusherConfigured() || hasActiveScene
 
     if (!shouldPoll) {
       return
@@ -223,5 +214,5 @@ export function useStoryLive(story: Story) {
     return () => {
       clearInterval(pollTimer)
     }
-  }, [campaignId, activeScenes, pusherClient])
+  }, [campaignId, activeScenes])
 }

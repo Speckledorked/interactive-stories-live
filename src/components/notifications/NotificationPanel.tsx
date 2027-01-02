@@ -10,7 +10,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { NotificationStatus } from '@prisma/client'
 import { Archive, ArchiveRestore, Inbox, Mail, MailOpen, Settings, Trash2, X } from 'lucide-react'
-import { getPusherClient } from '@/lib/realtime/pusher-client'
+import { openChannel } from '@/lib/realtime/pusher-client'
 import { userChannel } from '@/lib/realtime/channels'
 import { authenticatedFetch } from '@/lib/clientAuth'
 import { useRealtimeReconnect } from '@/hooks/useRealtimeReconnect'
@@ -125,15 +125,14 @@ function PanelBody({ userId, onClose, unread, onUnreadChange }: NotificationPane
   useRealtimeReconnect(() => { load() })
 
   useEffect(() => {
-    const channel = getPusherClient()?.subscribe(userChannel(userId))
+    const channel = openChannel(userChannel(userId))
     if (!channel) return
     const onReceived = (notification: { type: string }) => {
       load()
       void playSound(notification.type)
     }
     channel.bind('notification-received', onReceived)
-    // Unbind only: the bell listens on this same channel.
-    return () => { channel.unbind('notification-received', onReceived) }
+    return () => channel.close()
   }, [userId, load])
 
   const act = async (action: NotificationAction, ids?: string[]) => {

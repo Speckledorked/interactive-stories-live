@@ -13,10 +13,7 @@ vi.mock('@/lib/clientAuth', () => ({
       : { members: [] },
   })),
 }))
-vi.mock('@/lib/realtime/pusher-client', () => ({
-  isPusherConfigured: () => false, getPusherClient: vi.fn(), subscribeToCampaignMessages: vi.fn(),
-  subscribeToUserWhispers: vi.fn(), unsubscribeFromChannel: vi.fn(),
-}))
+vi.mock('@/lib/realtime/pusher-client', () => ({ getPusherClient: vi.fn(), openChannel: vi.fn(() => null) }))
 vi.mock('@/hooks/useRealtimeReconnect', () => ({ useRealtimeReconnect: vi.fn() }))
 
 import ChatPanel from '../ChatPanel'

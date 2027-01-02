@@ -13,7 +13,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getPusherClient } from '@/lib/realtime/pusher-client';
+import { openChannel } from '@/lib/realtime/pusher-client';
 import { authenticatedFetch } from '@/lib/clientAuth';
 import { Button } from '@/components/ui/button';
 import { Check, Hourglass, Pause } from 'lucide-react'
@@ -59,14 +59,14 @@ export default function TurnTracker({
 
   useEffect(() => {
     fetchTurnInfo();
-    setupRealtimeSubscription();
+    const close = listen();
 
     // Update timer every second
     const timer = setInterval(updateTimeRemaining, 1000);
 
     return () => {
       clearInterval(timer);
-      cleanup();
+      close?.();
     };
   }, [campaignId, sceneId]);
 
@@ -95,14 +95,9 @@ export default function TurnTracker({
     }
   };
 
-  const setupRealtimeSubscription = () => {
-    const pusher = getPusherClient();
-    if (!pusher) {
-      console.warn('Pusher is not configured. Real-time turn updates will be disabled.');
-      return;
-    }
-
-    const channel = pusher.subscribe(campaignChannel(campaignId));
+  const listen = () => {
+    const channel = openChannel(campaignChannel(campaignId));
+    if (!channel) return;
 
     channel.bind('turn-update', (data: any) => {
       setTurnInfo(data);
@@ -114,12 +109,7 @@ export default function TurnTracker({
         console.log('Turn reminder received:', data);
       }
     });
-  };
-
-  const cleanup = () => {
-    const pusher = getPusherClient();
-    if (!pusher) return;
-    pusher.unsubscribe(campaignChannel(campaignId));
+    return channel.close;
   };
 
   const updateTimeRemaining = () => {

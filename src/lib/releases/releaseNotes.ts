@@ -49,6 +49,19 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'ranks-with-powers',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'A rank comes with the power behind it',
+    gist: 'Where a rank is built on a power, nobody starts at it or reaches it with none.',
+    body: [
+      'In some worlds a rank is built on the powers a person holds, and in others it is only a title. Where it is built on them, a character could still be given one with none to show for it.',
+      'Now a new character there has to have at least one of those powers to start at a rank, and ranks gained in play need one too.',
+      'If yours already has a rank and no power, the story will have somebody ask what you hold. Say what it is and it goes on your sheet.',
+      'In a world that is already running, the admin has to press Update this world first.',
+    ],
+  },
+  {
     id: 'wounds-that-count',
     version: '1.4',
     date: '2027-01-02',

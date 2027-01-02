@@ -366,6 +366,19 @@ export function prerequisiteUnlockBlocked(
   return !states.every((s) => s.state === 'UNLOCKED')
 }
 
+/** The domains of what somebody can do, with what they learn in the same telling. */
+export async function domainsHeld(db: Db, campaignId: string, characterId: string, changes: CapabilityChange[]): Promise<string[]> {
+  const learned = changes.filter((c) => c.change === 'unlock')
+  const [held, named] = await Promise.all([
+    db.characterCapability.findMany({ where: { characterId, state: 'UNLOCKED' }, select: { capability: { select: { domain: true } } } }),
+    learned.length === 0 ? [] : db.campaignCapability.findMany({
+      where: { campaignId, OR: learned.flatMap((c) => [{ key: slugifyCapabilityKey(c.capability_key) }, { name: { equals: c.capability_key, mode: 'insensitive' as const } }]) },
+      select: { domain: true },
+    }),
+  ])
+  return [...held.map((h) => h.capability.domain), ...named.map((n) => n.domain), ...learned.flatMap((c) => (c.is_new && c.domain ? [c.domain] : []))]
+}
+
 /**
  * The single writer for capability state. Resolves each change's node by
  * key or name within the campaign (creating a stub node when the AI marks

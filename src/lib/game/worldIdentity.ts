@@ -7,6 +7,7 @@ import { prisma } from '@/lib/prisma'
 import { readAbilities, readAttributes, type WorldAbility, type WorldAttributes, type WorldBrief } from '@/lib/ai/worldIdentity'
 import { attributePages, isIn, powerPages } from '@/lib/lore/canonPages'
 import { isStockAbility } from '@/lib/templates/campaign-templates'
+import { parseAdvancementTrack, withKnownTakes } from './advancementTrack'
 import { resolvePrerequisiteLinks, slugifyCapabilityKey } from './capabilities'
 import { foldStats, governingStat, shownStats, type StatKey, type StoredStatLabels } from './statLabels'
 import type { StatUsage } from './advancement'
@@ -118,6 +119,12 @@ async function applyAbilities(campaignId: string, found: WorldAbility[], madeUp:
       if (glimpsed.join() !== card.glimpseCapabilityKeys.join() || starting.join() !== card.startingCapabilityKeys.join()) {
         await tx.campaignArchetype.update({ where: { id: card.id }, data: { glimpseCapabilityKeys: glimpsed, startingCapabilityKeys: starting } })
       }
+    }
+    // A rank built on a kind of power that has just gone is asked about afresh.
+    const campaign = await tx.campaign.findUnique({ where: { id: campaignId }, select: { advancementTrack: true } })
+    const track = parseAdvancementTrack(campaign?.advancementTrack)
+    if (track?.rankTakes?.length) {
+      await tx.campaign.update({ where: { id: campaignId }, data: { advancementTrack: withKnownTakes(track, now.map((n) => n.domain)) as object } })
     }
     return changes
   }, { timeout: 20_000 })

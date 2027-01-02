@@ -53,11 +53,19 @@ export interface AdvancementSlotGroup {
 export interface AdvancementTrack {
   tiers: AdvancementTier[]
   slotGroups: AdvancementSlotGroup[]
+  /**
+   * The kinds of power (CampaignCapability.domain) a rank here is built on:
+   * nobody holds one without a power of at least one of these kinds. Empty
+   * where a rank is only a title. Undefined when it was never asked, which
+   * rankNeeds.ts then does.
+   */
+  rankTakes?: string[]
 }
 
 const MAX_TIERS = 12
 const MAX_SLOT_GROUPS = 4
 const MAX_CAPACITY = 20
+const MAX_RANK_TAKES = 12
 
 function cleanString(value: unknown, max = 60): string | null {
   if (typeof value !== 'string') return null
@@ -124,7 +132,11 @@ export function parseAdvancementTrack(raw: unknown): AdvancementTrack | null {
   if (tiers.length < 2 && slotGroups.length === 0) return null
   if (tiers.length === 1) return { tiers: [], slotGroups }
 
-  return { tiers, slotGroups }
+  const takes = (raw as { rankTakes?: unknown; rank_takes?: unknown }).rankTakes ?? (raw as { rank_takes?: unknown }).rank_takes
+  return {
+    tiers, slotGroups,
+    ...(Array.isArray(takes) ? { rankTakes: takes.flatMap((d) => cleanString(d) ?? []).slice(0, MAX_RANK_TAKES) } : {}),
+  }
 }
 
 /**
@@ -269,6 +281,39 @@ export function isBeforeRanks(tier: AdvancementTier): boolean {
     `${tier.key.replace(/[-_]/g, ' ')} ${tier.label}`
   )
 }
+
+/** What the powers a rank is built on are called here. Empty where it is built on none, or nobody has said. */
+export const rankTakesLabels = (track: AdvancementTrack | null): string[] =>
+  (track?.rankTakes ?? []).map((d) => track!.slotGroups.find((g) => same(g.domain, d))?.label ?? d)
+
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+
+/**
+ * The track with only kinds of power this world really has in `rankTakes`.
+ * When that leaves none of those it named it is as if never asked: a rank
+ * nobody could meet the terms of would be worse than one with no terms.
+ */
+export function withKnownTakes(track: AdvancementTrack, domains: string[]): AdvancementTrack {
+  if (!track.rankTakes?.length) return track
+  const { rankTakes, ...rest } = track
+  const known = [...new Set(domains)].filter((d) => rankTakes.some((t) => same(t, d)))
+  return known.length > 0 ? { ...rest, rankTakes: known } : rest
+}
+
+/** Whether this rank takes a power and somebody has none of the kind. `domains`: what they can do. */
+export function rankLacks(track: AdvancementTrack | null, tierKey: string | null, domains: string[]): boolean {
+  const tier = track?.tiers.find((t) => t.key === tierKey)
+  if (!track?.rankTakes?.length || !tier || isBeforeRanks(tier)) return false
+  return !track.rankTakes.some((d) => domains.some((held) => same(held, d)))
+}
+
+/** Pure: for the player making a character, when a rank takes what they have not chosen. */
+export const rankNeedsText = (track: AdvancementTrack | null): string =>
+  `That rank takes a power of its own (${rankTakesLabels(track).join(', ')}). Choose what they already have, or let them begin without a rank.`
+
+/** Where somebody without a rank stands: the rung that means none, or off the ladder. */
+export const rankless = (track: AdvancementTrack | null): string | null =>
+  track?.tiers[0] && isBeforeRanks(track.tiers[0]) ? track.tiers[0].key : null
 
 /**
  * Resolve a model-proposed rank to a declared rung, or null.

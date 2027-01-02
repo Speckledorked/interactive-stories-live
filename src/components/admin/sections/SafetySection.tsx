@@ -1,7 +1,6 @@
 'use client'
 
-import type { AdminTabKey } from '@/components/admin/AdminNav'
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { authenticatedFetch } from '@/lib/clientAuth'
 import { PublicChroniclePanel } from '@/components/admin/PublicChroniclePanel'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -11,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import type { CampaignAdmin } from './useCampaignAdmin'
 
 /** What this section does. Called by the page, so nothing typed here is lost by looking at another tab. */
-export function useSafety(admin: CampaignAdmin, activeTab: AdminTabKey) {
+export function useSafety(admin: CampaignAdmin) {
   const { campaignId, setSaving, setError, safetyLoaded, setSafetyLoaded } = admin
   const [reports, setReports] = useState<any[]>([])
   const [reportsLoading, setReportsLoading] = useState(false)
@@ -165,16 +164,17 @@ export function useSafety(admin: CampaignAdmin, activeTab: AdminTabKey) {
     }
   }
 
-  useEffect(() => {
-    if (activeTab === 'safety' && !safetyLoaded && !reportsLoading) {
+  /** What it loads the first time it is looked at. */
+  const open = () => {
+    if (!safetyLoaded && !reportsLoading) {
       fetchSafetyData()
     }
-    if (activeTab === 'safety' && chronicleShare === null && !chronicleShareLoading) {
+    if (chronicleShare === null && !chronicleShareLoading) {
       fetchChronicleShare()
     }
-  }, [activeTab])
+  }
 
-  return { reports, reportsLoading, bans, xcardHistory, safetySettings, setSafetySettings, linesText, setLinesText, veilsText, setVeilsText, savingSafetySettings, chronicleShare, chronicleShareLoading, handleEnableChronicleShare, handleDisableChronicleShare, handleSaveSafetySettings, handleResolveReport, handleDismissReport, handleUnbanMember }
+  return { open, reports, reportsLoading, bans, xcardHistory, safetySettings, setSafetySettings, linesText, setLinesText, veilsText, setVeilsText, savingSafetySettings, chronicleShare, chronicleShareLoading, handleEnableChronicleShare, handleDisableChronicleShare, handleSaveSafetySettings, handleResolveReport, handleDismissReport, handleUnbanMember }
 }
 
 export function SafetySection({ admin, section }: { admin: CampaignAdmin; section: ReturnType<typeof useSafety> }) {

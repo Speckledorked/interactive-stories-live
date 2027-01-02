@@ -3,7 +3,7 @@
 
 import { useSearchParams } from 'next/navigation'
 import { type AdminTabKey, AdminNav } from '@/components/admin/AdminNav'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { TavernPage } from '@/components/tavern/TavernPage'
 import { TavernHeader } from '@/components/tavern/TavernHeader'
 import { HEADER_OFFSET } from '@/components/tavern/headerOffset'
@@ -41,13 +41,19 @@ export default function AdminPage() {
   const ai = useNarration(admin)
   const npcs = useNpcs(admin)
   const factions = useFactions(admin)
-  const wars = useWars(admin, activeTab)
+  const wars = useWars(admin)
   const locations = useLocations(admin)
   const clocks = useClocks(admin)
-  const data = useData(admin, activeTab)
+  const data = useData(admin)
   const invites = useInvites(admin)
   const members = useMembers(admin)
-  const safety = useSafety(admin, activeTab)
+  const safety = useSafety(admin)
+
+  useEffect(() => {
+    if (activeTab === 'data') data.open()
+    if (activeTab === 'safety') safety.open()
+    if (activeTab === 'wars') wars.open()
+  }, [activeTab])
 
   if (loading) {
     return (

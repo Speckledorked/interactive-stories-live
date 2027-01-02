@@ -1,8 +1,7 @@
 'use client'
 
 import { type WhatIfField, WhatIfControls } from '@/components/admin/WhatIfControls'
-import type { AdminTabKey } from '@/components/admin/AdminNav'
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { authenticatedFetch } from '@/lib/clientAuth'
 import { SectionHeader } from '@/components/ui/section-header'
 import type { CampaignAdmin } from './useCampaignAdmin'
@@ -16,7 +15,7 @@ const WAR_WHAT_IF_FIELDS: WhatIfField[] = [
 ]
 
 /** What this section does. Called by the page, so nothing typed here is lost by looking at another tab. */
-export function useWars(admin: CampaignAdmin, activeTab: AdminTabKey) {
+export function useWars(admin: CampaignAdmin) {
   const { campaignId, setError } = admin
   const [warsReasoning, setWarsReasoning] = useState<any[] | null>(null)
   const [warsReasoningLoading, setWarsReasoningLoading] = useState(false)
@@ -47,13 +46,14 @@ export function useWars(admin: CampaignAdmin, activeTab: AdminTabKey) {
     }
   }
 
-  useEffect(() => {
-    if (activeTab === 'wars' && warsReasoning === null && !warsReasoningLoading) {
+  /** What it loads the first time it is looked at. */
+  const open = () => {
+    if (warsReasoning === null && !warsReasoningLoading) {
       fetchWarsReasoning()
     }
-  }, [activeTab])
+  }
 
-  return { warsReasoning, warsReasoningLoading, fetchWarsReasoning }
+  return { open, warsReasoning, warsReasoningLoading, fetchWarsReasoning }
 }
 
 export function WarsSection({ admin, section }: { admin: CampaignAdmin; section: ReturnType<typeof useWars> }) {

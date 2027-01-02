@@ -1,13 +1,12 @@
 'use client'
 
-import type { AdminTabKey } from '@/components/admin/AdminNav'
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { authenticatedFetch } from '@/lib/clientAuth'
 import { DataAdvancedPanel } from '@/components/admin/DataAdvancedPanel'
 import type { CampaignAdmin } from './useCampaignAdmin'
 
 /** What this section does. Called by the page, so nothing typed here is lost by looking at another tab. */
-export function useData(admin: CampaignAdmin, activeTab: AdminTabKey) {
+export function useData(admin: CampaignAdmin) {
   const { router, campaignId, setSaving, setError } = admin
   const [worldEvents, setWorldEvents] = useState<any[]>([])
   const [worldEventsTurn, setWorldEventsTurn] = useState<number | null>(null)
@@ -91,16 +90,17 @@ export function useData(admin: CampaignAdmin, activeTab: AdminTabKey) {
     }
   }
 
-  useEffect(() => {
-    if (activeTab === 'data' && worldEvents.length === 0 && !worldEventsLoading) {
+  /** What it loads the first time it is looked at. */
+  const open = () => {
+    if (worldEvents.length === 0 && !worldEventsLoading) {
       fetchWorldEvents(worldEventsTurn)
     }
-    if (activeTab === 'data' && auditLog === null && !auditLogLoading) {
+    if (auditLog === null && !auditLogLoading) {
       fetchAuditLog(auditLogSceneId)
     }
-  }, [activeTab])
+  }
 
-  return { worldEvents, worldEventsTurn, setWorldEventsTurn, worldEventsLoading, auditLog, auditLogLoading, auditLogSceneId, setAuditLogSceneId, tickPreview, tickPreviewLoading, fetchWorldEvents, fetchAuditLog, handlePreviewTick, handleDeleteCampaign }
+  return { open, worldEvents, worldEventsTurn, setWorldEventsTurn, worldEventsLoading, auditLog, auditLogLoading, auditLogSceneId, setAuditLogSceneId, tickPreview, tickPreviewLoading, fetchWorldEvents, fetchAuditLog, handlePreviewTick, handleDeleteCampaign }
 }
 
 export function DataSection({ admin, section }: { admin: CampaignAdmin; section: ReturnType<typeof useData> }) {

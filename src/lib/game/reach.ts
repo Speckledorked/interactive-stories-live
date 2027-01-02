@@ -5,7 +5,7 @@
 // people make of them, and what is owed, can change behind their back.
 
 import type { Prisma } from '@prisma/client'
-import type { PCChanges } from '@/lib/ai/schema'
+import type { PCChanges } from '@/lib/contract/schema'
 import { prisma } from '@/lib/prisma'
 import { resolveEntityByNameOrId } from './entityResolution'
 import { busyElsewhere } from './sceneOpening'

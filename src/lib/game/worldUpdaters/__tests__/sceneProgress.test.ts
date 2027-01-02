@@ -15,7 +15,7 @@ import {
   MAX_ESTABLISHED_FACTS,
   MAX_RESOLVED_BEATS,
 } from '../sceneProgress'
-import type { SceneProgress } from '@/lib/ai/schema'
+import type { SceneProgress } from '@/lib/contract/schema'
 
 describe('parseSceneProgressState', () => {
   it('returns a default empty ledger for null (a scene created before this existed)', () => {

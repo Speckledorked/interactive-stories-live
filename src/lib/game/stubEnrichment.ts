@@ -4,29 +4,13 @@
 // entity kind, filling in a short description (and, for factions, goals)
 // from the resolved scene text.
 //
-// Moved out of stateUpdater.ts, where enrichStubFactions/enrichStubNPCs
-// were near-identical hand-duplicated functions — same find-stubs / build-
-// prompt / call-model / parse-JSON / recordAICost / write-back shape,
-// differing only in the Prisma model, the description-empty filter
-// (`null` vs `''`), the prompt wording, and the response's JSON key.
+// What to ask and what to save is decided here; lib/ai/askForJson.ts asks.
 //
-// Deliberately still a single raw `openaiFetch` call rather than
-// `lib/ai/chatCompletion.ts`: the original request is a single user
-// message with no system prompt at all, and chatCompletion.ts always
-// sends a system + user pair. Forcing this through it would mean either
-// inventing a new system prompt (a real behavior change, not just a
-// shape change) or sending an empty system message the original request
-// never had — neither is "identical request," so the duplicate fetch
-// boilerplate is deduped here instead, without changing the wire shape.
-//
-// Silently skips if OpenAI is unconfigured or the call fails — both
+// Silently skips if there is nothing to ask or the call fails — both
 // functions are intentionally non-critical.
 
 import { prisma } from '@/lib/prisma'
-import { openaiFetch } from '@/lib/ai/openaiCompat'
-import { AI_MODELS } from '@/lib/ai/models'
-import { recordAICost, estimateTokenCount } from '@/lib/ai/cost-tracker'
-import { chatApiKey, chatCompletionsUrl } from '@/lib/ai/provider'
+import { askForJson, canAsk } from '@/lib/ai/askForJson'
 
 const STUB_CUTOFF_MS = 2 * 60 * 1000
 
@@ -44,12 +28,12 @@ interface EnrichedResult {
 interface StubEnrichmentSpec<TStub extends StubEntity> {
   /** Used in the lowercase-context log lines: "stub NPC(s)", "Enriched NPC:". */
   kindLabel: string
-  /** Used in the "X enrichment API call failed" / "X enrichment failed" lines. */
+  /** Used in the "X enrichment failed" line. */
   apiErrorLabel: string
   requestType: string
   findStubs: (campaignId: string, cutoff: Date) => Promise<TStub[]>
   buildPrompt: (sceneText: string, stubs: TStub[]) => string
-  parseResults: (content: string) => EnrichedResult[]
+  parseResults: (answer: any) => EnrichedResult[]
   applyEnrichment: (stub: TStub, enriched: EnrichedResult) => Promise<void>
 }
 
@@ -58,8 +42,7 @@ async function enrichStubEntities<TStub extends StubEntity>(
   sceneText: string,
   spec: StubEnrichmentSpec<TStub>
 ): Promise<void> {
-  const apiKey = chatApiKey()
-  if (!apiKey) return
+  if (!canAsk()) return
 
   const cutoff = new Date(Date.now() - STUB_CUTOFF_MS)
   const stubs = await spec.findStubs(campaignId, cutoff)
@@ -67,43 +50,12 @@ async function enrichStubEntities<TStub extends StubEntity>(
 
   console.log(`🪄 Enriching ${stubs.length} stub ${spec.kindLabel}(s): ${stubs.map(s => s.name).join(', ')}`)
 
-  const prompt = spec.buildPrompt(sceneText, stubs)
-  const startTime = Date.now()
   try {
-    const response = await openaiFetch(chatCompletionsUrl(), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`
-      },
-      body: JSON.stringify({
-        model: AI_MODELS.EFFICIENT,
-        messages: [{ role: 'user', content: prompt }],
-        temperature: 0.7,
-        max_tokens: 400,
-        response_format: { type: 'json_object' }
-      })
-    })
-
-    if (!response.ok) {
-      console.warn(`⚠️ ${spec.apiErrorLabel} enrichment API call failed:`, response.status)
-      return
-    }
-
-    const data = await response.json()
-    const rawContent = data.choices[0].message.content
-    const results = spec.parseResults(rawContent)
-
-    const usage = data.usage || {}
-    await recordAICost({
-      campaignId,
-      model: AI_MODELS.EFFICIENT,
-      requestType: spec.requestType,
-      inputTokens: usage.prompt_tokens || estimateTokenCount(prompt),
-      outputTokens: usage.completion_tokens || estimateTokenCount(rawContent),
-      responseTimeMs: Date.now() - startTime,
-      success: true
-    }).catch(console.error)
+    const results = await askForJson(
+      { campaignId, purpose: spec.requestType, prompt: spec.buildPrompt(sceneText, stubs), temperature: 0.7, maxTokens: 400 },
+      (answer) => { const found = spec.parseResults(answer); return Array.isArray(found) ? found : null }
+    )
+    if (!results) return
 
     for (const enriched of results) {
       const stub = stubs.find(s => s.name.toLowerCase() === enriched.name.toLowerCase())
@@ -138,7 +90,7 @@ export async function enrichStubNPCs(campaignId: string, sceneText: string): Pro
       const nameList = stubs.map(n => `- ${n.name}`).join('\n')
       return `You are a TTRPG game master. The following scene just resolved:\n\n${sceneText}\n\nThese NPCs were introduced for the first time:\n${nameList}\n\nFor each NPC, write a SHORT 1-2 sentence description (appearance, role, or personality) based on how they appear in the scene. If the scene doesn't mention them explicitly, invent something consistent with the fiction.\n\nRespond with valid JSON:\n{"npcs": [{"name": "...", "description": "..."}]}`
     },
-    parseResults: (content) => (JSON.parse(content) as { npcs: EnrichedResult[] }).npcs,
+    parseResults: (answer) => answer?.npcs,
     applyEnrichment: async (stub, enriched) => {
       await prisma.nPC.update({
         where: { id: stub.id },
@@ -165,7 +117,7 @@ export async function enrichStubFactions(campaignId: string, sceneText: string):
       const nameList = stubs.map(f => `- ${f.name}`).join('\n')
       return `You are a TTRPG game master. The following scene just resolved:\n\n${sceneText}\n\nThese factions or groups were introduced for the first time:\n${nameList}\n\nFor each faction, write a SHORT 1-2 sentence description (what they are, their role or agenda) based on context from the scene. Invent something consistent with the fiction if they aren't explicitly described.\n\nRespond with valid JSON:\n{"factions": [{"name": "...", "description": "...", "goals": "..."}]}`
     },
-    parseResults: (content) => (JSON.parse(content) as { factions: EnrichedResult[] }).factions,
+    parseResults: (answer) => answer?.factions,
     applyEnrichment: async (stub, enriched) => {
       await prisma.faction.update({
         where: { id: stub.id },

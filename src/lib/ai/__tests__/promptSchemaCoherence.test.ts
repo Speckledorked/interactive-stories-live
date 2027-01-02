@@ -38,7 +38,7 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 
 const root = process.cwd()
-const schema = readFileSync(join(root, 'src', 'lib', 'ai', 'schema.ts'), 'utf-8')
+const schema = readFileSync(join(root, 'src', 'lib', 'contract', 'schema.ts'), 'utf-8')
 
 /**
  * Every field name the response schema declares.

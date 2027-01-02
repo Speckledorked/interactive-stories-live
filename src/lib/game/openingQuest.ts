@@ -6,10 +6,7 @@
 // whoever asked pays or owes them for it.
 
 import { prisma } from '@/lib/prisma'
-import { callChatCompletion } from '@/lib/ai/chatCompletion'
-import { AI_MODELS } from '@/lib/ai/models'
-import { estimateTokenCount, recordAICost } from '@/lib/ai/cost-tracker'
-import { chatApiKey } from '@/lib/ai/provider'
+import { askForJson, canAsk } from '@/lib/ai/askForJson'
 import { retrieveRelevantLore } from '@/lib/ai/loreRetrieval'
 import { truncateWithEllipsis } from '@/lib/format'
 import { rewardFrom, type Asker } from './offers'
@@ -74,8 +71,7 @@ export async function prepareOpeningQuest(campaignId: string, characterIds: stri
     where: { id: campaignId },
     select: { title: true, universe: true, description: true, initialWorldSeed: true, openingQuest: true },
   })
-  const apiKey = chatApiKey()
-  if (!campaign?.openingQuest || !apiKey) return
+  if (!campaign?.openingQuest || !canAsk()) return
   if (await prisma.quest.findFirst({ where: { campaignId, needKind: OPENING }, select: { id: true } })) return
 
   const party = await prisma.character.findMany({
@@ -133,7 +129,11 @@ JSON only:
     safety?.veils.length && `ONLY EVER OFF-PAGE: ${safety.veils.join('; ')}`,
   ].filter(Boolean).join('\n\n')
 
-  const draft = await write(campaignId, sceneId, apiKey, system, user, people.map((p) => p.name))
+  const draft = await askForJson({
+    campaignId, sceneId, purpose: 'opening_quest', system, prompt: user, temperature: 0.8, maxTokens: 900,
+    // Not the flagship: the player is waiting for their first scene.
+    models: ['BACKUP', 'EFFICIENT'],
+  }, (answer) => readDraft(answer, people.map((p) => p.name)))
   if (!draft) return
 
   const giver = people.find((p) => p.name === draft.giver)
@@ -151,30 +151,4 @@ JSON only:
     // The characters are about to meet them.
     if (giver) await tx.nPC.update({ where: { id: giver.id }, data: { isDiscovered: true } })
   })
-}
-
-async function write(campaignId: string, sceneId: string, apiKey: string, systemPrompt: string, userPrompt: string, people: string[]): Promise<OpeningQuestDraft | null> {
-  // Not the flagship: the player is waiting for their first scene.
-  for (const model of [AI_MODELS.BACKUP, AI_MODELS.EFFICIENT]) {
-    const startTime = Date.now()
-    const result = await callChatCompletion({ apiKey, model, systemPrompt, userPrompt, temperature: 0.8, maxTokens: 900, jsonMode: true })
-    if (!result.ok) {
-      console.error(`Opening quest failed on ${model} (${result.status})`)
-      continue
-    }
-    await recordAICost({
-      campaignId, model, sceneId, requestType: 'opening_quest',
-      inputTokens: result.usage.prompt_tokens || estimateTokenCount(systemPrompt + userPrompt),
-      outputTokens: result.usage.completion_tokens || estimateTokenCount(result.content),
-      responseTimeMs: Date.now() - startTime, success: true,
-    }).catch(console.error)
-    try {
-      const draft = readDraft(JSON.parse(result.content), people)
-      if (draft) return draft
-    } catch {
-      // Not JSON. The next one may manage it.
-    }
-    console.error(`Opening quest from ${model} was not usable`)
-  }
-  return null
 }

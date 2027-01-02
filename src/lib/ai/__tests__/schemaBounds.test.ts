@@ -29,7 +29,7 @@ import {
   MAX_GOLD_AMOUNT_PER_ENTRY,
   MAX_CORRUPTION_MARKS_PER_ENTRY,
   MAX_RELATIONSHIP_DELTA_PER_ENTRY,
-} from '../schema'
+} from '@/lib/contract/schema'
 import { MAX_GOLD_DELTA_MAGNITUDE } from '@/lib/game/economy'
 import { MAX_SHIFT_PER_SCENE } from '@/lib/game/standing'
 
@@ -151,7 +151,7 @@ describe('no numeric field in schema.ts is left unbounded (#445)', () => {
   // The structural half. Three fields were bare, and the one that mattered
   // sat one line above a carefully-clamped sibling — reading the file was
   // never going to catch the fourth.
-  const source = readFileSync(join(process.cwd(), 'src', 'lib', 'ai', 'schema.ts'), 'utf-8')
+  const source = readFileSync(join(process.cwd(), 'src', 'lib', 'contract', 'schema.ts'), 'utf-8')
   const lines = source.split('\n')
 
   it('finds the numeric fields it is meant to be guarding', () => {

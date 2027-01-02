@@ -822,8 +822,7 @@ genuinely lives here; treat changes carefully):
 
 `prisma/schema.prisma` · `lib/game/resolution.ts` (dice/outcome math) ·
 `lib/game/stateUpdater.ts` (the transactional write-back from AI narrative
-to durable state) · `lib/ai/client.ts` (the AI response contract everything
-else must agree with) · `lib/game/worldTick.ts` + `lib/game/tick/factionTick.ts`
+to durable state) · `lib/contract/` (the shape of everything the narrator may change, which both sides import; the code that applies it can reach nothing that asks a model, held by `applyingIsNotAsking.test.ts`, #642) · `lib/ai/client.ts` (asking the narrator) · `lib/game/worldTick.ts` + `lib/game/tick/factionTick.ts`
 + `lib/game/tick/warTick.ts` (the deterministic simulation core) ·
 `lib/game/worldTurn.ts` (ties tick output into ambitions/territory/memory) ·
 `lib/ai/worldSummary.ts` + `lib/ai/worldSummaryMappers.ts` (fog-of-war and

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PCChangesSchema } from '@/lib/ai/schema'
+import { PCChangesSchema } from '@/lib/contract/schema'
 import { settleItemsUsed } from '../itemsUsed'
 
 const salve = (quantity?: number) => ({ id: 's', name: 'Salve', quantity, effect: { kind: 'heal', amount: 2, description: 'x' } })

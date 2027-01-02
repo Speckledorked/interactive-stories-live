@@ -14,7 +14,7 @@
 // npcIntentions) — see the schema comment for why those two shapes are
 // deliberately not conflated.
 
-import type { SceneProgress } from '@/lib/ai/schema'
+import type { SceneProgress } from '@/lib/contract/schema'
 import { trackRecentMoves } from '@/lib/game/moveVariety'
 
 export interface SceneProgressState {

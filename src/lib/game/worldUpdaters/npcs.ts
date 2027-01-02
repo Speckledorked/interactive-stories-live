@@ -4,7 +4,7 @@
 
 import { tidyVoice } from '../voices'
 import { Prisma, NPC, Character } from '@prisma/client'
-import type { WorldUpdates } from '@/lib/ai/schema'
+import type { WorldUpdates } from '@/lib/contract/schema'
 import { resolveEntityByNameOrId } from '../entityResolution'
 import { applyHarm, healHarm, HarmLevel } from '../harm'
 import { resolveDamageBonus } from '../inventory'

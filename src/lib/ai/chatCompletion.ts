@@ -24,7 +24,8 @@ import { chatCompletionsUrl } from '@/lib/ai/provider'
 export interface ChatCompletionRequest {
   apiKey: string
   model: string
-  systemPrompt: string
+  /** Left out, the prompt is the only message. */
+  systemPrompt?: string
   userPrompt: string
   /** A picture for the model to look at, ahead of the prompt. */
   image?: { data: string; contentType: string }
@@ -57,7 +58,7 @@ export async function callChatCompletion(request: ChatCompletionRequest): Promis
     body: JSON.stringify({
       model: request.model,
       messages: [
-        { role: 'system', content: request.systemPrompt },
+        ...(request.systemPrompt ? [{ role: 'system', content: request.systemPrompt }] : []),
         {
           role: 'user',
           content: request.image

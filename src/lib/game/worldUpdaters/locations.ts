@@ -25,7 +25,7 @@
 // multi-candidate match instead of picking one or minting a third row).
 
 import { Prisma } from '@prisma/client'
-import type { WorldUpdates } from '@/lib/ai/schema'
+import type { WorldUpdates } from '@/lib/contract/schema'
 import { appendBounded, GM_NOTES_BOUNDS } from '../textAppend'
 import { deriveResourceSlots } from '../resourceSlots'
 import { attachLocationToGraph } from '../locationGraph'

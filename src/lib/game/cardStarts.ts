@@ -5,10 +5,7 @@
 // for the ones written before that.
 
 import { prisma } from '@/lib/prisma'
-import { callChatCompletion } from '@/lib/ai/chatCompletion'
-import { AI_MODELS } from '@/lib/ai/models'
-import { recordAICost, estimateTokenCount } from '@/lib/ai/cost-tracker'
-import { chatApiKey } from '@/lib/ai/provider'
+import { askForJson, canAsk } from '@/lib/ai/askForJson'
 import { NO_RANK, parseAdvancementTrack, resolveTierKey, startingTierKey, tierProgress, type AdvancementTrack } from './advancementTrack'
 
 const MOST_POWERS = 4
@@ -105,29 +102,14 @@ export async function placeCards(campaignId: string): Promise<number | null> {
   ])
   const track = parseAdvancementTrack(campaign?.advancementTrack)
   if (!track || track.tiers.length === 0 || cards.length === 0) return 0
-  const apiKey = chatApiKey()
-  if (!apiKey) return null
+  if (!canAsk()) return null
 
   const nodes = await openPowers(campaignId)
-  const userPrompt = buildStartsPrompt(campaign?.universe ?? null, track, nodes, cards)
-  const startTime = Date.now()
-  const result = await callChatCompletion({
-    apiKey, model: AI_MODELS.EFFICIENT, systemPrompt: SYSTEM, userPrompt, temperature: 0.4, maxTokens: 1500, jsonMode: true,
-  })
-  if (!result.ok) return null
-  await recordAICost({
-    campaignId,
-    model: AI_MODELS.EFFICIENT,
-    requestType: 'card_starts',
-    inputTokens: result.usage.prompt_tokens || estimateTokenCount(SYSTEM + userPrompt),
-    outputTokens: result.usage.completion_tokens || estimateTokenCount(result.content),
-    responseTimeMs: Date.now() - startTime,
-    success: true,
-  }).catch(console.error)
-
-  let starts: unknown
-  try { starts = JSON.parse(result.content)?.starts } catch { return null }
-  if (!Array.isArray(starts)) return null
+  const starts = await askForJson<any[]>({
+    campaignId, purpose: 'card_starts', system: SYSTEM, temperature: 0.4, maxTokens: 1500,
+    prompt: buildStartsPrompt(campaign?.universe ?? null, track, nodes, cards),
+  }, (answer) => (Array.isArray(answer?.starts) ? answer.starts : null))
+  if (!starts) return null
   for (const card of cards) {
     const { startingTier, startingCapabilityKeys } = parseStart(
       starts.find((s) => typeof s?.name === 'string' && s.name.trim().toLowerCase() === card.name.trim().toLowerCase())

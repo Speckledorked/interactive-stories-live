@@ -13,7 +13,7 @@
 
 import { deathSaveNote, type DeathSave } from '../deathSaves'
 import { Prisma, Character } from '@prisma/client'
-import type { WorldUpdates } from '@/lib/ai/schema'
+import type { WorldUpdates } from '@/lib/contract/schema'
 import { resolveEntityByNameOrId } from '../entityResolution'
 import { resolveOrCreateLocationId } from './locations'
 import { clamp } from '../tick/types'

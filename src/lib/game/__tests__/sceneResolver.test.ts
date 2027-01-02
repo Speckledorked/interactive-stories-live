@@ -79,12 +79,14 @@ vi.mock('../resolvedTurn', async (original) => ({
   letGoOfTurn: vi.fn(async () => undefined),
 }));
 
+vi.mock('../stubEnrichment', () => ({
+  enrichStubNPCs: vi.fn().mockResolvedValue(undefined),
+  enrichStubFactions: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock('../stateUpdater', () => ({
   applyWorldUpdates: vi.fn(),
   recordWorldChanges: vi.fn(async () => undefined),
   summarizeWorldUpdates: vi.fn(() => 'test summary'),
-  enrichStubNPCs: vi.fn().mockResolvedValue(undefined),
-  enrichStubFactions: vi.fn().mockResolvedValue(undefined),
 }));
 
 // resolveScene's orchestration is what this file tests — everything below

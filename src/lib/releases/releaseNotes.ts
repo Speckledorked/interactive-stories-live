@@ -49,6 +49,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'write-your-character',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'Write your character whenever you like',
+    gist: 'Tap the words on your character sheet to change them: their past, how they look, what they want.',
+    body: [
+      'Their description, looks, personality, backstory, goals and pronouns can all be written from the character page. Tap one to change it. Anything left empty asks you for it.',
+      'Your backstory is yours to rewrite until their first scene. After that the story has drawn on it, so you can add to it but not change what is there.',
+      'MythOS takes what you write there as true.',
+    ],
+  },
+  {
     id: 'notes-stay-yours',
     version: '1.4',
     date: '2027-01-02',

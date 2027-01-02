@@ -15,6 +15,8 @@ import { loadPledgeEndings, loadPledgeNews } from '@/lib/game/pledgeNews'
 import type { GeneratedCalendar } from '@/lib/game/calendar'
 import { summarizeStandings } from '@/lib/game/standing'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
+import { hasBeenInAScene, wordsProblem } from '@/lib/game/ownWords'
+import { isWordField } from '@/lib/game/wordLimits'
 import { ensureContactNpcStubs } from '@/lib/wiki/contactNpcStubs'
 
 // Fields the owning player can edit directly — cosmetic/narrative only.
@@ -25,15 +27,7 @@ import { ensureContactNpcStubs } from '@/lib/wiki/contactNpcStubs'
 // admin. This is what stops a player from e.g. PATCHing their own harm to 0
 // or inventing equipment via a raw API call — see the game-integrity
 // discussion this was added for.
-const PLAYER_EDITABLE_FIELDS = [
-  'name',
-  'pronouns',
-  'description',
-  'appearance',
-  'personality',
-  'backstory',
-  'goals',
-] as const
+// Which fields those are, and how long: lib/game/wordLimits.ts.
 
 export async function GET(
   request: NextRequest,
@@ -104,18 +98,23 @@ export async function GET(
     // Qualitative labels only; undiscovered/inactive factions filtered.
     const standingSummary = summarizeStandings(standingRows)
 
+    const isAdmin = membership.role === UserRole.ADMIN
+    const canEdit = character.userId === user.userId || isAdmin
+
     // All campaign members can view any character in the campaign
     // (Editing is still restricted to owner/admin - see PATCH handler)
     return NextResponse.json({
       ...characterFields,
       capabilitySummary,
       debtSummary,
+      canEdit,
+      backstoryAddOnly: canEdit && !isAdmin && (await hasBeenInAScene(campaignId, characterId)),
       promises: [...pledgesForSheet(
         pledgeRows,
         campaignRow?.worldMeta?.totalElapsedGameHours ?? 0,
         (campaignRow?.calendarConfig as unknown as GeneratedCalendar) ?? null,
         // What somebody has heard is theirs alone (see knowledge/route.ts).
-        character.userId === user.userId || membership.role === UserRole.ADMIN
+        canEdit
           ? await loadPledgeNews(campaignId, pledgeRows)
           : undefined,
         await loadPledgeEndings(campaignId, character.id)
@@ -198,7 +197,7 @@ export async function PATCH(
 
     if (!isAdmin) {
       const disallowedFields = Object.keys(body).filter(
-        (key) => !PLAYER_EDITABLE_FIELDS.includes(key as (typeof PLAYER_EDITABLE_FIELDS)[number])
+        (key) => !isWordField(key)
       )
       if (disallowedFields.length > 0) {
         return NextResponse.json(
@@ -208,6 +207,13 @@ export async function PATCH(
           { status: 403 }
         )
       }
+    }
+
+    const addOnly = !isAdmin && 'backstory' in body && (await hasBeenInAScene(campaignId, characterId))
+    for (const key of Object.keys(body).filter(isWordField)) {
+      const problem = wordsProblem(key, body[key], character[key], addOnly)
+      if (problem) return NextResponse.json({ error: problem }, { status: 400 })
+      body[key] = body[key]?.trim() || null
     }
 
     // Validate stats if being updated (admin path only, given the check above)

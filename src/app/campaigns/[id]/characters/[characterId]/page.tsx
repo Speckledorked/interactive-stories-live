@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { authenticatedFetch, getUser, isAuthenticated, setLastCampaignId } from '@/lib/clientAuth'
 import CharacterSheetDisplay from '@/components/character/CharacterSheetDisplay'
 import type { CharacterSheet, SheetCampaign } from '@/lib/game/characterSheet'
+import type { WordField } from '@/lib/game/wordLimits'
 import type { DowntimeActivity } from '@/components/downtime/Downtime'
 import CharacterKnowledgePanel from '@/components/character/CharacterKnowledgePanel'
 import CharacterFactionPanel from '@/components/character/CharacterFactionPanel'
@@ -133,7 +134,23 @@ export default function CharacterPage() {
     }
   }
 
-  if (loading) {
+  /** Keep what the player wrote of their character. Returns what to tell them if it could not be kept. */
+  const write = async (field: WordField, text: string): Promise<string | null> => {
+    try {
+      const response = await authenticatedFetch(`/api/campaigns/${campaignId}/characters/${characterId}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [field]: text }),
+      })
+      const answer = await response.json().catch(() => null)
+      if (!response.ok) return answer?.error ?? 'That could not be saved. Try again in a moment.'
+      setCharacter((was) => was && { ...was, [field]: answer.character[field] })
+      return null
+    } catch {
+      return 'That could not be saved. Try again in a moment.'
+    }
+  }
+
+  // Only the first time: a scene ending elsewhere must not take away what is being written.
+  if (loading && character?.id !== characterId) {
     return (
       <TavernPage>
         <TavernHeader backHref={`/campaigns/${campaignId}`} title="Loading…" campaignId={campaignId} />
@@ -199,6 +216,7 @@ export default function CharacterPage() {
           canPaintPortrait={campaign?.userRole === 'ADMIN' || character.userId === getUser()?.id}
           downtimeActivities={downtimeActivities}
           downtimeSuggestions={downtimeSuggestions}
+          onWrite={write}
           onSpendDowntime={(description, instead) => sendDowntime(`/api/characters/${characterId}/dynamic-downtime`, { description, instead })}
           onAnswerDowntime={(eventId, response) => sendDowntime(`/api/dynamic-downtime-events/${eventId}/respond`, { response })}
         />

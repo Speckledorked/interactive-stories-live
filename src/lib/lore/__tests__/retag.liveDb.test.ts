@@ -5,6 +5,13 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest'
 
+// The import path now resolves the wiki host before talking to it. This
+// test's wiki is `w.example`, which does not exist in DNS, so the lookup
+// is stubbed to a public address — the same stand-in the mocked lore
+// import tests use.
+vi.mock('node:dns/promises', () => ({
+  default: { lookup: vi.fn(async () => [{ address: '93.184.216.34', family: 4 }]) },
+}))
 vi.mock('../essentials', async (original) => ({ ...(await original<object>()), planEssentials: vi.fn() }))
 vi.mock('../mediaWikiClient', async (original) => ({
   ...(await original<object>()),

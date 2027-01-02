@@ -11,6 +11,7 @@ vi.mock('@/lib/prisma', () => ({
   prisma: { user: { findFirst: vi.fn(), update: vi.fn() } },
 }))
 vi.mock('@/lib/password', () => ({ hashPassword: vi.fn() }))
+vi.mock('@/lib/auth', () => ({ revokeAllSessions: vi.fn() }))
 vi.mock('@/lib/rateLimit', () => ({
   RESET_PASSWORD_LIMIT: { bucket: 'reset-password', limit: 10, windowSeconds: 3600 },
   checkRateLimit: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock('@/lib/rateLimit', () => ({
 
 import { prisma } from '@/lib/prisma'
 import { hashPassword } from '@/lib/password'
+import { revokeAllSessions } from '@/lib/auth'
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { POST } from '../route'
 
@@ -37,6 +39,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   ;(hashPassword as any).mockResolvedValue('new-hashed-password')
   ;(checkRateLimit as any).mockResolvedValue({ allowed: true })
+  ;(revokeAllSessions as any).mockResolvedValue(2)
 })
 
 describe('POST /api/auth/reset-password', () => {
@@ -83,6 +86,13 @@ describe('POST /api/auth/reset-password', () => {
         emailVerifyToken: null,
       },
     })
+    expect(revokeAllSessions).toHaveBeenCalledWith('u1')
+  })
+
+  it('does not revoke sessions when the reset token is rejected', async () => {
+    db.user.findFirst.mockResolvedValue(null)
+    await POST(req({ token: 'bad-token', password: 'longenough' }))
+    expect(revokeAllSessions).not.toHaveBeenCalled()
   })
 
   it('returns 500 on an unexpected error', async () => {

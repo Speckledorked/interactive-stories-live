@@ -4,6 +4,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { hashPassword } from '@/lib/password'
+import { revokeAllSessions } from '@/lib/auth'
 import { checkRateLimit, rateLimitExceededResponse, getClientIp, RESET_PASSWORD_LIMIT } from '@/lib/rateLimit'
 
 export async function POST(request: NextRequest) {
@@ -45,6 +46,11 @@ export async function POST(request: NextRequest) {
         emailVerifyToken: null,
       },
     })
+
+    // A reset that leaves stolen sessions alive is not a reset. Bump
+    // tokenVersion and drop every refresh token so an old cookie cannot
+    // mint a new access token after the password has changed.
+    await revokeAllSessions(user.id)
 
     return NextResponse.json({ success: true, message: 'Password updated. You can now log in.' })
   } catch (error) {

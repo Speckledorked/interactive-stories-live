@@ -17,6 +17,7 @@ import { extractFromHtml } from './htmlExtractor'
 import { detectApiBase, listAllPages, listPagesInCategories, fetchCategoryMembers, fetchExtracts, fetchPageViaParse, pageTitleFromUrl } from './mediaWikiClient'
 import { planEssentials, type LoreKind } from './essentials'
 import { WIKI_CANDIDATE_CEILING, WIKI_MAX_PAGES, WIKI_PAGES_BEFORE_RESEED } from './limits'
+import { assertPublicHttpsUrl, fetchPublicHttps } from '@/lib/safeOutboundUrl'
 
 const WIKI_EXTRACT_BATCH_SIZE = 20
 /** On the first chunk of an essential page, which is where a wiki says what the thing is. */
@@ -62,8 +63,12 @@ async function importPaste(job: LoreImportJob): Promise<void> {
 }
 
 async function importUrl(job: LoreImportJob): Promise<void> {
-  const url = job.sourceUrl
-  if (!url) throw new Error('No URL to import')
+  const rawUrl = job.sourceUrl
+  if (!rawUrl) throw new Error('No URL to import')
+  const url = (await assertPublicHttpsUrl(rawUrl)).toString()
+  if (url !== rawUrl) {
+    await prisma.loreImportJob.update({ where: { id: job.id }, data: { sourceUrl: url } })
+  }
 
   await prisma.loreImportJob.update({ where: { id: job.id }, data: { pagesFound: 1 } })
 
@@ -103,15 +108,25 @@ async function fetchSinglePage(url: string, sourceTitle?: string | null): Promis
 
   // Not a MediaWiki site, or the API-based fetch came back empty — fall
   // back to fetching the page's own HTML directly, exactly as before.
-  const res = await fetch(url, { headers: { 'User-Agent': 'MythOS-LoreImport/1.0' } })
+  let res: Response
+  try {
+    res = await fetchPublicHttps(url, { headers: { 'User-Agent': 'MythOS-LoreImport/1.0' } })
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    throw new Error(`Could not fetch ${url}: ${detail}`)
+  }
   if (!res.ok) throw new Error(`Failed to fetch ${url}: ${res.status}`)
   const html = await res.text()
   return extractFromHtml(html, sourceTitle || url)
 }
 
 async function importWiki(job: LoreImportJob, deadlineMs: number): Promise<ImportOutcome> {
-  const baseUrl = job.sourceUrl
-  if (!baseUrl) throw new Error('No wiki URL to import')
+  const rawBaseUrl = job.sourceUrl
+  if (!rawBaseUrl) throw new Error('No wiki URL to import')
+  const baseUrl = (await assertPublicHttpsUrl(rawBaseUrl)).toString()
+  if (baseUrl !== rawBaseUrl) {
+    await prisma.loreImportJob.update({ where: { id: job.id }, data: { sourceUrl: baseUrl } })
+  }
 
   const apiBase = await detectApiBase(baseUrl)
   if (!apiBase) {

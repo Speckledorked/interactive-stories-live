@@ -7,13 +7,20 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
 
-vi.mock('@/lib/auth', () => ({ requireAuth: vi.fn() }))
+vi.mock('@/lib/auth', () => ({
+  requireAuth: vi.fn(),
+  revokeAllSessions: vi.fn(),
+  createAccessToken: vi.fn(),
+  setSessionCookies: vi.fn((res: unknown) => res),
+}))
+vi.mock('@/lib/refreshToken', () => ({ mintRefreshToken: vi.fn() }))
 vi.mock('@/lib/prisma', () => ({
   prisma: { user: { findUnique: vi.fn(), update: vi.fn() } },
 }))
 vi.mock('@/lib/password', () => ({ hashPassword: vi.fn(), verifyPassword: vi.fn() }))
 
-import { requireAuth } from '@/lib/auth'
+import { requireAuth, revokeAllSessions, createAccessToken, setSessionCookies } from '@/lib/auth'
+import { mintRefreshToken } from '@/lib/refreshToken'
 import { prisma } from '@/lib/prisma'
 import { hashPassword, verifyPassword } from '@/lib/password'
 import { POST } from '../route'
@@ -32,6 +39,9 @@ beforeEach(() => {
   vi.clearAllMocks()
   ;(requireAuth as any).mockResolvedValue({ userId: 'u1', email: 'u1@example.com' })
   ;(hashPassword as any).mockResolvedValue('new-hashed-password')
+  ;(revokeAllSessions as any).mockResolvedValue(4)
+  ;(createAccessToken as any).mockReturnValue('fresh-access')
+  ;(mintRefreshToken as any).mockResolvedValue({ token: 'fresh-refresh' })
 })
 
 describe('POST /api/user/password', () => {
@@ -90,6 +100,21 @@ describe('POST /api/user/password', () => {
       where: { id: 'u1' },
       data: { password: 'new-hashed-password' },
     })
+    expect(revokeAllSessions).toHaveBeenCalledWith('u1')
+    expect(createAccessToken).toHaveBeenCalledWith({
+      userId: 'u1',
+      email: 'u1@example.com',
+      tokenVersion: 4,
+    })
+    expect(mintRefreshToken).toHaveBeenCalledWith('u1')
+    expect(setSessionCookies).toHaveBeenCalledWith(expect.anything(), 'fresh-access', 'fresh-refresh')
+  })
+
+  it('does not revoke sessions when the current password is wrong', async () => {
+    db.user.findUnique.mockResolvedValue({ id: 'u1', password: 'hashed-old' })
+    ;(verifyPassword as any).mockResolvedValue(false)
+    await POST(req({ currentPassword: 'wrong', newPassword: 'longenough' }))
+    expect(revokeAllSessions).not.toHaveBeenCalled()
   })
 
   it('returns 500 on an unexpected error', async () => {

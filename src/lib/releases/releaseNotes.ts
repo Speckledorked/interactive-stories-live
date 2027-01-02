@@ -49,6 +49,17 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'not-while-you-are-away',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'A scene you are not in cannot touch you',
+    gist: 'Somebody else’s scene can no longer hurt your character, take their things or move them while they are elsewhere.',
+    body: [
+      'Harm, conditions, belongings, money and where you stand now change only in a scene you are in.',
+      'Your name still travels. What people think of you, and what is owed to or by you, can change while you are away.',
+    ],
+  },
+  {
     id: 'harm-that-fits',
     version: '1.4',
     date: '2027-01-02',

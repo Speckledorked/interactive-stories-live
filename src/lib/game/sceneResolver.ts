@@ -2,6 +2,7 @@
 // Main scene resolution orchestrator
 // This is the heart of the AI GM system
 
+import { leaveTheAbsentAlone, whoIsHere } from './reach'
 import { keepHarmWithinLimits } from './harmLimits'
 import { comeRound } from './sceneCast'
 import { played } from './present'
@@ -350,8 +351,10 @@ async function tellAndSave(
     )
   )
 
+  const updates = (aiResponse.world_updates ??= {} as typeof aiResponse.world_updates)
+  const turnedAway = updates.pc_changes?.length ? leaveTheAbsentAlone(updates, await whoIsHere(campaignId, scene)) : []
   const harmNotes = keepHarmWithinLimits(
-    (aiResponse.world_updates ??= {} as typeof aiResponse.world_updates),
+    updates,
     aiRequest.action_mechanics || [],
     aiRequest.world_summary?.characters ?? [],
     (aiRequest.world_summary?.npcs ?? []) as { id: string; name: string; importance?: number }[]
@@ -415,7 +418,7 @@ async function tellAndSave(
   let story: TurnStory | undefined
 
   const commit = async (tx: Prisma.TransactionClient, applied: AppliedWorldUpdates) => {
-    applied.gateRefusals.push(...harmNotes)
+    applied.gateRefusals.push(...turnedAway, ...harmNotes)
     await comeRound(tx, (aiRequest.coming_round ?? []).map((c) => c.id))
 
     // Phase 16: Complete the current exchange and start a new one

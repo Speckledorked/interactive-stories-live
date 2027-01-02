@@ -13,19 +13,50 @@ export interface PartyMember {
   conditions?: unknown
   currentLocation?: string | null
   locationId?: string | null
-  concept?: string | null
   description?: string | null
 }
 
 interface PartyScene {
   participants?: unknown
   currentExchange?: number | null
-  playerActions?: { userId: string; exchangeNumber: number }[]
+  playerActions?: { userId: string; exchangeNumber: number | null }[]
 }
 
 interface Roster { characterIds?: string[]; scoped?: boolean }
 
-const roster = (scene: PartyScene) => (scene.participants ?? {}) as Roster
+export const roster = (scene: PartyScene) => (scene.participants ?? {}) as Roster
+
+// Whether `characterId` may act in `scene` — participants is null for a
+// genuinely open scene (anyone can act; membership grows dynamically as
+// people do, see scene/route.ts). scoped: true means the GM scoped this
+// scene to specific characters at creation (a Character-Focused scene, or
+// one half of a split party) — see start-scene/route.ts. Gating on
+// `characterIds.length === 0` alone used to misfire here: an open scene's
+// participants also becomes a non-empty {characterIds, userIds} object
+// the instant its first player acts, which made this return false for
+// every OTHER character from then on — they'd see "No Active Scene" and
+// start a brand-new one instead of joining the existing one, splitting
+// the party into two disconnected stories.
+//
+// `allActiveScenes` closes a real gap: a split-party/Character-Focused
+// scene can be created for a character before that character has ever
+// acted in a still-open scene (the open scene's participants stay null
+// until someone submits, so the start-scene overlap check sees nothing to
+// conflict with). Once that happens, the character is scoped into the new
+// scene AND still shown as eligible for the open one — this mirrors
+// scene/route.ts's actual submission-time "already in another active
+// scene" rejection so the UI doesn't offer an action box that would just
+// 400 on submit.
+export function canParticipateInScene(scene: PartyScene & { id: string }, characterId: string, allActiveScenes: (PartyScene & { id: string })[] = []): boolean {
+  const here = roster(scene)
+  if (!here.scoped) {
+    return !allActiveScenes.some((other) =>
+      other.id !== scene.id && roster(other).scoped && (roster(other).characterIds ?? []).includes(characterId)
+    )
+  }
+  return (here.characterIds ?? []).includes(characterId)
+}
+
 /** Whether they can act at all: not down, and nothing holding them. */
 export const isAble = (c: { harm?: number | null; conditions?: unknown }): boolean =>
   canAct((c.harm ?? 0) as HarmLevel, parseHarmState(c.conditions).conditions)

@@ -3,6 +3,7 @@
 // GET - Get current scene
 // POST - Submit player action
 
+import { activeSceneInclude, type ActiveScene } from '@/lib/game/activeScene'
 import { withoutHiddenFeelings } from '@/lib/game/regard'
 import { recordEvent } from '@/lib/analytics/events'
 import { NextRequest, NextResponse } from 'next/server'
@@ -74,28 +75,7 @@ export async function GET(
           in: ['AWAITING_ACTIONS', 'RESOLVING']
         }
       },
-      include: {
-        playerActions: {
-          where: {
-            status: 'pending'
-          },
-          include: {
-            character: true,
-            user: {
-              select: { id: true, email: true, name: true }
-            }
-          }
-        },
-        // Ask-the-GM: out-of-character Q&A, visible to the whole party —
-        // never a PlayerAction, never mechanically consequential (see
-        // GmClarification's schema doc).
-        gmClarifications: {
-          include: {
-            character: { select: { id: true, name: true } }
-          },
-          orderBy: { createdAt: 'asc' }
-        }
-      },
+      include: activeSceneInclude,
       orderBy: { sceneNumber: 'desc' }
     })
 
@@ -127,7 +107,7 @@ export async function GET(
     // get) an illustration on initial load, not just via the
     // scene:image-ready Pusher event fired after a fresh generation
     // completes.
-    let scenesWithImages = activeScenes
+    let scenesWithImages: ActiveScene[] = activeScenes
     if (activeScenes.length > 0) {
       try {
         const images = await prisma.sceneImage.findMany({

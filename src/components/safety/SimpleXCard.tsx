@@ -57,7 +57,7 @@ export default function SimpleXCard({ campaignId, sceneId }: SimpleXCardProps) {
         onClick={() => setIsOpen(true)}
         title="Use X-Card to pause/rewind uncomfortable content"
       >
-        <Hand className="h-5 w-5 flex-shrink-0 text-myth-danger" />
+        <Hand className="h-5 w-5 flex-shrink-0" />
         X-Card
       </Button>
 

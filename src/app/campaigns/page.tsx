@@ -132,6 +132,9 @@ export default function CampaignsPage() {
 
       {/* Content */}
       <main className={`max-w-2xl lg:max-w-6xl mx-auto px-4 ${HEADER_OFFSET} pb-28`}>
+        {/* Nobody with no campaigns needs a banner over an empty list. */}
+        {campaigns.length > 0 && (
+        <>
         {/* Cinematic header — the freshest world's own hero art fills the
             box, text sits over it via gradient. Mirrors CampaignHero.tsx's
             proven pattern exactly rather than a bespoke side-by-side
@@ -170,6 +173,8 @@ export default function CampaignsPage() {
             </Button>
           </div>
         </div>
+        </>
+        )}
 
         {error && (
           <div className="mt-6 rounded-lg border border-myth-danger/30 bg-myth-danger/10 px-4 py-3 text-sm text-myth-danger">
@@ -185,9 +190,9 @@ export default function CampaignsPage() {
           ) : campaigns.length === 0 ? (
             <EmptyState
               icon={<Scroll className="h-6 w-6" />}
-              title="No campaigns yet"
-              description="Create your first campaign to begin your adventure"
-              action={{ label: 'Create Your First Campaign', onClick: () => setShowCreateModal(true) }}
+              title="Where does your story begin?"
+              description="Pick a world, or make up your own. If a friend invited you, open the link they sent."
+              action={{ label: 'Choose a world', onClick: () => setShowCreateModal(true) }}
             />
           ) : (
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
@@ -216,12 +221,12 @@ export default function CampaignsPage() {
 
         {/* A line from the codex, styled like a manuscript pull-quote
             rather than an incidental card. */}
-        <div className="mt-10 border-l-2 border-myth-gold/50 pl-5">
+        {campaigns.length > 0 && <div className="mt-10 border-l-2 border-myth-gold/50 pl-5">
           <p className="font-mono text-xs uppercase tracking-wider text-myth-gold">From the MythOS Codex</p>
           <p className="mt-2 font-display text-lg italic leading-relaxed text-myth-ink-muted sm:text-xl">
             &ldquo;The greatest stories aren&rsquo;t written&hellip; They&rsquo;re lived.&rdquo;
           </p>
-        </div>
+        </div>}
       </main>
 
       <TavernNav campaignId={lastCampaignId || undefined} />
@@ -240,10 +245,7 @@ export default function CampaignsPage() {
       {showCreateModal && (
         <CreateCampaignModal
           onClose={() => setShowCreateModal(false)}
-          onSuccess={() => {
-            setShowCreateModal(false)
-            loadCampaigns()
-          }}
+          onSuccess={(campaignId) => router.push(`/campaigns/${campaignId}`)}
         />
       )}
     </TavernPage>
@@ -257,8 +259,6 @@ const TEMPLATES = [
     name: 'Fantasy Adventure',
     description: 'Adventure with ruins, monsters, and rival factions.',
     universe: 'High Fantasy',
-    tags: ['Fantasy', 'Dungeon Crawl', 'Magic'],
-    factionCount: 3,
     emoji: '⚔️'
   },
   {
@@ -266,8 +266,6 @@ const TEMPLATES = [
     name: 'MHA: UA Arc',
     description: 'Superhero academy under attack. Quirks, villains, and heroic growth.',
     universe: 'Modern Superhero',
-    tags: ['Superhero', 'School', 'Anime'],
-    factionCount: 2,
     emoji: '🦸'
   },
   {
@@ -275,8 +273,6 @@ const TEMPLATES = [
     name: 'Monster of the Week',
     description: 'Hunters investigating supernatural threats in the modern world.',
     universe: 'Modern Horror',
-    tags: ['Horror', 'Investigation', 'Supernatural'],
-    factionCount: 1,
     emoji: '🔦'
   }
 ]
@@ -287,7 +283,7 @@ function CreateCampaignModal({
   onSuccess
 }: {
   onClose: () => void
-  onSuccess: () => void
+  onSuccess: (campaignId: string) => void
 }) {
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null) // null = custom
   const [step, setStep] = useState<'template' | 'details'>('template')
@@ -303,7 +299,8 @@ function CreateCampaignModal({
   const [openingQuest, setOpeningQuest] = useState(true)
   const [loreUrl, setLoreUrl] = useState('')
   const [loreCrawlWiki, setLoreCrawlWiki] = useState(true)
-  const [showAdvanced, setShowAdvanced] = useState(false)
+  // Everything that has a good answer already.
+  const [showMore, setShowMore] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   // #493: the creation job's current stage, in words. Null until the job
@@ -311,17 +308,17 @@ function CreateCampaignModal({
   // truer to say.
   const [stageLabel, setStageLabel] = useState<string | null>(null)
 
+  const selectedTpl = selectedTemplate ? TEMPLATES.find(t => t.id === selectedTemplate) : null
+
   const handleTemplateSelect = (templateId: string | null) => {
     setSelectedTemplate(templateId)
     if (templateId === null) {
       // Custom — clear pre-fills, show all fields
       setFormData(f => ({ ...f, universe: '', aiSystemPrompt: '', initialWorldSeed: '' }))
-      setShowAdvanced(true)
     } else {
       // Template — pre-fill universe for display; server fills the rest
       const tpl = TEMPLATES.find(t => t.id === templateId)
       setFormData(f => ({ ...f, universe: tpl?.universe || '' }))
-      setShowAdvanced(false)
     }
     setStep('details')
   }
@@ -341,10 +338,9 @@ function CreateCampaignModal({
 
       if (selectedTemplate) {
         payload.templateId = selectedTemplate
-        // Only pass overrides if user changed them in advanced
-        if (showAdvanced && formData.universe) payload.universe = formData.universe
-        if (showAdvanced && formData.aiSystemPrompt) payload.aiSystemPrompt = formData.aiSystemPrompt
-        if (showAdvanced && formData.initialWorldSeed) payload.initialWorldSeed = formData.initialWorldSeed
+        if (formData.universe && formData.universe !== selectedTpl?.universe) payload.universe = formData.universe
+        if (formData.aiSystemPrompt) payload.aiSystemPrompt = formData.aiSystemPrompt
+        if (formData.initialWorldSeed) payload.initialWorldSeed = formData.initialWorldSeed
       } else {
         // Custom — send everything
         payload.universe = formData.universe || 'Original'
@@ -408,7 +404,7 @@ function CreateCampaignModal({
       if (job.label) setStageLabel(job.label)
 
       if (job.status === 'COMPLETED' && job.campaignId) {
-        onSuccess()
+        onSuccess(job.campaignId)
         return
       }
       if (job.status === 'FAILED') {
@@ -421,7 +417,34 @@ function CreateCampaignModal({
     throw new Error('This is taking longer than usual. Your world is still being built, and will appear in your campaigns when it is ready.')
   }
 
-  const selectedTpl = selectedTemplate ? TEMPLATES.find(t => t.id === selectedTemplate) : null
+
+  // Imported in the background after creation; when it finishes, the world is
+  // rebuilt from it automatically (see reseedWorld.ts).
+  const loreFields = (
+    <div>
+      <label htmlFor="lore-url" className="mb-2 block text-sm font-semibold text-myth-ink-muted">
+        Does it have a wiki? <span className="font-normal text-myth-ink-faint">(optional)</span>
+      </label>
+      <Input
+        id="lore-url"
+        type="url"
+        value={loreUrl}
+        onChange={(e) => setLoreUrl(e.target.value)}
+        placeholder="Paste its address"
+      />
+      {loreUrl.trim() && (
+        <>
+          <label className="mt-1 flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-myth-ink-muted">
+            <Checkbox checked={loreCrawlWiki} onChange={(e) => setLoreCrawlWiki(e.target.checked)} />
+            Read the whole wiki, not only this page
+          </label>
+          <p className="text-xs text-myth-ink-faint">
+            MythOS builds the world from it before you can start, usually within a few minutes.
+          </p>
+        </>
+      )}
+    </div>
+  )
 
   return (
     // Goes through the Dialog primitive rather than a hand-rolled
@@ -431,15 +454,15 @@ function CreateCampaignModal({
     // hideClose because the header below already has its own close button.
     <Dialog open onOpenChange={(next) => { if (!next) onClose() }}>
       <DialogContent hideClose className="sm:max-w-2xl">
-        <div className="p-8">
+        <div className="p-5 sm:p-8">
           {/* Header */}
-          <div className="mb-8 flex items-center justify-between">
+          <div className="mb-5 flex items-center justify-between">
             <div className="flex items-center gap-3">
               {step === 'details' && (
-                <IconButton icon={ChevronLeft} label="Back to templates" onClick={() => setStep('template')} />
+                <IconButton icon={ChevronLeft} label="Back to the worlds" onClick={() => setStep('template')} />
               )}
               <DialogTitle className={`${fontDisplay.className} text-2xl font-semibold text-myth-ink`}>
-                {step === 'template' ? 'Choose a Starting Point' : 'Campaign Details'}
+                {step === 'template' ? 'Choose a world' : selectedTpl ? selectedTpl.name : 'Your own world'}
               </DialogTitle>
             </div>
             <IconButton icon={X} label="Close" size="lg" onClick={onClose} />
@@ -448,10 +471,6 @@ function CreateCampaignModal({
           {/* Step 1: Template selection */}
           {step === 'template' && (
             <div className="space-y-3">
-              <p className="mb-6 text-sm text-myth-ink-muted">
-                Templates pre-configure MythOS, world factions, and starting content so you can start playing immediately.
-              </p>
-
               {TEMPLATES.map((tpl) => (
                 <button
                   key={tpl.id}
@@ -461,20 +480,8 @@ function CreateCampaignModal({
                   <div className="flex items-start gap-4">
                     <span className="text-3xl">{tpl.emoji}</span>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="font-semibold text-myth-ink">{tpl.name}</span>
-                        <span className="rounded-full bg-myth-surface-sunken px-2 py-0.5 text-xs text-myth-ink-faint">{tpl.universe}</span>
-                      </div>
-                      <p className="mb-3 text-sm text-myth-ink-muted">{tpl.description}</p>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-myth-ink-faint">
-                        <span className="whitespace-nowrap">{tpl.factionCount} factions</span>
-                        <span className="hidden sm:inline">·</span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {tpl.tags.map(tag => (
-                            <span key={tag} className="rounded-full bg-myth-surface-sunken px-2 py-0.5">{tag}</span>
-                          ))}
-                        </div>
-                      </div>
+                      <p className="mb-1 font-semibold text-myth-ink">{tpl.name}</p>
+                      <p className="text-sm text-myth-ink-muted">{tpl.description}</p>
                     </div>
                     <ChevronRight className="mt-1 h-5 w-5 flex-shrink-0 text-myth-ink-faint transition-colors group-hover:text-myth-ink-muted" />
                   </div>
@@ -489,8 +496,8 @@ function CreateCampaignModal({
                 <div className="flex items-center gap-4">
                   <Pencil className="h-7 w-7 text-myth-ink-faint" />
                   <div className="flex-1">
-                    <p className="font-semibold text-myth-ink-muted group-hover:text-myth-ink">Custom</p>
-                    <p className="text-sm text-myth-ink-faint">Build your own world from scratch</p>
+                    <p className="font-semibold text-myth-ink-muted group-hover:text-myth-ink">Your own world</p>
+                    <p className="text-sm text-myth-ink-faint">Make one up, or bring one from a book or show</p>
                   </div>
                   <ChevronRight className="h-5 w-5 flex-shrink-0 text-myth-ink-faint transition-colors group-hover:text-myth-ink-muted" />
                 </div>
@@ -507,204 +514,144 @@ function CreateCampaignModal({
                 </div>
               )}
 
-              {/* Template badge */}
-              {selectedTpl && (
-                <div className="flex items-center gap-3 rounded-lg border border-myth-border bg-myth-surface-sunken px-4 py-3">
-                  <span className="text-xl">{selectedTpl.emoji}</span>
-                  <div>
-                    <p className="text-sm font-semibold text-myth-ink">{selectedTpl.name} template</p>
-                    <p className="text-xs text-myth-ink-faint">
-                      Includes {selectedTpl.factionCount} factions, game master instructions, and world seed
-                    </p>
-                  </div>
-                </div>
-              )}
-
               <div>
-                <label className="mb-2 block text-sm font-semibold text-myth-ink-muted">
-                  Campaign Title <span className="text-myth-danger">*</span>
+                <label htmlFor="campaign-title" className="mb-2 block text-sm font-semibold text-myth-ink-muted">
+                  What is this story called?
                 </label>
                 <Input
+                  id="campaign-title"
                   type="text"
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  placeholder={selectedTpl ? `e.g., ${selectedTpl.name} - My Campaign` : 'e.g., The Shattered Realm'}
+                  placeholder="The Lantern Road"
                   required
-                  autoFocus
                 />
               </div>
 
-              <div>
-                <label className="mb-2 block text-sm font-semibold text-myth-ink-muted">
-                  Description
-                </label>
-                <Textarea
-                  wrapperClassName="min-h-[80px] w-full"
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  placeholder="What's this campaign about?"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="play-style" className="mb-2 block text-sm font-semibold text-myth-ink-muted">
-                  Play Style
-                </label>
-                <Select id="play-style" wrapperClassName="w-full" value={playStyle} onChange={(e) => setPlayStyle(e.target.value)}>
-                  <option value="">Let MythOS choose</option>
-                  {PLAY_STYLE_LIST.map((style) => (
-                    <option key={style.key} value={style.key}>{style.label}</option>
-                  ))}
-                </Select>
-                <p className="mt-1 text-xs text-myth-ink-faint">
-                  {playStyle ? playStyleFor(playStyle).summary : 'Picked to suit your description. You can change it later.'}
-                </p>
-              </div>
-
-              <div>
-                <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-myth-ink-muted">
-                  <Checkbox checked={openingQuest} onChange={(e) => setOpeningQuest(e.target.checked)} />
-                  Open with a quest that shows you around
-                </label>
-                <p className="mt-1 text-xs text-myth-ink-faint">
-                  Somebody asks for a small favor in your first scene, and doing it teaches you how this world
-                  works. Turn it off if you already know your way around.
-                </p>
-              </div>
-
-              {/* Canon lore — imported in the background after creation;
-                  when it finishes, the world's factions/systems are rebuilt
-                  from canon automatically (see reseedWorld.ts). */}
-              <div>
-                <label className="mb-2 block text-sm font-semibold text-myth-ink-muted">
-                  Canon Lore <span className="font-normal text-myth-ink-faint">(optional)</span>
-                </label>
-                <Input
-                  type="url"
-                  value={loreUrl}
-                  onChange={(e) => setLoreUrl(e.target.value)}
-                  placeholder="e.g., https://coppermind.net — a wiki or article about your universe"
-                />
-                <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs text-myth-ink-muted">
-                  <Checkbox
-                    checked={loreCrawlWiki}
-                    onChange={(e) => setLoreCrawlWiki(e.target.checked)}
-                  />
-                  Crawl the whole wiki (works for MediaWiki sites: Fandom, wiki.gg, Wikipedia...)
-                </label>
-                <p className="mt-1.5 text-xs text-myth-ink-faint">
-                  Imports in the background — your world&apos;s factions, powers, and character archetypes are
-                  rebuilt from this canon automatically. The campaign stays locked (no characters or scenes)
-                  until the world is ready, usually a few minutes for a whole wiki. You can also paste text or
-                  add more sources later in Admin → Lore.
-                </p>
-              </div>
-
-              {/* Custom fields — always shown for custom, toggleable for templates */}
-              {selectedTemplate === null && (
-                <>
-                  <div>
-                    <label className="mb-2 block text-sm font-semibold text-myth-ink-muted">
-                      Universe <span className="text-myth-danger">*</span>
-                    </label>
-                    <Input
-                      type="text"
-                      value={formData.universe}
-                      onChange={(e) => setFormData({ ...formData, universe: e.target.value })}
-                      placeholder="e.g., Original, Tolkien, Sci-Fi, Noir"
-                      required
-                    />
-                  </div>
-
-                  <div>
-                    <label className="mb-2 block text-sm font-semibold text-myth-ink-muted">
-                      MythOS Instructions <span className="text-myth-danger">*</span>
-                    </label>
-                    <Textarea
-                      wrapperClassName="min-h-[120px] w-full" className="font-mono"
-                      value={formData.aiSystemPrompt}
-                      onChange={(e) => setFormData({ ...formData, aiSystemPrompt: e.target.value })}
-                      placeholder={`You are the Game Master for a [universe] campaign.\n\nCore Principles:\n- Fiction first\n- Be a fan of the characters\n...`}
-                      required
-                    />
-                    <p className="mt-1.5 text-xs text-myth-ink-faint">Tells MythOS how to run your world — tone, rules, narrative techniques</p>
-                  </div>
-
-                  <div>
-                    <label className="mb-2 block text-sm font-semibold text-myth-ink-muted">
-                      World Seed
-                    </label>
-                    <Textarea
-                      wrapperClassName="min-h-[80px] w-full"
-                      value={formData.initialWorldSeed}
-                      onChange={(e) => setFormData({ ...formData, initialWorldSeed: e.target.value })}
-                      placeholder="The current state of the world — what's happening when the story begins?"
-                    />
-                  </div>
-                </>
-              )}
-
-              {/* Advanced overrides for template campaigns */}
-              {selectedTemplate !== null && (
+              {!selectedTpl && (
                 <div>
-                  <Button
-                    variant="ghost" size="sm" className="-ml-3"
-                    type="button"
-                    onClick={() => setShowAdvanced(!showAdvanced)}
-                  >
-                    <ChevronRight className={`w-4 h-4 transition-transform ${showAdvanced ? 'rotate-90' : ''}`} />
-                    Advanced — override template settings
-                  </Button>
-
-                  {showAdvanced && (
-                    <div className="mt-4 space-y-4 border-l border-myth-border pl-4">
-                      <div>
-                        <label className="mb-2 block text-sm font-semibold text-myth-ink-muted">Universe</label>
-                        <Input
-                          type="text"
-                          value={formData.universe}
-                          onChange={(e) => setFormData({ ...formData, universe: e.target.value })}
-                          placeholder={selectedTpl?.universe}
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-2 block text-sm font-semibold text-myth-ink-muted">MythOS Instructions</label>
-                        <Textarea
-                          wrapperClassName="min-h-[100px] w-full" className="font-mono"
-                          value={formData.aiSystemPrompt}
-                          onChange={(e) => setFormData({ ...formData, aiSystemPrompt: e.target.value })}
-                          placeholder="Leave blank to use template instructions"
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-2 block text-sm font-semibold text-myth-ink-muted">World Seed</label>
-                        <Textarea
-                          wrapperClassName="min-h-[80px] w-full"
-                          value={formData.initialWorldSeed}
-                          onChange={(e) => setFormData({ ...formData, initialWorldSeed: e.target.value })}
-                          placeholder="Leave blank to use template world seed"
-                        />
-                      </div>
-                    </div>
-                  )}
+                  <label htmlFor="campaign-universe" className="mb-2 block text-sm font-semibold text-myth-ink-muted">
+                    What world is it set in?
+                  </label>
+                  <Input
+                    id="campaign-universe"
+                    type="text"
+                    value={formData.universe}
+                    onChange={(e) => setFormData({ ...formData, universe: e.target.value })}
+                    placeholder="A book, a show, or your own idea"
+                    required
+                  />
                 </div>
               )}
 
-              <div className="flex gap-3 pt-2">
-                <Button type="button" onClick={onClose} variant="secondary" className="flex-1 justify-center">
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={loading} className="flex-1 justify-center">
-                  {loading ? (
-                    <span className="flex items-center justify-center gap-2">
-                      <div className="h-5 w-5 animate-spin rounded-full border-b-2 border-myth-accent-ink" />
-                      {stageLabel || (selectedTemplate ? 'Building your world…' : 'Creating…')}
-                    </span>
-                  ) : (
-                    'Create Campaign'
-                  )}
-                </Button>
+              <div>
+                <label htmlFor="campaign-about" className="mb-2 block text-sm font-semibold text-myth-ink-muted">
+                  What is it about? <span className="font-normal text-myth-ink-faint">(optional)</span>
+                </label>
+                <Textarea
+                  id="campaign-about"
+                  wrapperClassName="min-h-[64px] w-full"
+                  rows={2}
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  placeholder="A line or two is plenty."
+                />
               </div>
+
+              {!selectedTpl && loreFields}
+
+              <button
+                type="button"
+                aria-expanded={showMore}
+                onClick={() => setShowMore(!showMore)}
+                className="flex min-h-[44px] w-full items-center gap-2 text-left text-sm text-myth-ink-muted hover:text-myth-ink touch-manipulation"
+              >
+                <ChevronRight className={`h-4 w-4 flex-shrink-0 transition-transform ${showMore ? 'rotate-90' : ''}`} />
+                More choices
+                <span className="text-myth-ink-faint">You can leave these alone.</span>
+              </button>
+
+              {showMore && (
+                <div className="space-y-5 border-l border-myth-border pl-4">
+                  <div>
+                    <label htmlFor="play-style" className="mb-2 block text-sm font-semibold text-myth-ink-muted">
+                      Play style
+                    </label>
+                    <Select id="play-style" wrapperClassName="w-full" value={playStyle} onChange={(e) => setPlayStyle(e.target.value)}>
+                      <option value="">Let MythOS choose</option>
+                      {PLAY_STYLE_LIST.map((style) => (
+                        <option key={style.key} value={style.key}>{style.label}</option>
+                      ))}
+                    </Select>
+                    {playStyle && <p className="mt-1 text-xs text-myth-ink-faint">{playStyleFor(playStyle).summary}</p>}
+                  </div>
+
+                  <div>
+                    <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-semibold text-myth-ink-muted">
+                      <Checkbox checked={openingQuest} onChange={(e) => setOpeningQuest(e.target.checked)} />
+                      Open with a quest that shows you around
+                    </label>
+                    <p className="text-xs text-myth-ink-faint">
+                      A small favor in your first scene teaches you how this world works.
+                    </p>
+                  </div>
+
+                  {selectedTpl && (
+                    <div>
+                      <label htmlFor="template-universe" className="mb-2 block text-sm font-semibold text-myth-ink-muted">
+                        World
+                      </label>
+                      <Input
+                        id="template-universe"
+                        type="text"
+                        value={formData.universe}
+                        onChange={(e) => setFormData({ ...formData, universe: e.target.value })}
+                        placeholder={selectedTpl.universe}
+                      />
+                    </div>
+                  )}
+                  {selectedTpl && loreFields}
+
+                  <div>
+                    <label htmlFor="world-seed" className="mb-2 block text-sm font-semibold text-myth-ink-muted">
+                      What is happening when the story begins?
+                    </label>
+                    <Textarea
+                      id="world-seed"
+                      wrapperClassName="min-h-[64px] w-full"
+                      rows={2}
+                      value={formData.initialWorldSeed}
+                      onChange={(e) => setFormData({ ...formData, initialWorldSeed: e.target.value })}
+                      placeholder="Leave it empty to be surprised."
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="narration-notes" className="mb-2 block text-sm font-semibold text-myth-ink-muted">
+                      How should MythOS tell it?
+                    </label>
+                    <Textarea
+                      id="narration-notes"
+                      wrapperClassName="min-h-[64px] w-full"
+                      rows={2}
+                      value={formData.aiSystemPrompt}
+                      onChange={(e) => setFormData({ ...formData, aiSystemPrompt: e.target.value })}
+                      placeholder="Tone, pace, anything it should always or never do."
+                    />
+                  </div>
+                </div>
+              )}
+
+              <Button type="submit" size="lg" fullWidth disabled={loading}>
+                {loading ? (
+                  <span className="flex items-center justify-center gap-2">
+                    <div className="h-5 w-5 animate-spin rounded-full border-b-2 border-myth-accent-ink" />
+                    {stageLabel || 'Building your world…'}
+                  </span>
+                ) : (
+                  'Begin'
+                )}
+              </Button>
             </form>
           )}
         </div>

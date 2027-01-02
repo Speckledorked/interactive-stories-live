@@ -25,6 +25,7 @@ import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
 import KeyboardShortcutsModal from '@/components/KeyboardShortcutsModal'
 import SimpleXCard from '@/components/safety/SimpleXCard'
 import ReportContentModal from '@/components/safety/ReportContentModal'
+import { PhoneFold } from '@/components/ui/phone-fold'
 import { CharacterSelectorPanel } from '@/components/scene/CharacterSelectorPanel'
 import { TurnOrderPanel } from '@/components/scene/TurnOrderPanel'
 import { MapViewerPanel } from '@/components/scene/MapViewerPanel'
@@ -32,7 +33,7 @@ import { SceneChatPanel } from '@/components/scene/SceneChatPanel'
 import { ActiveClocksPanel } from '@/components/scene/ActiveClocksPanel'
 import { WorldPulsePanel } from '@/components/scene/WorldPulsePanel'
 import { RecentTimelinePanel } from '@/components/scene/RecentTimelinePanel'
-import { BookOpen, Bookmark, ChevronRight, Clock, Eye, Home, Hourglass, Keyboard, Loader, Lock, Map as MapIcon, MessageSquare, Pause, Scroll, Search, Settings as SettingsIcon, StickyNote, X } from 'lucide-react'
+import { BookOpen, ChevronRight, Eye, Home, Hourglass, Keyboard, Lock, Map as MapIcon, MessageSquare, Pause, Scroll, Search, Settings as SettingsIcon, StickyNote, X } from 'lucide-react'
 import { TavernPage } from '@/components/tavern/TavernPage'
 import { TavernHeader } from '@/components/tavern/TavernHeader'
 import { TavernNav } from '@/components/tavern/TavernNav'
@@ -136,6 +137,7 @@ export default function StoryPage() {
   const [activeScenes, setActiveScenes] = useState<any[]>([])
   const [resolvedScenes, setResolvedScenes] = useState<any[]>([])
   const [userCharacters, setUserCharacters] = useState<any[]>([])
+  const [showEarlier, setShowEarlier] = useState<Record<string, boolean>>({})
   const [selectedCharacterId, setSelectedCharacterId] = useState<string>('')
   const [actionText, setActionText] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
@@ -1070,6 +1072,31 @@ export default function StoryPage() {
     ...(isAdmin ? [{ key: 'admin', label: 'Admin', icon: SettingsIcon, href: `/campaigns/${campaignId}/admin` }] : []),
   ]
 
+  const characterPanel = (
+    <CharacterSelectorPanel
+      userCharacters={userCharacters}
+      selectedCharacterId={selectedCharacterId}
+      onSelectCharacter={setSelectedCharacterId}
+      selectedCharacter={selectedCharacter}
+      onShowSnapshot={() => setShowCharacterSnapshot(true)}
+      campaignId={campaignId}
+    />
+  )
+
+  const turnOrderPanel = (
+    <TurnOrderPanel
+      currentScene={currentScene}
+      sceneTurnInfo={sceneTurnInfo}
+      campaignId={campaignId}
+      currentUserId={user?.id || ''}
+      isHost={isAdmin}
+      onEndTurnOrder={handleEndTurnOrder}
+      endingTurnOrder={endingTurnOrder}
+      onEnableTurnOrder={handleEnableTurnOrder}
+      enablingTurnOrder={enablingTurnOrder}
+    />
+  )
+
   return (
     <TavernPage>
       <TavernHeader
@@ -1084,19 +1111,23 @@ export default function StoryPage() {
           // window barely wider than one of them. The header measures and
           // publishes its own height (see TavernHeader), so the extra row
           // costs nothing in page offset.
-          <div className="max-w-7xl mx-auto px-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 border-t border-myth-border pt-2 pb-0">
-            <nav className="flex min-w-0 items-center gap-2 scroll-row text-sm">
+          <div className="max-w-7xl mx-auto px-4 flex items-center justify-between gap-3 border-t border-myth-border pt-2 pb-0">
+            <nav className="flex min-w-0 flex-1 items-center gap-2 scroll-row text-sm">
               <SubNavTabs tabs={storyTabs} activeKey="story" itemClassName="whitespace-nowrap flex-shrink-0" />
             </nav>
             <div className="flex items-center gap-2 flex-shrink-0 pb-1.5">
               <SimpleXCard campaignId={campaignId} sceneId={currentScene?.id} />
-              <ReportContentModal campaignId={campaignId} />
-              <IconButton
-                icon={Keyboard}
-                label="Keyboard shortcuts"
-                size="sm"
-                onClick={() => setShowKeyboardShortcuts(true)}
-              />
+              {/* A phone has room for one beside the tabs; Report is at the
+                  foot of the page there. */}
+              <div className="hidden items-center gap-2 sm:flex">
+                <ReportContentModal campaignId={campaignId} />
+                <IconButton
+                  icon={Keyboard}
+                  label="Keyboard shortcuts"
+                  size="sm"
+                  onClick={() => setShowKeyboardShortcuts(true)}
+                />
+              </div>
             </div>
           </div>
         }
@@ -1177,12 +1208,13 @@ export default function StoryPage() {
             </div>
           )}
 
+          {/* Nobody can act without somebody to act as, so that comes first. */}
+          {campaign && userCharacters.length === 0 && characterPanel}
+
           {/* Active Scenes */}
           {availableScenes.length > 0 ? (
             (availableScenes.length > 1 && currentScene ? [currentScene] : availableScenes).map(scene => {
               const userHasSubmitted = hasUserSubmitted(scene)
-              const waitingOn = (scene.waitingOnUsers as any) || []
-              const isWaitingOnUser = waitingOn.includes(user?.id)
               const currentStageText = getCurrentStageText(scene)
 
               return (
@@ -1199,7 +1231,7 @@ export default function StoryPage() {
                           </span>
                         )}
                         {/* Scene mood indicators */}
-                        <div className="flex gap-2">
+                        <div className="hidden gap-2 sm:flex">
                           {detectSceneMood(currentStageText).map((mood, idx) => (
                             <SceneMoodTag key={idx} mood={mood} />
                           ))}
@@ -1209,18 +1241,6 @@ export default function StoryPage() {
                         {scene.isPaused && (
                           <Badge variant="failed" icon={Pause}>Paused</Badge>
                         )}
-                        <Badge
-                          variant={
-                            scene.status === 'AWAITING_ACTIONS'
-                              ? 'awaiting'
-                              : scene.status === 'RESOLVING'
-                              ? 'gmOnly'
-                              : 'complete'
-                          }
-                          icon={scene.status === 'RESOLVING' ? Loader : undefined}
-                        >
-                          {scene.status.replace('_', ' ')}
-                        </Badge>
                         {scene.status === 'AWAITING_ACTIONS' && !scene.sceneResolutionText &&
                           (!scene.playerActions || scene.playerActions.length === 0) && (
                           <Button
@@ -1234,7 +1254,7 @@ export default function StoryPage() {
                         )}
                         {isAdmin && (
                           <Button
-                            variant="danger" size="sm"
+                            variant="ghost" size="sm" className="-ml-3 text-myth-ink-faint sm:ml-0"
                             onClick={() => handleDeleteScene(scene.id)}
                             disabled={deletingSceneId === scene.id}
                             title="Permanently delete this scene"
@@ -1325,23 +1345,10 @@ export default function StoryPage() {
                             )}
                           </div>
                         )}
-                        <div className="mt-6 pt-6 border-t border-myth-border">
-                          <h3 className="font-display text-lg font-semibold text-myth-ink mb-3">
-                            {scene.sceneResolutionText.includes('---') ? 'Resolutions' : 'Resolution'}
-                          </h3>
-                          {/* Split multiple resolutions by separator. Only the
-                              most recent exchange is expanded by default —
-                              earlier ones collapse to a one-line preview so a
-                              long-running scene doesn't turn into an endless
-                              scroll. Each collapses/reopens independently. */}
-                          {/* Split multiple resolutions by separator, on the
-                              shared dotted-rail timeline (ui/timeline.tsx) so
-                              a long scene reads as a sequence rather than a
-                              stack of boxes. Only the most recent exchange is
-                              expanded by default — earlier ones collapse to a
-                              one-line preview so a long-running scene doesn't
-                              turn into an endless scroll. Each collapses and
-                              reopens independently. */}
+                        <div>
+                          {/* Opens on what just happened. What came before it in
+                              this scene waits behind one line, and each part of
+                              it opens and closes on its own. */}
                           {(() => {
                             const resolutions = scene.sceneResolutionText!.split('\n\n---\n\n')
                             const lastIdx = resolutions.length - 1
@@ -1353,7 +1360,23 @@ export default function StoryPage() {
                                 </p>
                               )
                             }
+                            const earlierOpen = showEarlier[scene.id] ?? false
                             return (
+                              <>
+                              <button
+                                type="button"
+                                aria-expanded={earlierOpen}
+                                onClick={() => setShowEarlier(prev => ({ ...prev, [scene.id]: !earlierOpen }))}
+                                className="mb-2 flex min-h-[44px] items-center gap-2 text-sm italic text-myth-ink-faint hover:text-myth-ink-muted touch-manipulation"
+                              >
+                                {earlierOpen ? <UI_ICONS.expanded className="h-4 w-4" /> : <UI_ICONS.collapsed className="h-4 w-4" />}
+                                Earlier in this scene
+                              </button>
+                              {!earlierOpen ? (
+                                <p className="max-w-prose whitespace-pre-wrap leading-relaxed text-myth-ink-muted">
+                                  {resolutions[lastIdx]}
+                                </p>
+                              ) : (
                               <Timeline>
                                 {resolutions.map((resolution: string, idx: number) => {
                                   const isExpanded = overrides?.[idx] ?? idx === lastIdx
@@ -1396,6 +1419,8 @@ export default function StoryPage() {
                                   )
                                 })}
                               </Timeline>
+                              )}
+                              </>
                             )
                           })()}
                         </div>
@@ -1461,34 +1486,13 @@ export default function StoryPage() {
                       combination of status and isPaused — see lib/game/sceneLifecycle.ts */}
                   {acceptsPlayerActions(scene) && !userHasSubmitted && selectedCharacterId && (
                     <div className="rounded-lg border border-myth-border bg-myth-surface p-5">
-                      <div className="flex items-center justify-between gap-3 mb-4">
-                        <h3 className="font-display text-lg font-semibold text-myth-ink">Your Action</h3>
-                        {/* Always shown, not just once a resolution exists:
-                            "your progress is saved, come back later" is most
-                            reassuring to someone staring at an empty box for
-                            the first time. */}
-                        <a
-                          href={`/campaigns/${campaignId}/story-log`}
-                          className="-mr-2 inline-flex min-h-[44px] items-center gap-1 whitespace-nowrap px-2 text-xs text-myth-ink-faint transition-colors hover:text-myth-ink touch-manipulation"
-                          title="Your progress is saved — come back anytime"
-                        >
-                          <Bookmark className="h-3.5 w-3.5" />
-                          <span>Save &amp; read later</span>
-                        </a>
-                      </div>
-                      {isWaitingOnUser && (
-                        <div className="mb-4 flex items-center gap-2 rounded-lg border border-myth-info/30 bg-myth-info/10 px-3 py-2 text-sm text-myth-info">
-                          <Clock className="h-4 w-4 flex-shrink-0" />
-                          Waiting for your action…
-                        </div>
-                      )}
                       <form onSubmit={(e) => handleSubmitAction(e, scene.id)} className="space-y-4">
                         <div>
                           <div className="mb-2 flex items-baseline justify-between gap-3">
-                            <label htmlFor={`action-${scene.id}`} className="text-sm font-medium text-myth-ink-muted">
+                            <label htmlFor={`action-${scene.id}`} className="font-display text-lg font-semibold text-myth-ink">
                               What do you do?
                             </label>
-                            <span
+                            {(actionText[scene.id] || '').length > ACTION_MAX_LENGTH / 2 && <span
                               className={`font-mono text-xs tabular-nums ${
                                 (actionText[scene.id] || '').length > ACTION_MAX_LENGTH - 60
                                   ? 'text-myth-warn'
@@ -1496,7 +1500,7 @@ export default function StoryPage() {
                               }`}
                             >
                               {(actionText[scene.id] || '').length} / {ACTION_MAX_LENGTH}
-                            </span>
+                            </span>}
                           </div>
                           <Textarea
                             id={`action-${scene.id}`}
@@ -1512,7 +1516,7 @@ export default function StoryPage() {
                               const el = e.currentTarget
                               setTimeout(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }), 250)
                             }}
-                            placeholder={`What does ${selectedCharacter?.name || 'your character'} do? Be specific about their actions, intentions, and approach...`}
+                            placeholder={`Say what ${selectedCharacter?.name || 'your character'} does, in your own words.`}
                             required
                           />
                         </div>
@@ -1525,7 +1529,6 @@ export default function StoryPage() {
                             options behind an interaction most people never
                             perform. */}
                         <div>
-                          <p className="mb-2 font-mono text-xs uppercase tracking-wider text-myth-ink-faint">Examples</p>
                           <div className="flex flex-wrap gap-2">
                             {buildActionSuggestions({
                               resolutionText: scene.sceneResolutionText,
@@ -1554,7 +1557,7 @@ export default function StoryPage() {
                           loading={submitting[scene.id]}
                           iconRight={ChevronRight}
                         >
-                          {submitting[scene.id] ? 'Submitting…' : 'Submit Action'}
+                          {submitting[scene.id] ? 'Sending…' : 'Do it'}
                         </Button>
                       </form>
                     </div>
@@ -1582,9 +1585,9 @@ export default function StoryPage() {
                         className={`flex items-center justify-between w-full text-left ${TOUCH_HEIGHT}`}
                       >
                         <div>
-                          <h3 className="flex items-center gap-1.5 text-sm font-medium text-myth-ink-muted"><MessageSquare className="h-4 w-4" />Ask the GM</h3>
+                          <h3 className="flex items-center gap-1.5 text-sm font-medium text-myth-ink-muted"><MessageSquare className="h-4 w-4" />Ask MythOS a question</h3>
                           <p className="text-xs text-myth-ink-faint mt-0.5">
-                            A clarifying question, out of character — this doesn&apos;t count as your action and nothing happens in the story because of it.
+                            It does not use your turn.
                           </p>
                         </div>
                         {(() => { const I = showAskGm[scene.id] ? UI_ICONS.expanded : UI_ICONS.collapsed; return <I className="ml-3 h-4 w-4 flex-shrink-0 text-myth-ink-faint" /> })()}
@@ -1668,7 +1671,7 @@ export default function StoryPage() {
                                 out. */}
                             {isAdmin && (
                               <Button
-                                variant="primary"
+                                variant={allParticipantsSubmitted ? 'primary' : 'secondary'}
                                 onClick={() => handleResolveScene(scene.id)}
                                 disabled={resolving}
                                 title={
@@ -1681,11 +1684,11 @@ export default function StoryPage() {
                                   ? 'Resolving...'
                                   : allParticipantsSubmitted
                                     ? 'Resolve Now'
-                                    : 'Force Resolve'}
+                                    : 'Go on without them'}
                               </Button>
                             )}
                             <Button
-                              variant="secondary"
+                              variant={waiting.length === 0 ? 'secondary' : 'ghost'}
                               onClick={() => handleEndScene(scene.id)}
                               disabled={endingScene}
                               title="Ends this scene for everyone. The player who ends a scene pays its cost."
@@ -1700,18 +1703,18 @@ export default function StoryPage() {
                 </div>
               )
             })
-          ) : (
-            <div className="rounded-lg border border-myth-border bg-myth-surface px-5 py-12">
+          ) : userCharacters.length === 0 && activeScenes.length > 0 ? null : (
+            <div className="rounded-lg border border-myth-border bg-myth-surface px-5 py-8 sm:py-12">
               <div className="text-center mb-8">
                 <Scroll className="mx-auto mb-4 h-12 w-12 text-myth-ink-faint" />
                 <h2 className="font-display text-xl font-semibold text-myth-ink mb-2">
-                  {resolvedScenes.length > 0 ? 'Scene Complete!' : 'No Active Scene'}
+                  {resolvedScenes.length > 0 ? 'That scene is over.' : activeScenes.length > 0 ? 'The others are in a scene already.' : 'Nothing has happened yet.'}
                 </h2>
                 <p className="text-myth-ink-muted mb-6">
                   {resolvedScenes.length > 0 ? (
-                    <>The adventure continues... What happens next?</>
+                    <>The story goes on from where you left it.</>
                   ) : (
-                    <>Start a new scene to begin the adventure</>
+                    <>{activeScenes.length > 0 ? 'Open one of your own, and MythOS will set it for you.' : 'Open the first scene, and MythOS will set it for you.'}</>
                   )}
                 </p>
               </div>
@@ -1748,18 +1751,18 @@ export default function StoryPage() {
                   {!showSceneOptions ? (
                     <>
                       <Button
-                        variant="primary" size="lg" fullWidth
+                        variant={userCharacters.length === 0 ? 'ghost' : 'primary'} size="lg" fullWidth
                         onClick={handleContinueStory}
                         disabled={startingScene}
                       >
                         {startingScene ? (
                           <span className="flex items-center justify-center gap-2">
                             <Spinner className="h-5 w-5" />
-                            Generating scene...
+                            Opening the scene…
                           </span>
                         ) : (
                           <span className="flex items-center justify-center gap-2">
-                            {resolvedScenes.length > 0 ? 'Continue Story' : 'Start First Scene'}
+                            {resolvedScenes.length > 0 ? 'Continue the story' : 'Begin the story'}
                           </span>
                         )}
                       </Button>
@@ -1773,11 +1776,6 @@ export default function StoryPage() {
                         </Button>
                       )}
 
-                      {resolvedScenes.length > 0 && (
-                        <p className="text-xs text-myth-ink-faint text-center">
-                          MythOS will generate a scene that continues naturally from where you left off
-                        </p>
-                      )}
                     </>
                   ) : (
                     <div className="bg-myth-surface-sunken rounded-lg border border-myth-border p-6">
@@ -1836,49 +1834,40 @@ export default function StoryPage() {
           )}
         </div>
 
-        {/* Sidebar */}
+        {/* Beside the scene on a wide screen. On a phone it is folded under
+            it, apart from what somebody needs in order to act. */}
         <div className="space-y-4 lg:space-y-6">
-          <CharacterSelectorPanel
-            userCharacters={userCharacters}
-            selectedCharacterId={selectedCharacterId}
-            onSelectCharacter={setSelectedCharacterId}
-            selectedCharacter={selectedCharacter}
-            onShowSnapshot={() => setShowCharacterSnapshot(true)}
-            campaignId={campaignId}
-          />
+          {userCharacters.length > 1 && characterPanel}
+          {sceneTurnInfo && turnOrderPanel}
+          <PhoneFold title="Around this scene">
+            <div className="space-y-4 lg:space-y-6">
+              {userCharacters.length === 1 && characterPanel}
+              {!sceneTurnInfo && turnOrderPanel}
+              <MapViewerPanel
+                activeMap={activeMap}
+                characterName={selectedCharacter?.name || ''}
+              />
 
-          <TurnOrderPanel
-            currentScene={currentScene}
-            sceneTurnInfo={sceneTurnInfo}
-            campaignId={campaignId}
-            currentUserId={user?.id || ''}
-            isHost={isAdmin}
-            onEndTurnOrder={handleEndTurnOrder}
-            endingTurnOrder={endingTurnOrder}
-            onEnableTurnOrder={handleEnableTurnOrder}
-            enablingTurnOrder={enablingTurnOrder}
-          />
+              <SceneChatPanel
+                currentScene={currentScene}
+                user={user}
+                campaignId={campaignId}
+                userCharacters={userCharacters}
+              />
 
-          <MapViewerPanel
-            activeMap={activeMap}
-            characterName={selectedCharacter?.name || ''}
-          />
+              <ActiveClocksPanel clocks={campaign?.clocks} campaignId={campaignId} />
 
-          <SceneChatPanel
-            currentScene={currentScene}
-            user={user}
-            campaignId={campaignId}
-            userCharacters={userCharacters}
-          />
+              {/* #523: the world does not stop while a scene runs, and until
+                  now nothing said so mid-session. Windowed on the scene, so
+                  it resets when a new one starts. */}
+              <WorldPulsePanel campaignId={campaignId} sceneId={currentScene?.id} />
 
-          <ActiveClocksPanel clocks={campaign?.clocks} campaignId={campaignId} />
-
-          {/* #523: the world does not stop while a scene runs, and until
-              now nothing said so mid-session. Windowed on the scene, so
-              it resets when a new one starts. */}
-          <WorldPulsePanel campaignId={campaignId} sceneId={currentScene?.id} />
-
-          <RecentTimelinePanel timeline={campaign?.timeline} campaignId={campaignId} />
+              <RecentTimelinePanel timeline={campaign?.timeline} campaignId={campaignId} />
+            </div>
+          </PhoneFold>
+          <div className="sm:hidden">
+            <ReportContentModal campaignId={campaignId} />
+          </div>
         </div>
       </div>
       </main>

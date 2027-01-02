@@ -181,7 +181,14 @@ export default function CharacterPage() {
       />
 
       <main className={`max-w-6xl mx-auto px-4 ${HEADER_OFFSET_SUBROW} pb-28`}>
-        <p className="mb-4 text-sm text-myth-ink-faint">{campaign?.campaign?.title}</p>
+        <div className="mb-2 flex min-h-[44px] items-center justify-between gap-3 text-sm">
+          <span className="min-w-0 truncate text-myth-ink-faint">{campaign?.campaign?.title}</span>
+          {character.userId === getUser()?.id && character.isAlive !== false && (
+            <Link href={`/campaigns/${campaignId}/story`} className="inline-flex min-h-[44px] flex-shrink-0 items-center font-medium text-myth-accent hover:text-myth-accent-hover">
+              Play as {character.name} →
+            </Link>
+          )}
+        </div>
 
         {/* Character Sheet (Downtime is one of its tabs) */}
         <CharacterSheetDisplay

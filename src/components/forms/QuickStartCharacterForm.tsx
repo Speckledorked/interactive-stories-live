@@ -189,24 +189,11 @@ export default function QuickStartCharacterForm({
 
   return (
     <div>
-      <p className="mb-5 text-sm leading-relaxed text-myth-ink-muted">
-        Pick who you are and give them a name. You can fill in the rest — how they look, where they
-        came from, what they want — once you have played a scene and know them a little.
+      <p className="mb-4 text-sm leading-relaxed text-myth-ink-muted">
+        Pick one and give them a name. The rest can wait until you have played a little.
       </p>
 
-      <div className="mb-5">
-        <Label htmlFor="quick-start-name">Name</Label>
-        <Input
-          id="quick-start-name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="What are they called?"
-          maxLength={100}
-        />
-      </div>
-
-      <div className="mb-6 space-y-2">
-        <Label>Who are they?</Label>
+      <div className="mb-4 space-y-2">
         {archetypes.map((card) => {
           const chosen = card.id === chosenId
           return (
@@ -232,11 +219,24 @@ export default function QuickStartCharacterForm({
         )}
       </div>
 
+      {/* Stays in reach however many cards there are. */}
+      <div className="sticky -bottom-4 -mx-4 border-t border-myth-border bg-myth-surface-raised px-4 py-3 sm:-bottom-6 sm:-mx-6 sm:px-6">
       {error && (
         <div className="mb-4 rounded-lg border border-myth-danger/30 bg-myth-danger/10 p-3">
           <p className="text-sm text-myth-danger">{error}</p>
         </div>
       )}
+
+      <Label htmlFor="quick-start-name">Name</Label>
+      <div className="mb-3">
+        <Input
+          id="quick-start-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="What are they called?"
+          maxLength={100}
+        />
+      </div>
 
       <Button
         size="lg"
@@ -246,14 +246,19 @@ export default function QuickStartCharacterForm({
       >
         {submitting ? (
           'Beginning…'
+        ) : !chosenId ? (
+          'Pick who you are'
+        ) : name.trim() === '' ? (
+          'Give them a name'
         ) : (
           <>
             <Sparkles className="h-5 w-5" /> Begin
           </>
         )}
       </Button>
+      </div>
 
-      <div className="mt-4 flex items-center justify-between">
+      <div className="mt-2 flex items-center justify-between">
         <button
           type="button"
           onClick={onWantsFullForm}

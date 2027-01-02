@@ -49,6 +49,19 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'less-to-read-before-you-play',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'Less to read before you play',
+    gist: 'The story opens on the scene with the place to act right under it, and every screen on the way there is shorter.',
+    body: [
+      'On a phone, the story page used to open far down on the chat. It now opens on what just happened. Earlier parts of a long scene wait behind one line, and the chat, map and threads are folded together below.',
+      'To start a campaign, pick a world and name it. Everything else has a good answer already, and is there under More choices if you want it. You are taken into the world as soon as it is ready.',
+      'The introduction is one short card instead of five, and it waits until you open a story.',
+      'If you have no character yet, the Characters and Story pages both lead you to making one.',
+    ],
+  },
+  {
     id: 'something-in-your-pocket',
     version: '1.4',
     date: '2027-01-02',

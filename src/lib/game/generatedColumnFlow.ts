@@ -252,7 +252,6 @@ export const GENERATED_COLUMN_FLOWS: DataFlow[] = [
       'src/app/api/campaigns/[id]/characters/[characterId]/route.ts': 'deliver',
       'src/components/character/CharacterSnapshotModal.tsx': 'consume',
       'src/app/campaigns/[id]/page.tsx': 'deliver',
-      'src/app/campaigns/[id]/characters/page.tsx': 'deliver',
       'src/app/help/[mechanicId]/page.tsx': 'consume',
       'src/components/character/CharacterSheetDisplay.tsx': 'consume',
       'src/components/forms/EnhancedCreateCharacterForm.tsx': 'consume',

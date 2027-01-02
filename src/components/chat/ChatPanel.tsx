@@ -42,12 +42,19 @@ export default function ChatPanel({
   const [campaignMembers, setCampaignMembers] = useState<Array<{ id: string; name: string; email: string; }>>([]);
   const [loading, setLoading] = useState(false);
   
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Scroll to bottom when new messages arrive
+  // Nothing to choose when there is only one.
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (userCharacters.length === 1) setSelectedCharacter(userCharacters[0].id);
+  }, [userCharacters]);
+
+  // Scroll the list, never the page: scrollIntoView moves every ancestor too,
+  // which opened the story page on this panel instead of on the scene (#628).
+  useEffect(() => {
+    const list = listRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
   }, [messages]);
 
   // Load initial messages and campaign members
@@ -279,7 +286,7 @@ export default function ChatPanel({
     <div className="flex flex-col h-96 border border-myth-border bg-myth-surface rounded-lg">
       {/* Header */}
       <div className="p-4 border-b border-myth-border">
-        <h3 className="font-display text-myth-ink">Campaign Chat</h3>
+        <h3 className="font-display text-myth-ink">{icOnly ? 'Say something in character' : 'Campaign Chat'}</h3>
         {typingUsers.length > 0 && (
           <p className="text-sm text-myth-ink-faint italic">
             {typingUsers.join(', ')} {typingUsers.length === 1 ? 'is' : 'are'} typing...
@@ -288,12 +295,11 @@ export default function ChatPanel({
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+      <div ref={listRef} className="flex-1 overflow-y-auto p-4 space-y-3">
         {messages
           .filter(msg => !icOnly || msg.type === 'IN_CHARACTER')
           .map(formatMessage)
           .filter(Boolean)}
-        <div ref={messagesEndRef} />
       </div>
 
       {/* Input Area */}

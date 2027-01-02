@@ -55,7 +55,7 @@ describe('CharacterSelectorPanel with characters', () => {
         userCharacters={[{ id: 'c1', name: 'Vale' }]}
       />
     )
-    expect(screen.getByText('SELECT CHARACTER')).toBeTruthy()
+    expect(screen.getByText('Your character')).toBeTruthy()
     expect(screen.queryByText(/create a character/i)).toBeNull()
   })
 })

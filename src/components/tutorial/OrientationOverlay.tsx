@@ -39,7 +39,7 @@ export function OrientationOverlay({ open, onDismiss }: OrientationOverlayProps)
           {/* Progress dots. Decorative — the real position is announced
               in the heading's sr-only counter below, so a screen reader
               gets the count without parsing a row of divs. */}
-          <div className="mb-5 flex items-center gap-1.5" aria-hidden>
+          {ORIENTATION_CARDS.length > 1 && <div className="mb-5 flex items-center gap-1.5" aria-hidden>
             {ORIENTATION_CARDS.map((c, i) => (
               <div
                 key={c.id}
@@ -48,7 +48,7 @@ export function OrientationOverlay({ open, onDismiss }: OrientationOverlayProps)
                 }`}
               />
             ))}
-          </div>
+          </div>}
 
           <DialogTitle className="text-xl">
             {card.title}
@@ -71,7 +71,7 @@ export function OrientationOverlay({ open, onDismiss }: OrientationOverlayProps)
               onClick={onDismiss}
               className="mt-4 inline-flex min-h-[44px] items-center text-sm font-medium text-myth-accent underline underline-offset-4 hover:text-myth-ink"
             >
-              Read more about this
+              What a turn costs
             </Link>
           )}
         </div>
@@ -79,9 +79,11 @@ export function OrientationOverlay({ open, onDismiss }: OrientationOverlayProps)
         {/* Stacked on mobile so the primary action sits nearest the thumb;
             inline from sm up. Mirrors DialogFooter's own shape. */}
         <div className="flex flex-col-reverse gap-2 p-5 pt-0 sm:flex-row sm:items-center sm:justify-between">
-          <Button variant="ghost" onClick={onDismiss}>
-            Skip
-          </Button>
+          {ORIENTATION_CARDS.length > 1 && (
+            <Button variant="ghost" onClick={onDismiss}>
+              Skip
+            </Button>
+          )}
 
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
             {!isFirst && (

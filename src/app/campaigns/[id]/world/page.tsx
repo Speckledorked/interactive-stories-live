@@ -18,7 +18,7 @@ import { EntityBrowser, type EntityBrowserTab } from '@/components/wiki/EntityBr
 import { ENTITY_ICONS } from '@/lib/ui/icons'
 
 const WORLD_TABS: EntityBrowserTab[] = [
-  { key: 'NPC', label: 'NPCs', icon: ENTITY_ICONS.NPC },
+  { key: 'NPC', label: 'People', icon: ENTITY_ICONS.NPC },
   { key: 'FACTION', label: 'Factions', icon: ENTITY_ICONS.FACTION },
   { key: 'LOCATION', label: 'Locations', icon: ENTITY_ICONS.LOCATION },
   { key: 'CLOCK', label: 'Threads', icon: ENTITY_ICONS.CLOCK },
@@ -33,7 +33,7 @@ function WorldPage() {
     <EntityBrowser
       tabs={WORLD_TABS}
       title="World"
-      intro="The people, powers and places this world is currently moving."
+      intro="Everybody and everywhere your character knows of. Tap one to read about it."
       basePath={`/campaigns/${campaignId}/world`}
       redirectTypes={{ LORE: codex, ITEM: codex, QUEST: codex, CUSTOM: codex, RUMORS: codex }}
     />

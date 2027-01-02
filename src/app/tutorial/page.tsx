@@ -21,7 +21,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, RotateCcw } from 'lucide-react'
+import { ArrowRight, ChevronDown } from 'lucide-react'
 import { TavernPage } from '@/components/tavern/TavernPage'
 import { TavernHeader } from '@/components/tavern/TavernHeader'
 import { TavernNav } from '@/components/tavern/TavernNav'
@@ -31,12 +31,10 @@ import { HEADER_OFFSET } from '@/components/tavern/headerOffset'
 import { getLastCampaignId, isAuthenticated } from '@/lib/clientAuth'
 import { WALKTHROUGH } from '@/lib/tutorial/content/walkthrough'
 import { getMechanic } from '@/lib/tutorial/content/mechanics'
-import { OrientationOverlay } from '@/components/tutorial/OrientationOverlay'
 
 export default function TutorialPage() {
   const router = useRouter()
   const [lastCampaignId, setLastCampaignId] = useState<string | null>(null)
-  const [showIntro, setShowIntro] = useState(false)
 
   useEffect(() => {
     if (!isAuthenticated()) {
@@ -46,40 +44,24 @@ export default function TutorialPage() {
     setLastCampaignId(getLastCampaignId())
   }, [router])
 
-  // Replaying is purely a re-view: it touches neither the server record
-  // nor the local cache. The user is saying "let me watch that again",
-  // not "pretend I never saw it", so re-arming the overlay — on this
-  // device or, worse, on every device they own — would be a surprise.
-  const replayIntro = () => setShowIntro(true)
-  const closeIntro = () => setShowIntro(false)
-
   return (
     <TavernPage>
       <TavernHeader backHref="/campaigns" title="How to play" />
 
       <main className={`max-w-3xl mx-auto px-4 ${HEADER_OFFSET} pb-28`}>
         <p className="mb-8 max-w-prose text-sm leading-relaxed text-myth-ink-faint">
-          Enough to get you playing, and nothing you do not need yet. This
-          is not the full reference — when you want that, it is in{' '}
-          <Link href="/help" className="text-myth-accent underline underline-offset-4">
-            Help
-          </Link>
-          .
+          Say what your character does, in your own words, and the story goes
+          on from there. That is all you need to start. Open anything below
+          when you want to know more.
         </p>
 
-        <div className="mb-10">
-          <Button variant="secondary" icon={RotateCcw} onClick={replayIntro}>
-            Show the intro again
-          </Button>
-        </div>
-
-        <div className="space-y-12">
+        <div className="space-y-10">
           {WALKTHROUGH.map(section => (
             <section key={section.id}>
               <SectionHeader as="h2" title={section.title} description={section.lede} />
 
-              <div className="mt-6 space-y-8 divide-y divide-myth-border">
-                {section.mechanicIds.map((id, index) => {
+              <div className="mt-4 divide-y divide-myth-border border-y border-myth-border">
+                {section.mechanicIds.map((id) => {
                   const mechanic = getMechanic(id)
                   // A walkthrough referencing a mechanic that no longer
                   // exists renders nothing rather than an empty block.
@@ -87,8 +69,14 @@ export default function TutorialPage() {
                   if (!mechanic) return null
 
                   return (
-                    <div key={mechanic.id} className={index === 0 ? '' : 'pt-8'}>
-                      <h3 className="mb-2 text-lg font-bold text-myth-ink">{mechanic.term}</h3>
+                    <details key={mechanic.id} className="group">
+                      <summary className="flex min-h-[56px] cursor-pointer list-none items-center justify-between gap-3 py-3 [&::-webkit-details-marker]:hidden">
+                        <span>
+                          <span className="block font-semibold text-myth-ink">{mechanic.term}</span>
+                          <span className="block text-sm text-myth-ink-muted">{mechanic.short}</span>
+                        </span>
+                        <ChevronDown className="h-5 w-5 flex-shrink-0 text-myth-ink-muted transition-transform group-open:rotate-180" />
+                      </summary>
                       <div className="space-y-3">
                         {mechanic.body.map((paragraph, i) => (
                           <p key={i} className="max-w-prose text-sm leading-relaxed text-myth-ink-muted">
@@ -98,12 +86,12 @@ export default function TutorialPage() {
                       </div>
                       <Link
                         href={`/help/${mechanic.id}`}
-                        className="mt-3 inline-flex min-h-[44px] items-center gap-1.5 text-sm font-medium text-myth-accent hover:text-myth-ink"
+                        className="mb-2 mt-3 inline-flex min-h-[44px] items-center gap-1.5 text-sm font-medium text-myth-accent hover:text-myth-ink"
                       >
                         More on {mechanic.term.toLowerCase()}
                         <ArrowRight className="h-4 w-4" />
                       </Link>
-                    </div>
+                    </details>
                   )
                 })}
               </div>
@@ -112,13 +100,10 @@ export default function TutorialPage() {
         </div>
 
         <div className="mt-14 border-t border-myth-border pt-8">
-          <h2 className="mb-2 text-lg font-bold text-myth-ink">That is the whole tutorial</h2>
+          <h2 className="mb-2 text-lg font-bold text-myth-ink">That is all of it</h2>
           <p className="mb-5 max-w-prose text-sm leading-relaxed text-myth-ink-muted">
-            The rest of it — factions and the plans they are pursuing, threads,
-            standing, debts, wars, downtime, how the Codex keeps itself current —
-            you will meet as you play. All of it is written up properly in Help,
-            including how each system actually works, whenever you want to look
-            something up.
+            You will meet the rest as you play, and Help has every part of it
+            whenever you want to look something up.
           </p>
           <div className="flex flex-col gap-3 sm:flex-row">
             <Link href={lastCampaignId ? `/campaigns/${lastCampaignId}` : '/campaigns'}>
@@ -135,7 +120,6 @@ export default function TutorialPage() {
         </div>
       </main>
 
-      <OrientationOverlay open={showIntro} onDismiss={closeIntro} />
       <TavernNav campaignId={lastCampaignId || undefined} />
     </TavernPage>
   )

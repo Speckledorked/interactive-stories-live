@@ -561,8 +561,7 @@ export default function EnhancedCreateCharacterForm({
                   Choose an origin
                 </label>
                 <p className="text-xs text-myth-ink-faint mb-2">
-                  Ready-to-play entry points into this world — picking one fills in stats, gear, and a starting
-                  connection you can still tweak on the later tabs. Or build from scratch.
+                  Pick one to start from, then change anything you like. Only a name is needed.
                 </p>
                 <div className="grid sm:grid-cols-2 gap-3">
                   {archetypes.map(archetype => (
@@ -667,7 +666,7 @@ export default function EnhancedCreateCharacterForm({
                 onChange={(e) => setFormData({ ...formData, currentLocation: e.target.value })}
                 placeholder="Where does your character begin their journey?"
               />
-              <p className="text-xs text-myth-ink-faint mt-1">This will be used to personalize the opening scene.</p>
+              <p className="text-xs text-myth-ink-faint mt-1">Where the story finds them.</p>
               {partyLocations.length === 1 && (
                 <p className="text-xs text-myth-ink-faint mt-1">Your party is currently at: {partyLocations[0]}</p>
               )}

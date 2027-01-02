@@ -13,11 +13,10 @@ import { delimitPlayerText, PLAYER_TEXT_PROMPT_RULE } from '@/lib/ai/playerText'
 // binding constraint. The AI decides *how* it happened; the dice decide
 // *how well*.
 //
-// Presentation philosophy (deliberate, see the knowledge-relative-sheet
-// work): mechanics stay under the hood. Prose never mentions dice or
-// moves; roll receipts are stored per scene and rendered only in the
-// opt-in transparency panel, so skeptics can verify the game is fair
-// without the surface feeling gamified.
+// Presentation philosophy: prose never mentions dice or moves. The
+// persisted receipt is what the table sees when a risky action is
+// resolved, and the opt-in transparency panel still holds the full
+// audit trail.
 //
 // Everything fails open: if classification errors or a character can't be
 // matched, the action simply resolves freeform, exactly as before this
@@ -1486,7 +1485,7 @@ export function describeOutcomeBand(outcome: ActionMechanics['outcome']): string
   }
 }
 
-/** Receipt line for the transparency panel — the only place numbers surface. */
+/** Receipt line for the transparency panel. The table also sees the same persisted faces. */
 export function formatRollReceipt(m: ActionMechanics): string {
   const mods = [
     `${m.statMod >= 0 ? '+' : ''}${m.statMod} ${statName(m)}`,

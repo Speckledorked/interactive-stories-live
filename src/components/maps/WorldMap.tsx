@@ -57,6 +57,7 @@ export function WorldMap({ campaignId }: { campaignId: string }) {
   const [failed, setFailed] = useState(false)
   const [everything, setEverything] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
+  const [hovered, setHovered] = useState<string | null>(null)
   const [shown, setShown] = useState<Record<Layer, boolean>>({ land: true, ground: true, armies: true, trade: true })
   const [kind, setKind] = useState<PlaceKind | null>(null)
   const [redraw, setRedraw] = useState<{ busy: boolean; says: string | null; failed?: boolean }>({ busy: false, says: null })
@@ -88,10 +89,12 @@ export function WorldMap({ campaignId }: { campaignId: string }) {
     const timer = setInterval(onReturn, 60_000)
     const channel = pusherClient?.subscribe(campaignChannel(campaignId))
     channel?.bind('scene:resolved', load)
+    channel?.bind('world:turned', load)
     return () => {
       document.removeEventListener('visibilitychange', onReturn)
       clearInterval(timer)
       channel?.unbind('scene:resolved', load)
+      channel?.unbind('world:turned', load)
     }
   }, [campaignId, load])
 
@@ -112,6 +115,7 @@ export function WorldMap({ campaignId }: { campaignId: string }) {
   }
 
   const place = view?.places.find((p) => p.id === selected) ?? null
+  const peek = view?.places.find((p) => p.id === hovered) ?? null
   const kinds = PLACE_KINDS.filter((k) => view?.places.some((p) => placeKind(p.type, p.name) === k.key))
 
   return (
@@ -187,6 +191,7 @@ export function WorldMap({ campaignId }: { campaignId: string }) {
             <Chart
               key={world ?? ''} view={view} shown={shown} kind={kind} selected={selected} onSelect={setSelected} backdrop={backdrop}
               moving={moving} onMove={(to) => setMoving((m) => m && { ...m, to })}
+              onHover={setHovered}
             />
             <div className="min-w-0" aria-live="polite">
               {moving && place
@@ -204,6 +209,8 @@ export function WorldMap({ campaignId }: { campaignId: string }) {
                     onMove={view.picture && view.mayRedraw ? () => setMoving({ id: place.id, to: { x: place.x, y: place.y } }) : undefined}
                   />
                 )
+                : peek
+                ? <PlacePeek view={view} place={peek} />
                 : <Powers view={view} />}
             </div>
           </div>
@@ -313,9 +320,10 @@ function Finder({ view, onFind }: { view: WorldMapView; onFind: (id: string) => 
   )
 }
 
-function Chart({ view, shown, kind, selected, onSelect, backdrop, moving, onMove }: {
+function Chart({ view, shown, kind, selected, onSelect, backdrop, moving, onMove, onHover }: {
   view: WorldMapView; shown: Record<Layer, boolean>; kind: PlaceKind | null; selected: string | null; onSelect: (id: string | null) => void
   backdrop: string | null; moving: { id: string; to: Spot } | null; onMove: (to: Spot) => void
+  onHover: (id: string | null) => void
 }) {
   const frame = useRef<SVGSVGElement>(null)
   const uid = useId().replace(/:/g, '')
@@ -521,6 +529,8 @@ function Chart({ view, shown, kind, selected, onSelect, backdrop, moving, onMove
             key={p.id} role="button" tabIndex={0} aria-pressed={selected === p.id} aria-label={sayPlace(view, p)}
             className="world-map-place cursor-pointer outline-none" opacity={fits(p) ? 1 : 0.2}
             onClick={(e) => { if (moving) return; e.stopPropagation(); if (!drag.current?.moved) onSelect(p.id) }}
+            onMouseEnter={() => onHover(p.id)}
+            onMouseLeave={() => onHover(null)}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(p.id) } }}
           >
             <circle cx={p.x} cy={p.y} r={Math.min(22 * px, REACH * 0.7)} fill="transparent" />
@@ -534,6 +544,14 @@ function Chart({ view, shown, kind, selected, onSelect, backdrop, moving, onMove
               <path
                 d={`M${p.x} ${p.y - (view.picture ? 9 + p.size : markOf(p) * 1.5 + 4) * px}l${-5 * px} ${-9 * px}h${10 * px}Z`}
                 fill="var(--map-blood)" stroke="var(--map-land)" strokeWidth={1.5 * px}
+              />
+            )}
+            {(p.npcsHere ?? []).length > 0 && (
+              <circle
+                cx={p.x + (view.picture ? 8 + p.size : markOf(p) + 4) * px}
+                cy={p.y - 4 * px}
+                r={4 * px}
+                fill="var(--map-ink)" stroke="var(--map-land)" strokeWidth={1.2 * px}
               />
             )}
           </g>
@@ -675,7 +693,7 @@ const placeIn = (view: WorldMapView, id: string | null) => view.places.find((p) 
 
 function sayPlace(view: WorldMapView, p: MapPlace): string {
   const holder = nameIn(view, p.holderId)
-  return [p.name, holder ? `held by ${holder}` : 'held by nobody you know of', p.contested && 'being fought over', p.here.length > 0 && `${list(p.here)} here`].filter(Boolean).join(', ')
+  return [p.name, holder ? `held by ${holder}` : 'held by nobody you know of', p.contested && 'being fought over', p.here.length > 0 && `${list(p.here)} here`, (p.npcsHere ?? []).length > 0 && `${list(p.npcsHere)} here`].filter(Boolean).join(', ')
 }
 
 const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
@@ -742,6 +760,7 @@ function Powers({ view }: { view: WorldMapView }) {
         <Key says="An army, with more bars the stronger it is"><g transform="translate(16 8.5) scale(0.75)"><path d="M-8 -11h16v15l-8 6l-8 -6Z" fill="var(--map-ink)" /><rect x="-5" y="-7.5" width="10" height="2" fill="var(--map-land)" /><rect x="-5" y="-3.5" width="10" height="2" fill="var(--map-land)" /></g></Key>
         <Key says="A battle not long ago"><path d={CROSSED} transform="translate(16 8) scale(0.8)" stroke="var(--map-blood)" strokeWidth="2.6" strokeLinecap="round" fill="none" /></Key>
         <Key says="Where characters are"><path d="M16 13l-5 -9h10Z" fill="var(--map-blood)" /></Key>
+        <Key says="Where people you know are"><circle cx="16" cy="9" r="4" fill="var(--map-ink)" /></Key>
       </dl>
     </div>
   )
@@ -753,6 +772,19 @@ function Key({ says, children }: { says: string; children: React.ReactNode }) {
       <dt><svg aria-hidden="true" width="32" height="18" viewBox="0 -1 32 18" className="rounded-sm bg-[var(--map-land)]">{children}</svg></dt>
       <dd>{says}</dd>
     </>
+  )
+}
+
+function PlacePeek({ view, place }: { view: WorldMapView; place: MapPlace }) {
+  const holder = nameIn(view, place.holderId)
+  return (
+    <div className="rounded-lg border border-myth-border bg-myth-surface p-4 text-sm">
+      <h3 className="font-display text-lg font-semibold text-myth-ink">{place.name}</h3>
+      <p className="mt-2 text-myth-ink">{holder ? `Held by ${holder}` : 'Held by nobody you know of'}</p>
+      {place.here.length > 0 && <p className="mt-1 text-myth-ink-muted">{list(place.here)} {place.here.length === 1 ? 'is' : 'are'} here</p>}
+      {(place.npcsHere ?? []).length > 0 && <p className="mt-1 text-myth-ink-muted">{list(place.npcsHere)} {place.npcsHere.length === 1 ? 'is' : 'are'} here</p>}
+      {place.recent?.[0] && <p className="mt-2 text-myth-ink-muted">{place.recent[0]}</p>}
+    </div>
   )
 }
 
@@ -785,6 +817,8 @@ function PlaceCard({ campaignId, view, place, onClose, onMove }: { campaignId: s
       {facts.map((f) => <p key={f as string} className="mt-1 text-myth-ink-muted">{f}</p>)}
       {!view.lifted && KNOWN[place.known] && <p className="mt-1 italic text-myth-ink-faint">{KNOWN[place.known]}</p>}
       {place.here.length > 0 && <p className="mt-1 text-myth-gold">{list(place.here)} {place.here.length === 1 ? 'is' : 'are'} here</p>}
+      {(place.npcsHere ?? []).length > 0 && <Part title="People here">{place.npcsHere.map((n) => <li key={n}>{n}</li>)}</Part>}
+      {(place.recent ?? []).length > 0 && <Part title="Lately">{place.recent.map((line) => <li key={line}>{line}</li>)}</Part>}
       {armies.length > 0 && (
         <Part title="Armies">
           {armies.map((a) => <li key={a.factionId}><span className="text-myth-ink">{nameIn(view, a.factionId)}.</span> {sayArmy(view, a)}.</li>)}

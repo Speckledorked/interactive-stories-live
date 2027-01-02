@@ -29,6 +29,7 @@ import { buildOptimizedWorldSummary, buildWorldSummaryForAI, type SummaryEntitie
 import { applyTokenBudget } from './tokenBudget'
 import { parseSceneProgressState } from '@/lib/game/worldUpdaters/sceneProgress'
 import { parseAdvancementTrack, tierProgress } from '@/lib/game/advancementTrack'
+import { announcePersistedRolls } from '@/lib/game/announceRolls'
 
 // Backstop: a real scene reported stuck at 60 exchanges despite
 // scenePrompt.ts's urgent <pacing> tier being a "HARD REQUIREMENT" for
@@ -156,6 +157,9 @@ export async function buildSceneResolutionRequest(
     dying
   )
   const deathSaves = await rollDeathSaves(campaignId, sceneId, scene.currentExchange ?? 0, dying, tending ?? [])
+  if (actionMechanics.length > 0 || deathSaves.length > 0) {
+    await announcePersistedRolls(campaignId, sceneId)
+  }
   const mechanicsByActionId = new Map(actionMechanics.map(m => [m.actionId, m]))
 
   // Format player actions

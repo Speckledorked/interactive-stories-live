@@ -24,6 +24,8 @@ import { roadsClosed } from '../terrain'
 import { roadsBetween } from './geography'
 import { placeOnMap } from './layout'
 import { hiddenNames, isWritten, keepOn, namedOn, pictureKey, readNames, type Picture } from './picture'
+import { peopleAtPlace, recentAtPlace } from './people'
+import { phraseWorldEvent } from '../worldEventPhrasing'
 
 export interface MapPlace {
   id: string
@@ -45,6 +47,10 @@ export interface MapPlace {
   terrain: string | null
   /** Player characters who are here. */
   here: string[]
+  /** Known NPCs standing here, only where this viewer can see for themselves. */
+  npcsHere: string[]
+  /** Recent changes at this place that this viewer has heard of, already phrased. */
+  recent: string[]
   /** Where what it says comes from: they are there now, were there once, have
    *  had word of it, or only know there is such a place. */
   known: 'NOW' | 'VISITED' | 'TOLD' | 'NAMED'
@@ -157,7 +163,7 @@ export async function worldMapFor(campaignId: string, { userId, role, everything
   const mayLift = isCampaignAdmin(role) && own.length > 0
   const lifted = isCampaignAdmin(role) && (own.length === 0 || !!everything)
   const beliefs = lifted ? null : await whatTheyKnow(campaignId, userId)
-  const [turn, campaign, truth, found, factions, drawnEdges, routes, armies, wars, characters, leaderAt, heard, leads] = await Promise.all([
+  const [turn, campaign, truth, found, factions, drawnEdges, routes, armies, wars, characters, npcs, leaderAt, heard, leads] = await Promise.all([
     currentSimulationTurn(campaignId),
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { mapSeas: true, mapPicture: true, worldName: true } }),
     prisma.location.findMany({
@@ -185,6 +191,11 @@ export async function worldMapFor(campaignId: string, { userId, role, everything
       },
     }),
     prisma.character.findMany({ where: { campaignId, isAlive: true, locationId: { not: null } }, select: { id: true, name: true, locationId: true }, orderBy: { name: 'asc' } }),
+    prisma.nPC.findMany({
+      where: { campaignId, isAlive: true, locationId: { not: null }, ...visibleTo('npc', lifted ? role : 'PLAYER') },
+      select: { id: true, name: true, locationId: true },
+      orderBy: { name: 'asc' },
+    }),
     leadersAt(prisma, campaignId),
     lifted ? [] : prisma.worldEvent.findMany({
       where: {
@@ -203,6 +214,18 @@ export async function worldMapFor(campaignId: string, { userId, role, everything
     },
     orderBy: [{ turnNumber: 'desc' }, { id: 'asc' }], take: 40,
     select: { targetId: true, relatedIds: true, originLocationId: true, reason: true },
+  })
+  const lately = await prisma.worldEvent.findMany({
+    where: {
+      campaignId, originLocationId: { not: null }, significant: true, turnNumber: { gte: turn - LATELY },
+      ...(lifted ? {} : { witnesses: { some: { characterId: { in: own.map((c) => c.id) }, distorted: false } } }),
+    },
+    orderBy: [{ turnNumber: 'desc' }, { id: 'asc' }], take: 60,
+    select: { originLocationId: true, type: true, targetName: true, previousValue: true, newValue: true },
+  })
+  const recentEvents = lately.flatMap((e) => {
+    const phrased = phraseWorldEvent(e)
+    return phrased ? [{ originLocationId: e.originLocationId, text: phrased.text }] : []
   })
   const picture: Picture | null = campaign?.mapPicture ? { ...campaign.mapPicture, names: readNames(campaign.mapPicture.names) } : null
   const edges = await drawMissing(campaignId, truth, drawnEdges, picture)
@@ -308,7 +331,11 @@ export async function worldMapFor(campaignId: string, { userId, role, everything
       size: !p.population ? 1 : share(p.population) > 0.8 ? 3 : share(p.population) > 0.4 ? 2 : 1,
       about: p.description, world: p.world, landmass: p.landmass, region: p.region, terrain: p.terrain,
       stormy: stormy(p.id) ? p.weather : null,
-      here: characters.filter((c) => c.locationId === p.id && (sees(p.id) || own.some((o) => o.id === c.id))).map((c) => c.name),
+      ...peopleAtPlace({
+        placeId: p.id, seesPlace: sees(p.id), ownIds: new Set(own.map((o) => o.id)),
+        characters, npcs,
+      }),
+      recent: recentAtPlace(p.id, recentEvents),
       known: sees(p.id) ? 'NOW' : beliefs?.get(p.id)?.asOfTurn == null ? 'NAMED' : beliefs.get(p.id)!.visited ? 'VISITED' : 'TOLD',
       written: picture !== null && !p.world && isWritten(picture, p.name, { x: p.mapX!, y: p.mapY! }),
     })),

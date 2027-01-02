@@ -12,7 +12,7 @@ import type { Story } from './useStory'
 export function useStoryLive(story: Story) {
   const {
     campaignId, activeScenes, setError, setSuccess, setActiveMap, setSceneImageUrls, setGeneratingImageFor,
-    setSceneTurnInfo, setResolvingMessage, setTurnSaved, loadData,
+    setSceneTurnInfo, setResolvingMessage, setTurnSaved, loadData, loadRolls,
   } = story
 
   // Pusher realtime subscriptions
@@ -49,6 +49,10 @@ export function useStoryLive(story: Story) {
       setSceneTurnInfo(data)
     })
 
+    channel.bind('scene:rolled', (data: { sceneId?: string }) => {
+      if (data.sceneId) loadRolls(data.sceneId)
+    })
+
     // Listen for scene resolution starting
     channel.bind('scene:resolving', (data: { message?: string }) => {
       console.log('Scene resolving:', data)
@@ -59,12 +63,13 @@ export function useStoryLive(story: Story) {
     })
 
     // Listen for scene resolutions
-    channel.bind('scene:resolved', (data: unknown) => {
+    channel.bind('scene:resolved', (data: { sceneId?: string }) => {
       console.log('Scene resolved:', data)
       setResolvingMessage('') // Clear resolving message
       setSuccess('')
       // Refresh data so scene resolution appears
       loadData()
+      if (data.sceneId) loadRolls(data.sceneId)
     })
 
     // MythOS cannot answer yet, so the turn waits
@@ -211,6 +216,8 @@ export function useStoryLive(story: Story) {
     const pollTimer = setInterval(() => {
       // Silently poll for updates
       loadData()
+      const resolving = activeScenes.find(scene => scene.status === 'RESOLVING')
+      if (resolving) loadRolls(resolving.id)
     }, pollInterval)
 
     return () => {

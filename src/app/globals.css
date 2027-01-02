@@ -410,6 +410,14 @@ html:not([data-signed-in]) .cta-when-signed-in {
 .world-map-place:focus-visible .world-map-ring, .world-map-place:hover .world-map-ring { opacity: 1; }
 @keyframes world-map-trade { to { stroke-dashoffset: var(--dash); } }
 @keyframes world-map-fight { from { transform: scale(0.6); opacity: 1; } to { transform: scale(1.3); opacity: 0; } }
+.dice-tumble { transform-origin: center; animation: dice-tumble 0.35s linear infinite; }
+@keyframes dice-tumble {
+  0% { transform: rotate(0deg) translateY(0); }
+  25% { transform: rotate(18deg) translateY(-3px); }
+  50% { transform: rotate(-12deg) translateY(2px); }
+  75% { transform: rotate(10deg) translateY(-2px); }
+  100% { transform: rotate(0deg) translateY(0); }
+}
 @media (prefers-reduced-motion: reduce) {
-  .world-map-trade, .world-map-fight { animation: none; }
+  .world-map-trade, .world-map-fight, .dice-tumble { animation: none; }
 }

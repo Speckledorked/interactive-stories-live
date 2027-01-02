@@ -14,6 +14,7 @@ import type { WorldStateChange } from '@/components/scene/AITransparencyPanel'
 import { extractWorldStateChanges, extractOutcomeAdherence, extractMoveVariety } from '@/lib/game/worldStateChanges'
 import type { AdherenceResult } from '@/lib/game/outcomeAdherence'
 import type { MoveVarietyResult } from '@/lib/game/moveVariety'
+import type { ShownRoll } from '@/lib/game/rollShow'
 import { canParticipateInScene, freeCharacters, groupsByPlace, type PartyMember } from '@/lib/game/party'
 
 // Typed so a field read off the wrong level fails to compile; this was `any`
@@ -77,6 +78,7 @@ export function useStory() {
   const [sceneTurnInfo, setSceneTurnInfo] = useState<object | null>(null)
   const [resolvingMessage, setResolvingMessage] = useState('')
   const [turnSaved, setTurnSaved] = useState(false)
+  const [shownRolls, setShownRolls] = useState<ShownRoll[]>([])
 
   const user = getUser()
 
@@ -113,6 +115,17 @@ export function useStory() {
 
     loadData()
   }, [campaignId])
+
+  const loadRolls = async (sceneId: string) => {
+    try {
+      const response = await authenticatedFetch(`/api/campaigns/${campaignId}/scenes/${sceneId}/rolls`)
+      if (!response.ok) return
+      const data = await response.json()
+      setShownRolls(Array.isArray(data.rolls) ? data.rolls : [])
+    } catch {
+      // The narration still arrives without the tray.
+    }
+  }
 
   const loadData = async () => {
     try {
@@ -232,11 +245,13 @@ export function useStory() {
   useEffect(() => {
     if (currentScene?.id) {
       loadTurnInfo(currentScene.id)
+      loadRolls(currentScene.id)
     } else {
       setSceneTurnInfo(null)
+      setShownRolls([])
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentScene?.id])
+  }, [currentScene?.id, currentScene?.status])
 
   return {
     router, campaignId, campaign, activeScenes, resolvedScenes, userCharacters, selectedCharacterId,
@@ -245,6 +260,7 @@ export function useStory() {
     imageGenError, setImageGenError, sceneOutcomeAdherence, sceneMoveVariety, setActiveSceneId, sceneTurnInfo,
     setSceneTurnInfo, resolvingMessage, setResolvingMessage, turnSaved, setTurnSaved, user, isAdmin,
     availableScenes, currentScene, party, free, placeGroups, loadData, loadTurnInfo,
+    shownRolls, setShownRolls, loadRolls,
   }
 }
 

@@ -49,6 +49,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'the-world-and-the-dice',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'The map shows who is there, and the dice land on the table',
+    gist: 'The world map shows people you know of, and a risky action now shows the two dice as they landed.',
+    body: [
+      'The map already showed who holds the land. It now also shows the people you know of, where you can see them, and what has lately happened at a place you rest on or choose.',
+      'From the story page you can open that same map without leaving the scene.',
+      'When a risky action is decided, the two dice land on the table for everyone there, with what helped or hindered and whether it was a miss, a partial success, or a full success. If you prefer less motion, they appear already settled.',
+    ],
+  },
+  {
     id: 'wounds-that-count',
     version: '1.4',
     date: '2027-01-02',

@@ -49,6 +49,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'premades-come-ready',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'Premade characters come ready',
+    gist: 'Pick a premade character with a rank and the power behind it is chosen already. Tap to change it.',
+    body: [
+      'Where a rank is built on a power, a premade character who holds one now arrives with that power. If you would rather they had another, tap it. There is nothing to type.',
+      'If your character already has a rank and no power, their page now asks which it is. Tap one and it is theirs.',
+      'For a world that was already running, the admin has to press Update this world once.',
+    ],
+  },
+  {
     id: 'write-your-character',
     version: '1.4',
     date: '2027-01-02',

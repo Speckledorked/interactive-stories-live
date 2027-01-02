@@ -36,8 +36,9 @@ describe('a rank that takes a power', () => {
     expect(rankless(open)).toBe('unranked')
     expect(rankless(world(true))).toBeNull()
   })
-  it('is not given by a card whose powers came to nothing', () => {
-    expect(cardStart(card(['gone']), [art], world(true)).startingTier).toBe('none')
+  it('is not given by a card in a world with no such power, and brings one in a world that has it', () => {
+    expect(cardStart(card(['gone']), [], world(true)).startingTier).toBe('none')
+    expect(cardStart(card(['gone']), [art], world(true))).toMatchObject({ startingTier: 'bronze', startingCapabilityIds: [art.id] })
     expect(cardStart(card(['fire']), [art], world(true)).startingTier).toBe('bronze')
     expect(cardStart(card(), [art], world(false)).startingTier).toBe('bronze')
   })

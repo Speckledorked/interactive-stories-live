@@ -56,7 +56,7 @@ export interface CreateCharacterBody {
   description?: string
   appearance?: string
   personality?: string
-  stats?: any
+  stats?: Record<string, number>
   backstory?: string
   goals?: string
   currentLocation?: string
@@ -472,7 +472,7 @@ export async function createCharacter(campaignId: string, userId: string, body: 
         }
 
         // Starting tie into the living world.
-        const tie = archetype.startingTie as any
+        const tie = archetype.startingTie as { kind?: string; counterparty_name?: string; counterparty_type?: string; standing_value?: number; description?: string } | null
         if (tie?.kind && tie?.counterparty_name) {
           if (tie.kind === 'faction_standing') {
             const faction = await prisma.faction.findFirst({

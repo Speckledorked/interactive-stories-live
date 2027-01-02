@@ -80,7 +80,7 @@ export interface CorruptionTheme {
 /** Parse the Json column into a usable theme, or null if absent/malformed. */
 export function parseCorruptionTheme(raw: unknown): CorruptionTheme | null {
   if (!raw || typeof raw !== 'object') return null
-  const t = raw as any
+  const t = raw as { [K in keyof CorruptionTheme]?: unknown }
   if (!t.name || !t.description || !Array.isArray(t.stages) || t.stages.length === 0) return null
   return {
     name: String(t.name),

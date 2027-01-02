@@ -1,4 +1,5 @@
 // src/app/api/campaigns/[id]/characters/[characterId]/route.ts
+import { dataOf } from '@/lib/game/characterData'
 import { withoutHiddenFeelings } from '@/lib/game/regard'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
@@ -235,7 +236,7 @@ export async function PATCH(
 
     // Auto-create NPCs for any NEW contacts added
     if (body.resources?.contacts && body.resources.contacts.length > 0) {
-      const oldContacts = (character.resources as any)?.contacts || []
+      const oldContacts = dataOf(character, 'resources')?.contacts || []
       const newContacts = body.resources.contacts.filter(
         (contact: string) => !oldContacts.includes(contact)
       )

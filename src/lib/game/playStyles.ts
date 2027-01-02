@@ -26,7 +26,8 @@ export interface PlayStyle {
   moves: PbtAMove[]
   /** Violence can succeed, but never cleanly. */
   violenceAlwaysCosts: boolean
-  /** Added to a failed violent action's outcome for the narrator. */
+  /** Added to a failed violent action's outcome for the narrator. Where it is
+   *  set, such a failure also hurts more (harmLimits.ts). */
   failedViolence: string | null
   /** Standing direction for the narrator, or null for none. */
   narration: string | null
@@ -55,7 +56,7 @@ export const PLAY_STYLES: Record<PlayStyleKey, PlayStyle> = {
     suits: 'survival, horror, grimdark, war, or any world where people get by at a price',
     strongHitAt: 11,
     failedViolence:
-      'This world is grim and the violence went wrong: if anyone or anything could plausibly hurt them, it does, and seriously (harm_damage of at least 2).',
+      'This world is grim and the violence went wrong: if anyone or anything could plausibly hurt them, it does, and seriously.',
     narration:
       'This is a grim world. Costs are lasting ones: things break, people remember, wounds linger. Help is scarce and rarely free.',
   },

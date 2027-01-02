@@ -69,7 +69,8 @@ describe('in a resolved action', () => {
     })!
 
   it('tells the narrator a failed Grim fight hurts', () => {
-    expect(roll(PLAY_STYLES.grim, 1).outcomeText).toContain('harm_damage of at least 2')
+    expect(roll(PLAY_STYLES.grim, 1).outcomeText).toContain('and seriously')
+    expect(roll(PLAY_STYLES.grim, 1).harm!.most).toBeGreaterThan(roll(PLAY_STYLES.standard, 1).harm!.most)
     expect(roll(PLAY_STYLES.standard, 1).outcomeText).not.toContain('harm_damage')
     expect(roll(PLAY_STYLES.grim, 1, classify('Read a Situation', null, 'sharp')).outcomeText).not.toContain('harm_damage')
   })

@@ -682,6 +682,8 @@ export interface AIGMRequest {
       // True when this roll was powered by accepting an open corruption
       // bargain — narrate the borrowed power working, and the price.
       corruption_surge?: boolean
+      /** The harm_damage it can cost them, and the most it does to its target. */
+      harm?: import('@/lib/game/harmLimits').HarmLimits
       /** Whose law this broke, with its keepers about. */
       broke_law_of?: string
     }

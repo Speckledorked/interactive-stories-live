@@ -7,6 +7,8 @@ import { verifyAuth } from '@/lib/auth';
 import { notifyNoteShared } from '@/lib/notifications/noteShared';
 import { broadcastNoteUpdate } from '@/lib/realtime/pusher-server';
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
+import { isCampaignAdmin } from '@/lib/api/visibility'
+import { isNoteVisibility, notesVisibleTo, notesVisibleToWithFilter } from '@/lib/notes/visibility'
 
 // GET /api/campaigns/[id]/notes - Get notes for campaign
 export async function GET(
@@ -31,24 +33,20 @@ export async function GET(
       return NextResponse.json({ error: 'Not a member of this campaign' }, { status: 403 });
     }
 
-    // Build where clause
+    // PRIVATE stays scoped to the caller even when the client asks for
+    // that visibility alone. GM notes are host-only, matching the
+    // single-note route, export, and the live note broadcast.
+    if (visibility && !isNoteVisibility(visibility)) {
+      return NextResponse.json({ error: 'Invalid visibility' }, { status: 400 });
+    }
+
+    const isAdmin = isCampaignAdmin(membership.role);
     const where: any = {
       campaignId: params.id,
-      OR: [
-        // Own private notes
-        { authorId: user.userId, visibility: 'PRIVATE' },
-        // Shared notes
-        { visibility: 'SHARED' },
-        // GM notes (in AI-only system, these would be system-generated)
-        { visibility: 'GM' }
-      ]
+      ...(visibility && isNoteVisibility(visibility)
+        ? notesVisibleToWithFilter(user.userId, visibility, isAdmin)
+        : notesVisibleTo(user.userId, isAdmin)),
     };
-
-    if (visibility) {
-      where.visibility = visibility;
-      // If filtering by specific visibility, remove OR clause
-      delete where.OR;
-    }
 
     // Filter by entity type and ID
     if (entityType && entityId) {

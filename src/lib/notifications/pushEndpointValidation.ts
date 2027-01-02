@@ -45,10 +45,12 @@ function isAllowedPushHost(hostname: string): boolean {
  * allowlist above is what actually closes the practical hole here: a real
  * push-service hostname is never going to resolve anywhere private.
  */
-function isPrivateOrLoopbackHost(hostname: string): boolean {
-  if (hostname === 'localhost' || hostname === '::1') return true
+export function isPrivateOrLoopbackHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase().replace(/\.$/, '')
+  if (lower === 'localhost' || lower.endsWith('.localhost') || lower === '::1') return true
+  if (lower === 'metadata.google.internal' || lower === 'metadata.google.com') return true
 
-  const ipv4 = hostname.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
+  const ipv4 = lower.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
   if (ipv4) {
     const [a, b] = [Number(ipv4[1]), Number(ipv4[2])]
     if (a === 127) return true // loopback
@@ -66,8 +68,11 @@ function isPrivateOrLoopbackHost(hostname: string): boolean {
   // the colons), never a regular hostname. Without the colon check, a
   // real hostname starting with "fc"/"fd"/"fe" (e.g. fcm.googleapis.com)
   // would false-positive as a private IPv6 literal.
-  if (hostname.includes(':')) {
-    const lower = hostname.toLowerCase()
+  if (lower.includes(':')) {
+    // IPv4-mapped IPv6 (::ffff:127.0.0.1) is the same address as the
+    // embedded IPv4 literal; check that form with the IPv4 rules above.
+    const mapped = lower.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/)
+    if (mapped) return isPrivateOrLoopbackHost(mapped[1])
     if (lower.startsWith('fc') || lower.startsWith('fd') || lower.startsWith('fe8') || lower.startsWith('fe9') || lower.startsWith('fea') || lower.startsWith('feb')) {
       return true
     }

@@ -2,6 +2,7 @@
 
 import Pusher from 'pusher';
 import { RealtimeMessage, RealtimeNoteUpdate } from './pusher-client';
+import { prisma } from '@/lib/prisma';
 import { campaignChannel, userChannel } from './channels';
 
 let pusherServer: Pusher | null = null;
@@ -87,18 +88,30 @@ export async function triggerNewMessage(message: RealtimeMessage) {
 
 // Trigger note updates to campaign channel
 //
-// The visibility check is the security boundary, not a filter: this goes to
-// the whole campaign channel, so a PRIVATE note must never be published
-// here. A note leaving SHARED is announced by passing its OLD visibility
-// with action 'deleted' — otherwise nothing would be broadcast and every
-// other player's panel would keep showing a note they can no longer read.
+// The visibility check is the security boundary, not a filter: the campaign
+// channel goes to every member, so a PRIVATE note must never be published
+// there, and a GM note must not either — those are host-only. A note
+// leaving SHARED is announced by passing its OLD visibility with action
+// 'deleted' — otherwise nothing would be broadcast and every other
+// player's panel would keep showing a note they can no longer read.
 export async function triggerNoteUpdate(noteUpdate: RealtimeNoteUpdate) {
   const pusher = getPusherServer();
   if (!pusher) return; // Pusher not configured
 
-  // Only trigger for shared notes or GM notes
-  if (noteUpdate.visibility === 'SHARED' || noteUpdate.visibility === 'GM') {
+  if (noteUpdate.visibility === 'SHARED') {
     await publish(pusher, campaignChannel(noteUpdate.campaignId), 'note-update', noteUpdate);
+    return;
+  }
+
+  // GM notes go only to campaign hosts, on each host's own user channel.
+  // Publishing them on the campaign channel would hand the body to every
+  // member, including players who cannot read the note over HTTP.
+  if (noteUpdate.visibility === 'GM') {
+    const hosts = await prisma.campaignMembership.findMany({
+      where: { campaignId: noteUpdate.campaignId, role: 'ADMIN' },
+      select: { userId: true },
+    });
+    await Promise.all(hosts.map((host) => publish(pusher, userChannel(host.userId), 'note-update', noteUpdate)));
   }
 }
 

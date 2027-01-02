@@ -1,5 +1,9 @@
 // src/lib/lore/__tests__/mediaWikiClient.test.ts
 import { describe, it, expect, vi, afterEach } from 'vitest'
+
+vi.mock('node:dns/promises', () => ({
+  default: { lookup: vi.fn(async () => [{ address: '93.184.216.34', family: 4 }]) },
+}))
 import { detectApiBase, fetchFrontPageLinks, fetchMostLinked, fetchWikiMaps, readWikiMap, listAllPages, listPagesInCategories, WikiUnavailableError, listCategories, fetchCategoryMembers, fetchExtracts, fetchPageViaParse, pageTitleFromUrl, urlUnwrapCandidates } from '../mediaWikiClient'
 
 afterEach(() => {

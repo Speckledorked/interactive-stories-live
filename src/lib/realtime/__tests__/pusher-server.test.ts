@@ -13,7 +13,11 @@ vi.mock('pusher', () => ({
     trigger = trigger
   },
 }))
+vi.mock('@/lib/prisma', () => ({
+  prisma: { campaignMembership: { findMany: vi.fn() } },
+}))
 
+import { prisma } from '@/lib/prisma'
 import { triggerNoteUpdate, broadcastNoteUpdate, PusherServer } from '../pusher-server'
 
 const note = (over: Partial<RealtimeNoteUpdate> = {}): RealtimeNoteUpdate => ({
@@ -42,9 +46,12 @@ describe('triggerNoteUpdate', () => {
     expect(trigger).toHaveBeenCalledWith('private-campaign-camp1', 'note-update', expect.objectContaining({ id: 'note1' }))
   })
 
-  it('publishes a GM note', async () => {
+  it('publishes a GM note only to campaign hosts, never on the campaign channel', async () => {
+    vi.mocked(prisma.campaignMembership.findMany).mockResolvedValue([{ userId: 'host1' }, { userId: 'host2' }] as never)
     await triggerNoteUpdate(note({ visibility: 'GM' }))
-    expect(trigger).toHaveBeenCalled()
+    expect(trigger).toHaveBeenCalledWith('private-user-host1', 'note-update', expect.objectContaining({ id: 'note1', visibility: 'GM' }))
+    expect(trigger).toHaveBeenCalledWith('private-user-host2', 'note-update', expect.objectContaining({ id: 'note1', visibility: 'GM' }))
+    expect(trigger).not.toHaveBeenCalledWith('private-campaign-camp1', 'note-update', expect.anything())
   })
 
   it('never publishes a PRIVATE note', async () => {

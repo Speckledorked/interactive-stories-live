@@ -931,6 +931,8 @@ export const ActionClassificationSchema = z.object({
   engagement: z.enum(['melee', 'ranged', 'social']).nullable().optional().catch(null).default(null),
   moves_to_zone: z.enum(['close', 'near', 'far', 'distant']).nullable().optional().catch(null).default(null),
   tends_to: z.string().nullable().optional().catch(null).default(null),
+  against: z.string().nullable().optional().catch(null).default(null),
+  danger: z.enum(['light', 'serious', 'deadly']).nullable().optional().catch(null).default(null),
 })
 
 // The ENVELOPE only. Entries are validated one at a time by

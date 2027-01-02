@@ -1,4 +1,5 @@
 import { CLASSIFICATION_PROVIDERS } from '@/lib/ai/classification'
+import { harmLimits, type Danger, type HarmLimits } from './harmLimits'
 import type { DyingCharacter, Tending } from './deathSaves'
 import { ActionClassificationResponseSchema, ActionClassificationSchema } from '@/lib/ai/schema'
 import { delimitPlayerText, PLAYER_TEXT_PROMPT_RULE } from '@/lib/ai/playerText'
@@ -99,6 +100,10 @@ export interface ActionClassification {
   moves_to_zone?: 'close' | 'near' | 'far' | 'distant' | null
   /** The dying character this action is trying to save (deathSaves.ts). */
   tends_to?: string | null
+  /** Who the action is aimed at, and how dangerous what it is up against is.
+   *  Read here, priced by harmLimits.ts. */
+  against?: string | null
+  danger?: Danger | null
 }
 
 export interface ActionMechanics {
@@ -130,6 +135,9 @@ export interface ActionMechanics {
   /** Whose law this broke, and what being watched for it cost. */
   lawBroken: string | null
   lawMod: number
+  /** Who it was aimed at, and how much harm it can do. */
+  against?: string
+  harm?: HarmLimits
   /** The dying character this was an attempt to save, by id. */
   tendsTo?: string
   harmPenalty: number
@@ -634,6 +642,8 @@ export function computeMechanics(
     total,
     outcome,
     outcomeText,
+    ...(classification.against ? { against: classification.against } : {}),
+    harm: harmLimits(outcome, classification.danger ?? 'serious', violent, Boolean(playStyle.failedViolence)),
   }
 }
 
@@ -682,7 +692,7 @@ export function parseClassifications(
   // The real rosters this campaign has. Omitted means "don't re-verify",
   // which is the right degradation for callers with no roster to check
   // against — never the live path, which always has them.
-  known?: { factionNames?: string[]; npcNames?: string[]; playStyle?: PlayStyle; dying?: string[] },
+  known?: { factionNames?: string[]; npcNames?: string[]; playStyle?: PlayStyle; dying?: string[]; characterNames?: string[] },
   // Optional sink for what was dropped and why. Added rather than folded
   // into the return type so every existing caller keeps working unchanged;
   // the live path passes a collector, tests that only care about the
@@ -773,6 +783,9 @@ export function parseClassifications(
       engagement: isEngagement(c.engagement) ? c.engagement : null,
       moves_to_zone: isZonePosition(c.moves_to_zone) ? c.moves_to_zone : null,
       tends_to: known?.dying?.find((n) => n.toLowerCase() === c.tends_to?.trim().toLowerCase()) ?? null,
+      against: npcByName.get(c.against?.trim().toLowerCase() ?? '')
+        ?? known?.characterNames?.find((n) => n.toLowerCase() === c.against?.trim().toLowerCase()) ?? null,
+      danger: c.danger,
     })
   }
   return out
@@ -881,8 +894,10 @@ ${crimes.size > 0 ? `- breaks_law: true ONLY if that action's line shows [AGAINS
 ` : ''}- matched_signature_id: if that action's line lists [perks/signature abilities] and this action clearly and specifically matches ONE of their trigger descriptions, return that exact id; else null. Be conservative — most actions match none, and an action can match at most one. Never invent an id not listed for that character.
 - engagement: how the action reaches its target. "melee" = bodily, at arm's length (a blade, a fist, a grapple). "ranged" = a weapon or effect crossing open distance (a bow, a thrown knife, a bolt of power). "social" = aimed at a person's mind (persuading, threatening, lying to, appealing to someone present). null = the action isn't reaching for a target at all (bracing a door, searching a room, holding your nerve, running). Most actions are null — do not stretch to fit one.
 - moves_to_zone: the range band the action itself MOVES the character to — "close" (in among them), "near" (a step away), "far" (across the space), "distant" (out of the confrontation). Set this ONLY when the action text explicitly changes their distance (charging in, backing off, taking cover across the room). Return null when the action doesn't move them, which is most of the time — each character's current band is shown in brackets on their line and carries over on its own.
+- against: the one NPC or character the action would hurt, named exactly as listed above or as on their action line; null when it would hurt nobody, or nobody named
+- danger: how badly what the character is up against could hurt them if this goes wrong. "light" = barely (a drunk, a low wall, an argument). "serious" = a real wound (an armed guard, a burning room). "deadly" = far beyond them, or one mistake from death (a monster, a master, a long fall)
 
-Return JSON: {"classifications": [{"action_index": 0, "move_name": "Act Under Fire", "stat_key": "cool", "capability_key": "Swordplay", "faction_name": null, "npc_name": null, "accepts_bargain": false, ${crimes.size > 0 ? '"breaks_law": false, ' : ''}"matched_signature_id": null, "engagement": "melee", "moves_to_zone": null}]}`
+Return JSON: {"classifications": [{"action_index": 0, "move_name": "Act Under Fire", "stat_key": "cool", "capability_key": "Swordplay", "faction_name": null, "npc_name": null, "accepts_bargain": false, ${crimes.size > 0 ? '"breaks_law": false, ' : ''}"matched_signature_id": null, "engagement": "melee", "moves_to_zone": null, "against": null, "danger": "serious"}]}`
 
   const startTime = Date.now()
   for (const provider of providers) {
@@ -908,7 +923,7 @@ Return JSON: {"classifications": [{"action_index": 0, "move_name": "Act Under Fi
       const classifications = parseClassifications(
         JSON.parse(result.content),
         actions.length,
-        { factionNames, npcNames, playStyle, dying },
+        { factionNames, npcNames, playStyle, dying, characterNames: characters.map((c) => c.name) },
         (d) => droppedFields.push(d.field)
       )
       // The call worked. If nothing survived, that is the MODEL's answer being

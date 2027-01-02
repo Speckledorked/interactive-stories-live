@@ -380,6 +380,7 @@ const MECHANICS = `<mechanics>
 HARM SYSTEM:
 - 6-segment harm track (0-6): 0-3 Fine | 4-5 Impaired (-1 to rolls) | 6 Taken Out
 - Apply harm_damage when hurt in combat/danger, harm_healing when resting/treated
+- A HARM line on somebody's action sets how much they are hurt and how much they do. Pick within it, and tell a wound of that size. Without one (a fall, a fire, somebody who did not act), 1 to 3
 - Add conditions: Physical (Bleeding, Stunned), Emotional (Terrified), Special (Cursed)
 - A condition is not permanent unless the fiction says so — every condition you add, actively track for its own resolution. When the scene shows its cause going away (the wound gets bound, the ropes come off, the terror passes, the curse is lifted), call conditions_remove that same exchange. Don't wait to be asked, and don't leave a condition sitting on the sheet once its story reason is gone — a character who dried off is not still "Soaking Wet."
 - NPCs have the same 0-6 harm track for real physical harm (see NPC HARM under REGISTER NEW NPCs below) — but no conditions/death-saves/dying state; they're just fine, impaired, or taken out
@@ -1195,6 +1196,10 @@ function buildPlayerActionsSection(playerActions: AIGMRequest['player_actions'])
     if (a.mechanics) {
       lines.push(`  → MECHANICAL OUTCOME (binding, already rolled): ${a.mechanics.move_name} — ${a.mechanics.outcome === 'strongHit' ? 'STRONG HIT' : a.mechanics.outcome === 'weakHit' ? 'WEAK HIT' : 'MISS'}. ${a.mechanics.outcome_text}`)
       if (a.mechanics.position) lines.push(`  → POSITION (binding): they acted from ${a.mechanics.position}. Narrate them there`)
+      if (a.mechanics.harm) {
+        const { least, most, deals } = a.mechanics.harm
+        lines.push(`  → HARM (binding): ${most === 0 ? 'this does not hurt them (harm_damage 0)' : `all that hurts them in this exchange comes to ${least === most ? most : `${least} to ${most}`} harm_damage`}. Whoever they went for takes at most ${deals}`)
+      }
       if (a.mechanics.corruption_surge) {
         lines.push(`  → CORRUPTION SURGE: this character ACCEPTED the open bargain — the borrowed power visibly fueled this attempt. Narrate it working, and report corruption_change marks 1 for them (see <corruption>).`)
       }
@@ -1246,7 +1251,7 @@ const TASK_INSTRUCTIONS = `<task>
    • If scene_text says a character was hit, wounded, or took a blow →
      pc_changes for that character needs harm_damage matching the severity
      (a graze is 1, a solid hit 2-3, something brutal or from a real
-     threat higher). A MISS's "hard GM move" doesn't have to be harm, but
+     threat higher), and inside their HARM line when they have one. A MISS's "hard GM move" doesn't have to be harm, but
      if you narrate one, the harm_damage MUST be there — don't describe an
      injury that isn't on the sheet.
    • If scene_text puts a character somewhere new — even just another

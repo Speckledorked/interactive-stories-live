@@ -710,6 +710,29 @@ describe('Scene Resolver', () => {
         mockCampaignId, mockAIResponse, expect.anything(), true, expect.anything(), expect.anything(), [], mockSceneId, expect.anything(), undefined
       );
     });
+
+    it('saves no more harm than the roll allowed, and says so', async () => {
+      const mockAIRequest = {
+        campaign_id: mockCampaignId, scene_id: mockSceneId,
+        world_summary: { characters: [{ id: 'char-a', name: 'Ash' }], npcs: [] },
+        action_mechanics: [{ characterId: 'char-a', characterName: 'Ash', corruptionSurgeBonus: 0, outcome: 'strongHit', harm: { least: 0, most: 1, deals: 4 } }],
+      };
+
+      vi.mocked(prisma.scene.findUnique).mockResolvedValue(mockScene as any);
+      vi.mocked(prisma.scene.update).mockResolvedValue(mockScene as any);
+      vi.mocked(prisma.worldMeta.findUnique).mockResolvedValue(mockWorldMeta as any);
+      vi.mocked(prisma.worldMeta.update).mockResolvedValue(mockWorldMeta as any);
+      vi.mocked(buildSceneResolutionRequest).mockResolvedValue(mockAIRequest as any);
+      vi.mocked(callAIGM).mockResolvedValue({ ...mockAIResponse, world_updates: { pc_changes: [{ character_name_or_id: 'Ash', changes: { harm_damage: 5 } }] } } as any);
+      vi.mocked(applyWorldUpdates).mockImplementation(savesTheTurn);
+
+      await resolveScene(mockCampaignId, mockSceneId);
+
+      const saved = vi.mocked(applyWorldUpdates).mock.calls.at(-1)!;
+      expect((saved[1] as any).world_updates.pc_changes[0].changes.harm_damage).toBe(1);
+      const applied = await vi.mocked(applyWorldUpdates).mock.results.at(-1)!.value;
+      expect(applied.gateRefusals).toEqual([expect.stringContaining('Ash was hurt worse in the telling')]);
+    });
   });
 
   describe('createNewScene', () => {

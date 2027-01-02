@@ -49,6 +49,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'harm-that-fits',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'How badly you are hurt follows from how it went',
+    gist: 'A clean success no longer leaves you half dead, and losing a real fight always costs you something.',
+    body: [
+      'How the roll went, and how dangerous what you are up against is, now set how much harm can be done, to you and by you.',
+      'MythOS still tells the wound, inside what the roll allows. When the two did not match, the list of what changed that turn says so.',
+      'Falls, fires and other harm you did not roll for have a sensible limit too.',
+    ],
+  },
+  {
     id: 'down-not-out',
     version: '1.4',
     date: '2027-01-02',

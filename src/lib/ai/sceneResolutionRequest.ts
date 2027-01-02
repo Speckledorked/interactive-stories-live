@@ -180,6 +180,7 @@ export async function buildSceneResolutionRequest(
               // shouldn't be narrated from across the room.
               position: describeZone(mechanics.zonePosition),
               ...(mechanics.corruptionSurgeBonus > 0 ? { corruption_surge: true } : {}),
+              ...(mechanics.harm ? { harm: mechanics.harm } : {}),
               ...(mechanics.lawBroken ? { broke_law_of: mechanics.lawBroken } : {})
             }
           }

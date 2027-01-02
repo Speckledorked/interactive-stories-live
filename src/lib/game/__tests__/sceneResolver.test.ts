@@ -22,7 +22,7 @@ vi.mock('@/lib/prisma', () => ({
       findUnique: vi.fn(),
     },
     character: {
-      findMany: vi.fn(),
+      findMany: vi.fn(async () => []),
       update: vi.fn(),
     },
     // Looked up by the map-generation step (sceneResolver.ts) to find the

@@ -17,7 +17,8 @@ import { CampaignHealthMonitor } from './campaign-health'
 import { needsIntervention } from './campaignHealthBands'
 import PusherServer from '@/lib/realtime/pusher-server'
 import { asJson, dataOf } from './characterData'
-import { accrueNaturalRecovery, backOnTheirFeet, parseHarmState } from './harm'
+import { accrueNaturalRecovery, appendConditionHistory, backOnTheirFeet, parseHarmState } from './harm'
+import { mendInjuries } from './injuries'
 import {
   computeOrganicGrowth,
   applyOrganicGrowth,
@@ -409,7 +410,7 @@ async function updateWiki({ campaignId, turn }: SavedTurn): Promise<void> {
  * in-game weeks and arrive exactly as hurt.
  */
 async function mend({ campaignId, turn }: SavedTurn): Promise<void> {
-  if (turn.hours > 0) await applyNaturalRecovery(campaignId, turn.hours)
+  if (turn.hours > 0) await applyNaturalRecovery(campaignId, turn.hours, turn.currentTurn)
 }
 
 async function writeLog({ campaignId, sceneId, turn }: SavedTurn): Promise<void> {
@@ -1147,14 +1148,17 @@ async function updateWikiEntries(
  * play. Partial hours are carried in the harm state so the accrual
  * survives across exchanges — see accrueNaturalRecovery.
  */
-async function applyNaturalRecovery(campaignId: string, hoursElapsed: number): Promise<void> {
+export async function applyNaturalRecovery(campaignId: string, hoursElapsed: number, turnNumber: number): Promise<void> {
   const characters = await prisma.character.findMany({
-    where: { campaignId, isAlive: true, harm: { gt: 0 } },
+    where: { campaignId, isAlive: true },
     select: { id: true, name: true, harm: true, conditions: true },
   })
 
   for (const character of characters) {
     const state = parseHarmState(character.conditions)
+    // A lasting injury outlives the wound, so it mends at full health too.
+    const injuries = mendInjuries(state.conditions, hoursElapsed)
+    if (character.harm <= 0 && !state.conditions.some((c) => c.lasting)) continue
 
     const result = accrueNaturalRecovery({
       harm: character.harm,
@@ -1167,7 +1171,12 @@ async function applyNaturalRecovery(campaignId: string, hoursElapsed: number): P
     // dropping the remainder is how "a few hours at a time" would add up
     // to never.
     const data: Record<string, unknown> = {
-      conditions: { ...state, conditions: backOnTheirFeet(result.newHarm, state.conditions), restHours: result.restHours },
+      conditions: {
+        ...state,
+        conditions: backOnTheirFeet(result.newHarm, injuries.conditions),
+        restHours: result.restHours,
+        conditionHistory: injuries.mended.reduce((log, c) => appendConditionHistory(log, c, turnNumber), state.conditionHistory),
+      },
     }
     if (result.healed > 0) {
       data.harm = result.newHarm

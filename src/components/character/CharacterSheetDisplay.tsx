@@ -6,6 +6,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
+import ConditionList from './ConditionList'
 import HarmTracker, { HARM_STATUS_COLORS, healthRemaining } from './HarmTracker'
 import StatBar from './StatBar'
 import CharacterAvatar from './CharacterAvatar'
@@ -358,16 +359,7 @@ export default function CharacterSheetDisplay({
             {conditionsList.length > 0 && (
               <Card>
                 <CardLabel>Conditions</CardLabel>
-                <div className="flex flex-wrap gap-2">
-                  {conditionsList.map((cond, idx) => (
-                    <span
-                      key={idx}
-                      className="rounded-full border border-myth-danger/30 bg-myth-danger/10 px-3 py-1 text-xs font-medium text-myth-danger"
-                    >
-                      {cond.name}
-                    </span>
-                  ))}
-                </div>
+                <ConditionList conditions={conditionsList} statLabels={statLabels} />
               </Card>
             )}
 

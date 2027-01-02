@@ -6,6 +6,7 @@
 import { moneyName } from '@/lib/money'
 import { useEffect, useState } from 'react'
 import { useEscapeKey } from '@/hooks/useEscapeKey'
+import ConditionList from './ConditionList'
 import HarmTracker, { HARM_STATUS_COLORS, healthRemaining } from './HarmTracker'
 import { gatherStats, statLabelFor, type StatKey } from '@/lib/game/statLabels'
 import { clampHarm, getHarmStatus, harmThemeFor, parseHarmState, type Condition } from '@/lib/game/harm'
@@ -258,16 +259,7 @@ export default function CharacterSnapshotModal({
                     {conditionsList.length > 0 && (
                       <div>
                         <h3 className="text-sm font-medium uppercase tracking-wide text-myth-ink-faint mb-2">CONDITIONS</h3>
-                        <div className="flex flex-wrap gap-2">
-                          {conditionsList.map((cond, idx) => (
-                            <span
-                              key={idx}
-                              className="px-3 py-1 bg-myth-danger/10 text-myth-danger rounded-full text-xs font-medium border border-myth-danger/30"
-                            >
-                              {cond.name}
-                            </span>
-                          ))}
-                        </div>
+                        <ConditionList conditions={conditionsList} statLabels={statLabels} />
                       </div>
                     )}
 

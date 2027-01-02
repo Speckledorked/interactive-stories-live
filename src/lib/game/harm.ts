@@ -2,7 +2,8 @@
 // Harm and Conditions System
 // Implements a 6-segment harm track and condition management
 
-import type { Rng } from './rng'
+import type { BodyPart } from '@/lib/contract/bodyParts'
+import { injuryFrom, withInjuryEffect } from './injuries'
 import { CONSUMED_CONDITION_NAME } from './corruption'
 
 /**
@@ -85,6 +86,10 @@ export interface Condition {
   // neither.
   statModifiers?: Partial<Record<'cool' | 'hard' | 'hot' | 'sharp' | 'weird', number>>
   appliedAt?: number // Turn number when applied
+  /** An injury that outlasts the wound (injuries.ts). */
+  lasting?: boolean
+  /** In-game hours until a lasting injury mends. Absent: time does not mend it. */
+  mendHours?: number
 }
 
 /**
@@ -107,8 +112,7 @@ export interface ResolvedCondition {
  *
  * This interface used to describe a shape nothing anywhere stored: it
  * carried `currentHarm`, which lives in its own `Character.harm` column
- * and has never been in this blob, and typed `permanentInjuries` as
- * `string[]` where every writer puts `PermanentInjury` objects. Both of
+ * and has never been in this blob. Both of
  * its helpers were unreferenced, so nothing ever forced the description to
  * meet the data — and `validateHarmState` would in fact have rejected
  * every real row in the database.
@@ -121,7 +125,6 @@ export interface ResolvedCondition {
 export interface HarmState {
   conditions: Condition[]
   deathSaves: number // For death spiral mechanics
-  permanentInjuries: PermanentInjury[]
   /** Carried in-game hours toward the next point of natural recovery. */
   restHours: number
   /**
@@ -151,13 +154,13 @@ export function getHarmStatus(harm: HarmLevel): {
   } else if (harm <= 5) {
     return {
       status: 'Impaired',
-      description: 'Wounded and struggling (-1 to all rolls)',
+      description: 'Badly hurt. Everything you try is harder until you heal.',
       penalty: -1
     }
   } else {
     return {
       status: 'Taken Out',
-      description: 'Unconscious, captured, or dying',
+      description: 'Unconscious, captured or dying. You cannot act until you come round.',
       penalty: -999 // Cannot act
     }
   }
@@ -325,7 +328,6 @@ export function createDefaultHarmState(): HarmState {
   return {
     conditions: [],
     deathSaves: 0,
-    permanentInjuries: [],
     restHours: 0,
     conditionHistory: []
   }
@@ -373,10 +375,7 @@ export function parseHarmState(value: unknown): HarmState {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return state
 
   const raw = value as Record<string, unknown>
-  if (Array.isArray(raw.conditions)) state.conditions = raw.conditions as Condition[]
-  if (Array.isArray(raw.permanentInjuries)) {
-    state.permanentInjuries = raw.permanentInjuries as PermanentInjury[]
-  }
+  if (Array.isArray(raw.conditions)) state.conditions = (raw.conditions as Condition[]).map(withInjuryEffect)
   if (Array.isArray(raw.conditionHistory)) {
     state.conditionHistory = raw.conditionHistory as ResolvedCondition[]
   }
@@ -717,7 +716,6 @@ export function validateHarmState(state: unknown): state is HarmState {
 
   const raw = state as Record<string, unknown>
   if (!Array.isArray(raw.conditions)) return false
-  if (!Array.isArray(raw.permanentInjuries)) return false
   if (typeof raw.deathSaves !== 'number' || !Number.isFinite(raw.deathSaves) || raw.deathSaves < 0) {
     return false
   }
@@ -731,60 +729,6 @@ export function validateHarmState(state: unknown): state is HarmState {
 // ============================================================================
 // PHASE 12.3: DEATH AND CONSEQUENCE RULES
 // ============================================================================
-
-/**
- * Permanent Injury
- * These are lasting effects from being Taken Out
- */
-export interface PermanentInjury {
-  id: string
-  name: string
-  description: string
-  mechanicalEffect: string
-  acquiredAt: number // Turn number
-  circumstances: string // How it happened
-}
-
-/**
- * Common permanent injuries
- */
-export const PERMANENT_INJURIES: Record<string, Omit<PermanentInjury, 'id' | 'acquiredAt' | 'circumstances'>> = {
-  scarred: {
-    name: 'Scarred',
-    description: 'Permanent scars from grievous wounds',
-    mechanicalEffect: 'Intimidating appearance, -1 to charm rolls but +1 to intimidate'
-  },
-  bad_leg: {
-    name: 'Bad Leg',
-    description: 'Permanent limp from severe injury',
-    mechanicalEffect: '-1 to rolls involving running, jumping, or athletic movement'
-  },
-  one_eye: {
-    name: 'Lost Eye',
-    description: 'Lost an eye in combat',
-    mechanicalEffect: '-1 to ranged attacks and perception rolls involving sight'
-  },
-  chronic_pain: {
-    name: 'Chronic Pain',
-    description: 'Lingering pain from untreated wounds',
-    mechanicalEffect: 'Start each scene with 1 harm unless rested'
-  },
-  weak_lung: {
-    name: 'Weak Lung',
-    description: 'Breathing difficulties from chest trauma',
-    mechanicalEffect: '-1 to endurance rolls, limited stamina'
-  },
-  shaky_hands: {
-    name: 'Shaky Hands',
-    description: 'Tremors from nerve damage',
-    mechanicalEffect: '-1 to delicate tasks requiring steady hands'
-  },
-  ptsd: {
-    name: 'PTSD',
-    description: 'Psychological trauma from near-death experience',
-    mechanicalEffect: 'When facing similar danger, roll to keep cool or freeze up'
-  }
-}
 
 /**
  * Recovery Options
@@ -802,7 +746,7 @@ export type RecoveryOutcome =
  */
 export interface RecoveryRollResult {
   outcome: RecoveryOutcome
-  permanentInjury?: PermanentInjury
+  injury?: Condition
   message: string
   newHarm: HarmLevel
 }
@@ -812,19 +756,14 @@ export interface RecoveryRollResult {
  * This determines if a character survives and what consequences they face
  *
  * @param rollResult - Result of the recovery roll (typically 2d6 + modifiers)
- * @param circumstances - Description of how they were taken out
  * @param turnNumber - Current turn number
- * @param rng - #213: injectable RNG for the permanent-injury pick below,
- *   same seam resolution.ts's dice engine uses. Defaults to Math.random so
- *   every existing caller behaves identically; tests can inject a
- *   deterministic one instead of globally mocking Math.random.
- * @returns Recovery outcome and any permanent injuries
+ * @param part - Where the blow that put them down landed, as narrated
+ * @returns Recovery outcome, and the lasting injury when there is one
  */
 export function performRecoveryRoll(
   rollResult: number,
-  circumstances: string,
   turnNumber: number,
-  rng: Rng = Math.random
+  part?: BodyPart
 ): RecoveryRollResult {
   // 10+: Stabilized with no lasting effects
   if (rollResult >= 10) {
@@ -837,21 +776,11 @@ export function performRecoveryRoll(
 
   // 7-9: Stabilized but with a permanent injury
   if (rollResult >= 7) {
-    // Choose a random permanent injury
-    const injuryKeys = Object.keys(PERMANENT_INJURIES)
-    const randomKey = injuryKeys[Math.floor(rng() * injuryKeys.length)]
-    const injuryTemplate = PERMANENT_INJURIES[randomKey as keyof typeof PERMANENT_INJURIES]
-
-    const injury: PermanentInjury = {
-      id: `${randomKey}_${Date.now()}`,
-      ...injuryTemplate,
-      acquiredAt: turnNumber,
-      circumstances
-    }
+    const injury = injuryFrom(part, false, turnNumber)
 
     return {
       outcome: 'permanent_injury',
-      permanentInjury: injury,
+      injury,
       message: `You survive, but at a cost. You gain: ${injury.name}. Reduce harm to 5.`,
       newHarm: 5
     }

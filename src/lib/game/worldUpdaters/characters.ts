@@ -37,9 +37,9 @@ import {
   appendConditionHistory,
   Condition,
   HarmLevel,
-  PermanentInjury,
   ResolvedCondition
 } from '../harm'
+import { addInjury, injuryFrom, LOSSES, MAIMING_HARM } from '../injuries'
 import { resolveArmorValue, type CharacterInventory } from '../inventory'
 import { parseKnowledgeState, addKnownConcept, removeKnownConcept } from '../knowledge'
 import { applyCapabilityChanges } from '../capabilities'
@@ -411,7 +411,6 @@ export async function applyCharacterChanges(
     // accumulating whatever anyone happened to write.)
     const harmState = parseHarmState(character.conditions)
     let currentConditions: Condition[] = harmState.conditions
-    let permanentInjuries: PermanentInjury[] = harmState.permanentInjuries
     let savesSoFar: number = harmState.deathSaves
     let conditionHistory: ResolvedCondition[] = harmState.conditionHistory
     let newIsAlive: boolean | undefined
@@ -547,23 +546,15 @@ export async function applyCharacterChanges(
     // critical. Not something the AI decides.
     if (previousHarm < 6 && currentHarm === 6) {
       const roll = rollD6(rng) + rollD6(rng)
-      const recovery = performRecoveryRoll(roll, harmMessages.join('; ') || 'Taken Out', currentTurnNumber, rng)
+      const recovery = performRecoveryRoll(roll, currentTurnNumber, pcChange.changes.harm_to)
       currentHarm = recovery.newHarm
 
       // The generic "Taken Out" condition from applyHarm's auto-add is
       // superseded by whichever specific outcome the recovery roll gives.
       currentConditions = currentConditions.filter(c => c.name !== 'Taken Out')
 
-      if (recovery.outcome === 'permanent_injury' && recovery.permanentInjury) {
-        permanentInjuries = [...permanentInjuries, recovery.permanentInjury]
-        currentConditions = markCondition(currentConditions, {
-          id: recovery.permanentInjury.id,
-          name: recovery.permanentInjury.name,
-          category: 'Physical',
-          description: recovery.permanentInjury.description,
-          mechanicalEffect: recovery.permanentInjury.mechanicalEffect,
-          appliedAt: currentTurnNumber
-        }).updatedConditions
+      if (recovery.injury) {
+        currentConditions = addInjury(currentConditions, recovery.injury)
       } else if (recovery.outcome === 'captured') {
         currentConditions = markCondition(currentConditions, {
           id: `captured_${Date.now()}`,
@@ -588,6 +579,19 @@ export async function applyCharacterChanges(
       }
 
       harmMessages.push(recovery.message)
+    }
+
+    // The story took a part of them off. That is not the roll's to give back,
+    // however the roll went.
+    const part = pcChange.changes.harm_to
+    if (character.isAlive && pcChange.changes.maimed && part && LOSSES[part]) {
+      if ((pcChange.changes.harm_damage ?? 0) >= MAIMING_HARM) {
+        const loss = injuryFrom(part, true, currentTurnNumber)
+        currentConditions = addInjury(currentConditions, loss)
+        harmMessages.push(`Lasting injury: ${loss.name}`)
+      } else {
+        gateRefusals.push(`${character.name}: that wound was too light to cost them a part of their body, so no such loss was recorded.`)
+      }
     }
 
     // Skill-scaled treatment, usable any time a character is hurt.
@@ -751,7 +755,6 @@ export async function applyCharacterChanges(
       updateData.conditions = {
         ...harmState,
         conditions: currentConditions,
-        permanentInjuries,
         deathSaves: savesSoFar,
         conditionHistory
       } as unknown as Prisma.InputJsonObject

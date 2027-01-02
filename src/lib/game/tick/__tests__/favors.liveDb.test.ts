@@ -127,15 +127,16 @@ describeIfDb('favors come due (real database)', () => {
     expect((hero.relationships as any)[lord.id].trust).toBeGreaterThan(0)
   })
 
-  it('does not hold one refusal against them twice', async () => {
+  it.each([['somebody new to them', 0], ['somebody they know', 5]])('does not hold one refusal against them twice: %s', async (_who, trust) => {
     const w = await world()
     const mira = await w.npc('Mira')
+    if (trust) await prisma.character.update({ where: { id: w.hero.id }, data: { relationships: { [mira.id]: { trust, tension: 0, respect: 0, fear: 0 } } } })
     await w.owe(mira, 'npc', { asks: 'help', calledTurn: 9, calledAtScene: 5 })
     await applyWorldUpdates(w.campaignId, { scene_text: '', world_updates: { pc_changes: [{ character_name_or_id: 'Arden', changes: {
       relationship_changes: [{ entity_id: mira.id, entity_name: 'Mira', trust_delta: -15, reason: 'Said no' }],
       debt_changes: [{ counterparty_name: 'Mira', counterparty_type: 'npc', direction: 'owed_by_character', reason: '', action: 'resolve', outcome: 'refused', description: 'Said no' }],
     } }] } } as any, sceneTurn(6), true, undefined, [], [w.hero.id])
-    expect(((await w.now()).relationships as any)[mira.id].trust).toBe(-15)
+    expect(((await w.now()).relationships as any)[mira.id].trust).toBe(trust - 15)
     expect(await w.debts()).toMatchObject([{ outcome: 'REFUSED' }])
   })
 

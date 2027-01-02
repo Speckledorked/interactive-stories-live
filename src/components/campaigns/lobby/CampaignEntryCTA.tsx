@@ -1,29 +1,39 @@
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
+import type { NextStep } from '@/lib/game/nextStep'
 
-// Content only — no wrapping card. Rendered inside CampaignHero, over the
-// banner art, which is why it carries its own dark ground.
+// Where the player stands and the one thing to do about it. Content only, no
+// wrapping card: it sits inside CampaignHero, over the banner art, which is
+// why it carries its own dark ground.
 export function CampaignEntryCTA({
   campaignId,
-  hasCharacter,
+  step,
   onCreateCharacter,
 }: {
   campaignId: string
-  hasCharacter: boolean
+  step: NextStep
   onCreateCharacter: () => void
 }) {
   const className =
-    'mt-6 inline-flex min-h-[44px] items-center gap-3 rounded-full border border-myth-gold bg-myth-canvas/70 px-6 py-2.5 font-medium text-myth-gold transition-colors hover:bg-myth-gold hover:text-myth-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-myth-gold focus-visible:ring-offset-2 focus-visible:ring-offset-myth-canvas'
+    'mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-3 rounded-full border border-myth-gold bg-myth-gold px-6 py-2.5 font-medium text-myth-canvas transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-myth-gold focus-visible:ring-offset-2 focus-visible:ring-offset-myth-canvas sm:w-auto'
 
-  return hasCharacter ? (
-    <Link href={`/campaigns/${campaignId}/story`} className={className}>
-      Continue Story
-      <ArrowRight className="h-4 w-4" />
-    </Link>
-  ) : (
-    <button type="button" onClick={onCreateCharacter} className={className}>
-      Create Character to Begin
-      <ArrowRight className="h-4 w-4" />
-    </button>
+  return (
+    <div className="mt-4 sm:mt-6">
+      <p className="text-lg font-semibold text-myth-ink">{step.line}</p>
+      {step.detail && (
+        <p className={`mt-1 line-clamp-4 leading-relaxed text-myth-ink ${step.quoted ? 'font-display italic' : ''}`}>{step.detail}</p>
+      )}
+      {step.goes === 'story' ? (
+        <Link href={`/campaigns/${campaignId}/story`} className={className}>
+          {step.action}
+          <ArrowRight className="h-4 w-4" />
+        </Link>
+      ) : (
+        <button type="button" onClick={onCreateCharacter} className={className}>
+          {step.action}
+          <ArrowRight className="h-4 w-4" />
+        </button>
+      )}
+    </div>
   )
 }

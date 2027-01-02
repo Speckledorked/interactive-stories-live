@@ -49,6 +49,17 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'what-to-do-next',
+    version: '1.4',
+    date: '2027-01-01',
+    title: 'Your world opens with what to do next',
+    gist: 'A campaign now opens by telling you whose move it is and how the story left off, with one button to get back in.',
+    body: [
+      'If it is your move, it says so. If somebody else has yet to act, it says who. If you have no character yet, it takes you to making one.',
+      'On a phone, the news and numbers of the world are folded away under their titles. Tap one to open it.',
+    ],
+  },
+  {
     id: 'no-more-stuck-zoom',
     version: '1.4',
     date: '2027-01-01',

@@ -5,7 +5,7 @@
   "git": {
     "deploymentEnabled": {
       "main": true,
-      "preview": false
+      "**": false
     }
   },
   "github": {

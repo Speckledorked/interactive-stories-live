@@ -76,17 +76,18 @@ export function CharacterRoster({
               ]}
             />
           )}
-          <Button variant="ghost" size="sm" className="-mr-3" type="button" onClick={onCreateCharacter}>
-            + Create Character
-          </Button>
+          {characters.length > 0 && (
+            <Button variant="ghost" size="sm" className="-mr-3" type="button" onClick={onCreateCharacter}>
+              + Create Character
+            </Button>
+          )}
         </div>
       </div>
 
       {characters.length === 0 ? (
         <EmptyState
-          title="No characters yet"
-          description="Create the first character to start playing in this campaign."
-          action={{ label: 'Create Character', onClick: onCreateCharacter }}
+          title="Nobody is here yet"
+          description="Whoever comes into this story will be listed here."
         />
       ) : (
         <div className="space-y-2">

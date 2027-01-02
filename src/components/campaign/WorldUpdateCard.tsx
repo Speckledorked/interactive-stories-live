@@ -66,7 +66,7 @@ export function WorldUpdateCard({ campaignId, quiet = false }: { campaignId: str
       </p>
 
       {(report || missing.length > 0) && (
-        <ul className="mt-3 space-y-2 text-sm" aria-live="polite">
+        <ul className={`mt-3 space-y-2 text-sm ${quiet && !report ? 'hidden sm:block' : ''}`} aria-live="polite">
           {(report ? report.steps : missing.map((key) => ({ key, state: 'waiting' as const, note: undefined as string | undefined }))).map((step) => (
             <li key={step.key} className="flex gap-2 text-myth-ink">
               <span className="mt-0.5 flex h-4 w-4 flex-shrink-0 items-center justify-center">

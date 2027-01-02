@@ -19,6 +19,7 @@ import Link from 'next/link'
 import { CalendarDays, Globe, Hourglass, Map as MapIcon } from 'lucide-react'
 import { authenticatedFetch } from '@/lib/clientAuth'
 import { CampaignEntryCTA } from './CampaignEntryCTA'
+import type { NextStep } from '@/lib/game/nextStep'
 import { Button } from '@/components/ui/button'
 
 const POLL_INTERVAL_MS = 4000
@@ -54,7 +55,7 @@ export function CampaignHero({
   heroImageUrl,
   heroImageStatus,
   isAdmin = false,
-  hasCharacter,
+  step,
   onCreateCharacter,
 }: {
   campaignId: string
@@ -66,7 +67,7 @@ export function CampaignHero({
   heroImageUrl?: string | null
   heroImageStatus?: string | null
   isAdmin?: boolean
-  hasCharacter: boolean
+  step: NextStep
   onCreateCharacter: () => void
 }) {
   const [imageUrl, setImageUrl] = useState(heroImageUrl ?? null)
@@ -136,7 +137,7 @@ export function CampaignHero({
       <img
         src={imageUrl ?? DEFAULT_BANNER}
         alt=""
-        className="aspect-video w-full object-cover sm:absolute sm:inset-0 sm:aspect-auto sm:h-full"
+        className="h-28 w-full object-cover sm:absolute sm:inset-0 sm:aspect-auto sm:h-full"
       />
       <div className="hidden bg-gradient-to-r from-myth-canvas/95 via-myth-canvas/60 to-transparent sm:absolute sm:inset-0 sm:block" />
       <div className="hidden bg-gradient-to-t from-myth-canvas/70 to-transparent sm:absolute sm:inset-x-0 sm:bottom-0 sm:block sm:h-1/2" />
@@ -149,19 +150,21 @@ export function CampaignHero({
         World Map
       </Link>
 
-      <div className="relative p-5 sm:max-w-[42rem] sm:px-8 sm:pb-6 sm:pt-16">
-        <h1 className="break-words font-display text-4xl font-semibold leading-tight text-myth-ink sm:text-5xl xl:text-6xl">{title}</h1>
-        {description && <p className="mt-3 line-clamp-3 font-display text-lg text-myth-ink">{description}</p>}
-        <CampaignEntryCTA campaignId={campaignId} hasCharacter={hasCharacter} onCreateCharacter={onCreateCharacter} />
-        <div className="mt-6 flex flex-wrap items-center gap-2">
-          {universe && <MetaChip icon={Globe} label="Universe" value={universe} />}
-          <MetaChip icon={Hourglass} label="Turn" value={String(turnNumber)} />
-          <MetaChip icon={CalendarDays} label="Date" value={inGameDate} />
+      <div className="relative p-5 pt-4 sm:max-w-[42rem] sm:px-8 sm:pb-6 sm:pt-16">
+        <h1 className="break-words font-display text-3xl font-semibold leading-tight text-myth-ink sm:text-5xl xl:text-6xl">{title}</h1>
+        {description && <p className={`mt-2 line-clamp-3 font-display text-myth-ink sm:mt-3 sm:block sm:text-lg ${step.goes === 'create' ? '' : 'hidden'}`}>{description}</p>}
+        <CampaignEntryCTA campaignId={campaignId} step={step} onCreateCharacter={onCreateCharacter} />
+        <div className="flex flex-wrap items-center gap-2 sm:mt-6">
+          <div className="hidden flex-wrap gap-2 sm:flex">
+            {universe && <MetaChip icon={Globe} label="Universe" value={universe} />}
+            <MetaChip icon={Hourglass} label="Turn" value={String(turnNumber)} />
+            <MetaChip icon={CalendarDays} label="Date" value={inGameDate} />
+          </div>
           {!imageUrl && isAdmin && (
             status === 'PENDING' ? (
-              <p className="text-sm text-myth-ink-muted">Painting your banner…</p>
+              <p className="mt-4 text-sm text-myth-ink-muted sm:mt-0">Painting your banner…</p>
             ) : (
-              <Button variant="secondary" size="sm" type="button" onClick={handleGenerate}>
+              <Button variant="secondary" size="sm" type="button" className="hidden sm:inline-flex" onClick={handleGenerate}>
                 {status === 'FAILED' ? 'Couldn’t paint a banner. Try again' : 'Paint a banner for this world'}
               </Button>
             )

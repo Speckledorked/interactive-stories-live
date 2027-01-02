@@ -30,6 +30,8 @@ import { WorldChronicle } from '@/components/campaigns/lobby/WorldChronicle'
 import { CurrentObjective } from '@/components/campaigns/lobby/CurrentObjective'
 import { WorldGlance } from '@/components/campaigns/lobby/WorldGlance'
 import { WorldToday } from '@/components/campaigns/lobby/WorldToday'
+import { PhoneFold } from '@/components/ui/phone-fold'
+import { nextStep } from '@/lib/game/nextStep'
 import { deriveSeason, formatInGameDate, timeOfDayFromHours } from '@/lib/game/calendar'
 import type { ChronicleGlance } from '@/lib/game/chronicleTypes'
 import { Textarea } from '@/components/ui/textarea'
@@ -392,7 +394,7 @@ export default function CampaignLobbyPage() {
       heroImageUrl={campaign.heroImageStatus === 'READY' ? campaign.heroImageUrl : null}
       heroImageStatus={campaign.heroImageStatus}
       isAdmin={userRole === 'ADMIN'}
-      hasCharacter={userCharacters.length > 0}
+      step={nextStep({ userId: currentUser?.id, party: campaign.characters.filter((c: any) => !c.away || c.userId === currentUser?.id), scenes: campaign.scenes })}
       onCreateCharacter={() => setShowCreateCharacter(true)}
     />
   )
@@ -460,16 +462,8 @@ export default function CampaignLobbyPage() {
           <CurrentObjective campaignId={campaignId} />
         </div>
 
-        <WorldToday
-          className="min-w-0 self-start xl:col-start-2 xl:row-span-2 xl:row-start-1"
-          campaignId={campaignId}
-          events={campaign.timeline}
-          glance={(campaign.worldMeta?.chronicleGlance as ChronicleGlance | null) ?? null}
-          threads={activeThreads}
-          moment={`${season.charAt(0).toUpperCase()}${season.slice(1)} ${timeOfDayFromHours(elapsedGameHours)}`}
-        />
-
-        <div className="min-w-0 space-y-8">
+        <div className="flex min-w-0 flex-col gap-6 sm:gap-8">
+        <PhoneFold title="Your world at a glance">
         <WorldGlance
           campaignId={campaignId}
           counts={{
@@ -481,8 +475,11 @@ export default function CampaignLobbyPage() {
           turnNumber={campaign.worldMeta?.currentTurnNumber || 0}
           elapsedGameHours={elapsedGameHours}
         />
+        </PhoneFold>
 
-        <WorldChronicle narration={campaign.worldMeta?.chronicleNarration ?? null} />
+        <PhoneFold title="Word from the world">
+          <WorldChronicle narration={campaign.worldMeta?.chronicleNarration ?? null} />
+        </PhoneFold>
 
         {/* World Timeline — offscreen world-turn fallout the player missed
             since they last opened this lobby, on the shared dotted rail so
@@ -494,8 +491,9 @@ export default function CampaignLobbyPage() {
             both are the same TimelineEvent feed — rendering it twice would
             be two views of one thing rather than two things. */}
         {awayRecap && awayRecap.events.length > 0 && (
+          <PhoneFold title="While you were away">
           <div className="space-y-3">
-            <SectionHeader as="h2" title="World Timeline" description={`While you were away (${awayRecap.awayLabel})`} />
+            <SectionHeader as="h2" className="hidden sm:flex" title="World Timeline" description={`While you were away (${awayRecap.awayLabel})`} />
             <Timeline>
               {awayRecap.events.slice(0, RECENT_EVENT_LIMIT).map((e, i, shown) => (
                 <TimelineItem
@@ -517,6 +515,7 @@ export default function CampaignLobbyPage() {
                 : 'See everything that\u2019s happened'}
             </Link>
           </div>
+          </PhoneFold>
         )}
 
         {/* #396: what the narrated feed structurally cannot carry. Grouped
@@ -524,6 +523,7 @@ export default function CampaignLobbyPage() {
             coverage-first selection is that the player can see WHICH KINDS
             of thing moved — a flat list of twelve lines would bury that. */}
         {awayJournal && awayJournal.entries.length > 0 && (
+          <PhoneFold title="What changed">
           <div className="space-y-3">
             <SectionHeader
               as="h2"
@@ -563,9 +563,10 @@ export default function CampaignLobbyPage() {
               Read the whole chronicle
             </Link>
           </div>
+          </PhoneFold>
         )}
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="order-first grid grid-cols-1 gap-6 sm:order-none lg:grid-cols-3">
           <div className="lg:col-span-2">
             <CharacterRoster
               characters={campaign.characters}
@@ -595,10 +596,20 @@ export default function CampaignLobbyPage() {
           </div>
         </div>
 
-        <p className="pt-2 text-center text-sm italic text-myth-ink-faint">
+        <p className="hidden pt-2 text-center sm:block text-sm italic text-myth-ink-faint">
           The world does not wait. It lives, it breathes, it remembers.
         </p>
         </div>
+
+        <PhoneFold title="The world today" className="min-w-0 self-start xl:col-start-2 xl:row-span-2 xl:row-start-1">
+          <WorldToday
+            campaignId={campaignId}
+            events={campaign.timeline}
+            glance={(campaign.worldMeta?.chronicleGlance as ChronicleGlance | null) ?? null}
+            threads={activeThreads}
+            moment={`${season.charAt(0).toUpperCase()}${season.slice(1)} ${timeOfDayFromHours(elapsedGameHours)}`}
+          />
+        </PhoneFold>
       </div>
       )}
 

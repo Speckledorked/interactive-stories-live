@@ -50,7 +50,7 @@ export function WorldGlance({
 
   return (
     <div className="space-y-3">
-      <SectionHeader as="h2" title="Your World at a Glance" description={`As of Turn ${turnNumber}`} />
+      <SectionHeader as="h2" className="hidden sm:flex" title="Your World at a Glance" description={`As of Turn ${turnNumber}`} />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
         <GlanceTile icon={Users} value={String(counts.npcs)} label="People known" href={worldHref('NPC')} />
         <GlanceTile icon={Castle} value={String(counts.factions)} label="Factions" href={worldHref('FACTION')} />

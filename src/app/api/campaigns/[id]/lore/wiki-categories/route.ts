@@ -8,6 +8,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getUser } from '@/lib/auth'
 import { requireCampaignAdmin } from '@/lib/db/campaignAccess'
 import { detectApiBase, listCategories } from '@/lib/lore/mediaWikiClient'
+import { assertPublicHttpsUrl, UnsafeOutboundUrlError } from '@/lib/safeOutboundUrl'
 
 // Biggest first, so what's cut is categories holding a page or two.
 const MAX_CATEGORIES_RETURNED = 2000
@@ -30,13 +31,17 @@ export async function GET(
     if (!url) {
       return NextResponse.json({ error: 'A wiki url query parameter is required' }, { status: 400 })
     }
+    let wikiUrl = url
     try {
-      new URL(url)
-    } catch {
-      return NextResponse.json({ error: 'That is not a valid URL' }, { status: 400 })
+      wikiUrl = (await assertPublicHttpsUrl(url)).toString()
+    } catch (error) {
+      const message = error instanceof UnsafeOutboundUrlError
+        ? error.message
+        : 'That is not a valid URL'
+      return NextResponse.json({ error: message }, { status: 400 })
     }
 
-    const apiBase = await detectApiBase(url)
+    const apiBase = await detectApiBase(wikiUrl)
     if (!apiBase) {
       return NextResponse.json(
         { error: 'That URL does not look like a MediaWiki-based wiki (no api.php found)' },

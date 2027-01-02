@@ -61,6 +61,30 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     ],
   },
   {
+    id: 'notes-stay-yours',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'Private notes and whispers stay with the people they belong to',
+    gist: 'A private note stays yours, a host note stays with the host, and a whisper stays between the two of you.',
+    body: [
+      'A private note is only for the person who wrote it, including when notes are filtered or a campaign is exported. A note marked for the host is only for the host. A whisper is only for the person who sent it and the person it was sent to.',
+      'Changing your password, or resetting it from email, signs out other devices. If you changed it while signed in, this browser stays signed in.',
+    ],
+  },
+  {
+    id: 'ranks-with-powers',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'A rank comes with the power behind it',
+    gist: 'Where a rank is built on a power, nobody starts at it or reaches it with none.',
+    body: [
+      'In some worlds a rank is built on the powers a person holds, and in others it is only a title. Where it is built on them, a character could still be given one with none to show for it.',
+      'Now a new character there has to have at least one of those powers to start at a rank, and ranks gained in play need one too.',
+      'If yours already has a rank and no power, the story will have somebody ask what you hold. Say what it is and it goes on your sheet.',
+      'In a world that is already running, the admin has to press Update this world first.',
+    ],
+  },
+  {
     id: 'wounds-that-count',
     version: '1.4',
     date: '2027-01-02',

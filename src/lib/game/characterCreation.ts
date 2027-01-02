@@ -15,7 +15,7 @@ import { decideSeedStates } from '@/lib/game/capabilities'
 import { getTemplate } from '@/lib/templates/campaign-templates'
 import { resolveOrCreateLocationId } from '@/lib/game/worldUpdaters/locations'
 import { ensureContactNpcStubs } from '@/lib/wiki/contactNpcStubs'
-import { NO_RANK, parseAdvancementTrack, resolveTierKey, startingTierKey, type AdvancementTrack } from './advancementTrack'
+import { NO_RANK, parseAdvancementTrack, rankLacks, rankless, rankNeedsText, resolveTierKey, startingTierKey, type AdvancementTrack } from './advancementTrack'
 import { giveBackCard, takeCard } from './takenCards'
 import { UNLOCK_STARTING_PROFICIENCY } from '@/lib/game/capabilities'
 import { checkCorruptionGate, describeRefusal, hasCorruptionGate } from './corruptionGates'
@@ -307,13 +307,21 @@ export async function createCharacter(campaignId: string, userId: string, body: 
     track,
     body.startingCapabilityIds
   )
-  const advancementTier = body.advancementTier === NO_RANK
+  const chosenTier = body.advancementTier === NO_RANK ? null : resolveTierKey(track, body.advancementTier)
+  const placedTier = body.advancementTier === NO_RANK
     ? null
-    : resolveTierKey(track, body.advancementTier) ??
+    : chosenTier ??
       startingTierKey(track, {
         outsider: originFamiliarity === 'OUTSIDER',
         hasPowers: startingCapabilities.length > 0,
       })
+  // Only asked where a rank takes a power (rankNeeds.ts).
+  const held = startingCapabilities.length > 0 && rankLacks(track, placedTier, [])
+    ? await prisma.campaignCapability.findMany({ where: { id: { in: startingCapabilities } }, select: { domain: true } })
+    : []
+  const lacks = rankLacks(track, placedTier, held.map((c) => c.domain))
+  if (chosenTier && lacks) throw new StartingLoadoutError(rankNeedsText(track))
+  const advancementTier = lacks ? rankless(track) : placedTier
 
   // Promises are tracked on their own (lib/game/pledges.ts). A player writes
   // one line, so look in it for somebody the world already knows.

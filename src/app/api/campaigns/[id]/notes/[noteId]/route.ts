@@ -7,6 +7,8 @@ import { verifyAuth } from '@/lib/auth';
 import { notifyNoteShared } from '@/lib/notifications/noteShared';
 import { broadcastNoteUpdate } from '@/lib/realtime/pusher-server';
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
+import { isCampaignAdmin } from '@/lib/api/visibility'
+import { notesVisibleTo } from '@/lib/notes/visibility'
 
 // GET /api/campaigns/[id]/notes/[noteId] - Get specific note
 export async function GET(
@@ -30,14 +32,7 @@ export async function GET(
       where: {
         id: params.noteId,
         campaignId: params.id,
-        OR: [
-          // Own private notes
-          { authorId: user.userId, visibility: 'PRIVATE' },
-          // Shared notes
-          { visibility: 'SHARED' },
-          // GM notes
-          { visibility: 'GM' }
-        ]
+        ...notesVisibleTo(user.userId, isCampaignAdmin(membership.role)),
       },
       include: {
         author: {
@@ -205,21 +200,44 @@ export async function PUT(
     // since the point is to take it back rather than send it one last time.
     const wentPrivate =
       existingNote.visibility !== 'PRIVATE' && updatedNote.visibility === 'PRIVATE';
+    // SHARED -> GM takes the note off every player's panel. The campaign
+    // channel only carries SHARED notes now, so the retraction has to go
+    // out under SHARED; the GM body then goes only to hosts.
+    const leftShared =
+      existingNote.visibility === 'SHARED' && updatedNote.visibility !== 'SHARED';
 
-    broadcastNoteUpdate({
-      id: updatedNote.id,
-      title: wentPrivate ? '' : updatedNote.title,
-      content: wentPrivate ? '' : updatedNote.content,
-      visibility: (wentPrivate ? existingNote.visibility : updatedNote.visibility) as
-        'PRIVATE' | 'GM' | 'SHARED',
-      authorId: updatedNote.authorId,
-      campaignId: params.id,
-      action: wentPrivate ? 'deleted' : 'updated',
-      author: {
-        id: updatedNote.author.id,
-        name: updatedNote.author.name ?? undefined,
-      },
-    });
+    if (leftShared) {
+      broadcastNoteUpdate({
+        id: updatedNote.id,
+        title: '',
+        content: '',
+        visibility: 'SHARED',
+        authorId: updatedNote.authorId,
+        campaignId: params.id,
+        action: 'deleted',
+        author: {
+          id: updatedNote.author.id,
+          name: updatedNote.author.name ?? undefined,
+        },
+      });
+    }
+
+    if (!(leftShared && updatedNote.visibility === 'PRIVATE')) {
+      broadcastNoteUpdate({
+        id: updatedNote.id,
+        title: wentPrivate ? '' : updatedNote.title,
+        content: wentPrivate ? '' : updatedNote.content,
+        visibility: (wentPrivate ? existingNote.visibility : updatedNote.visibility) as
+          'PRIVATE' | 'GM' | 'SHARED',
+        authorId: updatedNote.authorId,
+        campaignId: params.id,
+        action: wentPrivate ? 'deleted' : 'updated',
+        author: {
+          id: updatedNote.author.id,
+          name: updatedNote.author.name ?? undefined,
+        },
+      });
+    }
 
     return NextResponse.json(updatedNote);
 

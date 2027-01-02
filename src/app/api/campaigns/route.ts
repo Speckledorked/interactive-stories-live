@@ -13,6 +13,7 @@ import { getTemplate } from '@/lib/templates/campaign-templates'
 import { recordEvent } from '@/lib/analytics/events'
 import { type ValidatedLoreImport } from '@/lib/game/campaignCreation'
 import { enqueueCampaignCreation } from '@/lib/game/campaignCreationQueue'
+import { assertPublicHttpsUrl, UnsafeOutboundUrlError } from '@/lib/safeOutboundUrl'
 
 // GET /api/campaigns - List user's campaigns
 export async function GET(request: NextRequest) {
@@ -98,11 +99,13 @@ export async function POST(request: NextRequest) {
       } else {
         const urlCandidate = typeof loreImport.sourceUrl === 'string' ? loreImport.sourceUrl.trim() : ''
         try {
-          new URL(urlCandidate)
-        } catch {
-          return NextResponse.json<ErrorResponse>({ error: 'A valid loreImport.sourceUrl is required' }, { status: 400 })
+          sourceUrl = (await assertPublicHttpsUrl(urlCandidate)).toString()
+        } catch (error) {
+          const message = error instanceof UnsafeOutboundUrlError
+            ? error.message
+            : 'A valid loreImport.sourceUrl is required'
+          return NextResponse.json<ErrorResponse>({ error: message }, { status: 400 })
         }
-        sourceUrl = urlCandidate
       }
       const sourceTitle = typeof loreImport.sourceTitle === 'string' && loreImport.sourceTitle.trim()
         ? loreImport.sourceTitle.trim().slice(0, 200)

@@ -28,7 +28,7 @@ import { isEvolutionEligible } from '@/lib/game/advancement'
 import { buildOptimizedWorldSummary, buildWorldSummaryForAI, type SummaryEntities } from './worldSummary'
 import { applyTokenBudget } from './tokenBudget'
 import { parseSceneProgressState } from '@/lib/game/worldUpdaters/sceneProgress'
-import { parseAdvancementTrack, tierProgress } from '@/lib/game/advancementTrack'
+import { parseAdvancementTrack, rankLacks, rankTakesLabels, tierProgress } from '@/lib/game/advancementTrack'
 import { announcePersistedRolls } from '@/lib/game/announceRolls'
 
 // Backstop: a real scene reported stuck at 60 exchanges despite
@@ -469,6 +469,9 @@ export async function buildSceneResolutionRequest(
         summaryCharacter.advancement_status = progress.unplaced
           ? `${progress.label} (lowest rung is ${progress.next})`
           : progress.label
+        if (rankLacks(advancementTrack, raw?.advancementTier ?? null, (summaryCharacter.capabilities?.known ?? []).map((k) => k.domain))) {
+          summaryCharacter.advancement_status += ` (WITHOUT ANY ${rankTakesLabels(advancementTrack).join(' OR ')}, which that rank takes)`
+        }
       }
     }
   }
@@ -552,7 +555,7 @@ export async function buildSceneResolutionRequest(
     // counted from capabilities the GM already sees, so shipping them here
     // would be a second copy of a fact with no channel to change it.
     advancement_track: advancementTrack && advancementTrack.tiers.length > 0
-      ? { tiers: advancementTrack.tiers }
+      ? { tiers: advancementTrack.tiers, takes: rankTakesLabels(advancementTrack) }
       : null,
     safety_lines: safetySettings?.lines ?? [],
     safety_veils: safetySettings?.veils ?? [],

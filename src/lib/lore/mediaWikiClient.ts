@@ -8,6 +8,7 @@
 // treating the URL as a single page instead.
 
 import { extractFromHtml } from './htmlExtractor'
+import { fetchPublicHttps, UnsafeOutboundUrlError } from '@/lib/safeOutboundUrl'
 
 export interface WikiPageSummary {
   title: string
@@ -38,7 +39,7 @@ async function wikiGet(apiBase: string, params: Record<string, string>): Promise
   for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
     let waitMs = RETRY_DELAYS_MS[attempt] ?? 0
     try {
-      const res = await fetch(url, {
+      const res = await fetchPublicHttps(url, {
         headers: { 'User-Agent': 'MythOS-LoreImport/1.0' },
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       })
@@ -54,6 +55,7 @@ async function wikiGet(apiBase: string, params: Record<string, string>): Promise
         if (retryAfter > 0) waitMs = Math.min(retryAfter * 1000, MAX_RETRY_AFTER_MS)
       }
     } catch (error) {
+      if (error instanceof UnsafeOutboundUrlError) throw error
       problem = error instanceof Error ? error.message : String(error)
     }
     if (attempt < RETRY_DELAYS_MS.length) await new Promise(resolve => setTimeout(resolve, waitMs))
@@ -171,7 +173,7 @@ async function probeOrigin(url: string): Promise<string | null> {
   for (const path of CANDIDATE_API_PATHS) {
     const candidate = `${origin}${path}`
     try {
-      const res = await fetch(`${candidate}?action=query&meta=siteinfo&format=json`, {
+      const res = await fetchPublicHttps(`${candidate}?action=query&meta=siteinfo&format=json`, {
         headers: { 'User-Agent': 'MythOS-LoreImport/1.0' },
       })
       if (!res.ok) continue

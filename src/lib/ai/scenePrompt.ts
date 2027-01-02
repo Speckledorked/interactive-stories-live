@@ -704,7 +704,9 @@ ${ladder}
 - Report a change with {"advancement_tier": "key-or-label"} inside that character's pc_changes, ONLY when the fiction actually establishes it: a rank is conferred, tested for, formally recognised, or lost. A character growing more capable is not a promotion
 - Use ONLY the rungs listed above, by key or exact label. Anything else is DROPPED by the engine and the promotion you narrated will not stick
 - Placing an unranked veteran is legitimate and encouraged the first time their standing comes up in the fiction — say what they are, then report it
-- Ranks may go DOWN. Stripped, demoted, disgraced — report the lower rung the same way
+- Ranks may go DOWN. Stripped, demoted, disgraced — report the lower rung the same way${track.takes?.length ? `
+- Nobody here holds a real rank without a power of at least one of these kinds: ${track.takes.join(', ')}. Never raise somebody who has none: the engine drops a rank given to them, unless the same response reports an "unlock" of one in capability_changes
+- A Rank line that says WITHOUT ANY is a gap in what was written down. Do not call them a fraud and do not explain it away. The first time it matters, have somebody in the scene ask what they hold, test it or look to see it, and let the PLAYER say. Then report the "unlock"` : ''}
 </advancement>
 `
 }

@@ -19,7 +19,7 @@ import { HarmTheme, parseHarmTheme } from '@/lib/game/harm'
 import { slugifyCapabilityKey } from '@/lib/game/capabilities'
 import type { GeneratedCapability, GeneratedStatLabels, GeneratedNPC, GeneratedLocation } from './worldGenerator'
 import {
-  parseAdvancementTrack,
+  parseAdvancementTrack, withKnownTakes,
   classifyAdvancementTrack,
   type AdvancementTrack,
   type AdvancementTrackOutcome,
@@ -239,7 +239,8 @@ Produce four things as JSON:
   },
   "advancement_track": {
     "tiers": [{"key": "stable-slug", "label": "What this world calls this rank", "description": "1 short sentence"}],
-    "slot_groups": [{"key": "stable-slug", "label": "What this world calls this collection", "capacity": 4, "domain": "exact domain string from the capability list above"}]
+    "slot_groups": [{"key": "stable-slug", "label": "What this world calls this collection", "capacity": 4, "domain": "exact domain string from the capability list above"}],
+    "rank_takes": ["exact domain string from the capability list above"]
   },
   "npcs": [
     {
@@ -270,6 +271,7 @@ ${ARCHETYPE_RULES}
 Rules for advancement_track — read carefully:
 - tiers is this universe's RANK LADDER in ascending order, lowest first, and the lowest rung must be the state a brand-new character is in (e.g. "unranked", "civilian", "apprentice"). Only include a ladder the fiction actually has an explicit name for
 - slot_groups are BOUNDED collections a character fills — spell schools, sworn oaths, implant sockets. capacity is the hard maximum the fiction states. domain MUST be one of the capability domains listed above, exactly, because slots are counted from those capabilities rather than tracked separately
+- rank_takes lists the capability domains a rank on that ladder is BUILT ON, when nobody in this fiction can hold a real rank without a power of one of those kinds. Leave it an empty array when a rank is a title, an office or a grade that somebody could be given without one
 - If this universe has NO named rank ladder, return an empty tiers array. If it has no bounded collection, return an empty slot_groups array. If it has neither, return null for advancement_track. Returning null is a correct, expected answer — do not invent a progression system for a world that doesn't have one
 - Do not invent a ladder out of vague power levels ("weak/strong/legendary"). A rank must be something characters in the fiction would actually say out loud
 
@@ -368,7 +370,8 @@ Rules for locations:
     // Same closed-shape discipline as worldRules: the model names and orders
     // the rungs, it does not invent a kind of progression. parseAdvancementTrack
     // returns null for anything it cannot render honestly.
-    const advancementTrack = parseAdvancementTrack(raw.advancement_track)
+    const readTrack = parseAdvancementTrack(raw.advancement_track)
+    const advancementTrack = readTrack && withKnownTakes(readTrack, capabilities.filter((c) => !c.isSecret).map((c) => c.domain))
     // `raw.advancement_track` is `undefined` when the key never arrived, which
     // is NOT the same as the explicit null the prompt asks for.
     const advancementTrackOutcome = classifyAdvancementTrack(

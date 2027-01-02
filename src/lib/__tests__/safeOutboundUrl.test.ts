@@ -44,6 +44,23 @@ describe('assertPublicHttpsUrl', () => {
     expect(lookupMock).not.toHaveBeenCalled()
   })
 
+  it.each([
+    '[::ffff:127.0.0.1]', '[::ffff:169.254.169.254]', '[::ffff:a00:8]', '[::127.0.0.1]', '[::]', '[0:0:0:0:0:0:0:1]',
+    '[64:ff9b::a9fe:a9fe]', '[2002:7f00:1::]', '[fd00::1]', '[fe80::1]', '[ff02::1]', '100.64.0.1', '2130706433', '0x7f.1',
+  ])('rejects %s, however a private address is spelled', async (host) => {
+    await expect(assertPublicHttpsUrl(`https://${host}/`)).rejects.toThrow(/public address/)
+    expect(lookupMock).not.toHaveBeenCalled()
+  })
+
+  it('rejects a name that resolves to a private address inside an IPv6 one, and accepts public ones', async () => {
+    lookupMock.mockResolvedValue([{ address: '::ffff:10.0.0.8', family: 6 }] as never)
+    await expect(assertPublicHttpsUrl('https://wiki.example/lore')).rejects.toThrow(/public address/)
+    for (const address of ['2606:4700::6810:84e5', '::ffff:93.184.216.34', '172.32.0.1', '100.128.0.1']) {
+      lookupMock.mockResolvedValue([{ address, family: address.includes(':') ? 6 : 4 }] as never)
+      await expect(assertPublicHttpsUrl('https://wiki.example/lore')).resolves.toBeTruthy()
+    }
+  })
+
   it('rejects a public hostname that resolves to a private address', async () => {
     lookupMock.mockResolvedValue([{ address: '10.0.0.8', family: 4 }] as never)
     await expect(assertPublicHttpsUrl('https://wiki.example/lore')).rejects.toThrow(/public address/)

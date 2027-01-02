@@ -21,6 +21,8 @@ import { PhoneFold } from '@/components/ui/phone-fold'
 import { CharacterSelectorPanel } from '@/components/scene/CharacterSelectorPanel'
 import { TurnOrderPanel } from '@/components/scene/TurnOrderPanel'
 import { MapViewerPanel } from '@/components/scene/MapViewerPanel'
+import { WorldMapPanel } from '@/components/scene/WorldMapPanel'
+import { DiceTray } from '@/components/scene/DiceTray'
 import { SceneChatPanel } from '@/components/scene/SceneChatPanel'
 import { ActiveClocksPanel } from '@/components/scene/ActiveClocksPanel'
 import { WorldPulsePanel } from '@/components/scene/WorldPulsePanel'
@@ -81,7 +83,7 @@ export default function StoryPage() {
     setSelectedCharacterId, loading, error, success, activeMap, sceneWorldStateChanges, sceneImageUrls,
     generatingImageFor, imageGenError, sceneOutcomeAdherence, sceneMoveVariety, setActiveSceneId,
     sceneTurnInfo, resolvingMessage, turnSaved, user, isAdmin, availableScenes, currentScene, party, free,
-    placeGroups,
+    placeGroups, shownRolls, showDiceTray,
   } = story
   const {
     actionText, setActionText, submitting, askGmText, setAskGmText, askingGm, askGmError, resolving,
@@ -380,7 +382,10 @@ export default function StoryPage() {
                     )}
 
                     {scene.status === 'RESOLVING' && (
-                      <AILoadingState type="resolution" />
+                      <>
+                        {showDiceTray && <DiceTray rolls={shownRolls} />}
+                        <AILoadingState type="resolution" />
+                      </>
                     )}
 
                     {/* Show intro text only if no resolutions exist yet */}
@@ -393,6 +398,11 @@ export default function StoryPage() {
                     {/* Show resolutions if any exist */}
                     {scene.sceneResolutionText && (
                       <>
+                        {showDiceTray && scene.status !== 'RESOLVING' && shownRolls.length > 0 && (
+                          <div className="mb-4">
+                            <DiceTray rolls={shownRolls} />
+                          </div>
+                        )}
                         {/* #96: scene illustration, when generation is on for this
                             campaign and the worker has finished. Plain <img>, not
                             next/image — matches this app's only other existing
@@ -934,6 +944,8 @@ export default function StoryPage() {
                 activeMap={activeMap}
                 characterName={selectedCharacter?.name || ''}
               />
+
+              <WorldMapPanel campaignId={campaignId} />
 
               <SceneChatPanel
                 currentScene={currentScene}

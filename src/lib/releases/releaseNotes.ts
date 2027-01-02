@@ -49,6 +49,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'the-world-and-the-dice',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'The map shows who is there, and the dice land on the table',
+    gist: 'The world map shows people you know of, and you can ask to see the dice when a risky action is decided.',
+    body: [
+      'The map already showed who holds the land. It now also shows the people you know of, where you can see them, and where you last saw or heard of them. What has lately happened at a place is there when you rest on it or choose it.',
+      'From the story page you can open that same map without leaving the scene.',
+      'If you want to see the dice when a risky action is decided, turn that on in Settings. They show how the two landed and whether it was a miss, a partial success, or a full success. What helped or hindered stays in Behind the screen. If you prefer less motion, they appear already settled.',
+    ],
+  },
+  {
     id: 'spent-is-spent',
     version: '1.4',
     date: '2027-01-02',

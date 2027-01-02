@@ -94,6 +94,7 @@ describe('PATCH', () => {
         name: true,
         themePreference: true,
         orientationSeenAt: true,
+        showDiceTray: true,
         createdAt: true,
       },
     })
@@ -166,6 +167,12 @@ describe('PATCH', () => {
     expect(db.user.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: { themePreference: 'dark' } })
     )
+  })
+
+  it('rejects a showDiceTray that is not a boolean', async () => {
+    const response = await PATCH(patchRequest({ showDiceTray: 'yes' }))
+    expect(response.status).toBe(400)
+    expect(db.user.update).not.toHaveBeenCalled()
   })
 
   it('rejects a themePreference outside the closed set', async () => {

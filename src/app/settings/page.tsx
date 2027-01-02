@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation'
 import { authenticatedFetch, clearAuth, isAuthenticated, getUser, getLastCampaignId, updateStoredUser } from '@/lib/clientAuth'
 import NotificationSettings from '@/components/settings/NotificationSettings'
 import { ThemeSetting } from '@/components/settings/ThemeSetting'
+import { DiceTraySetting } from '@/components/settings/DiceTraySetting'
 import BalanceDisplay from '@/components/BalanceDisplay'
 import { AlertTriangle, Bell, Coins, Lock, User, X } from 'lucide-react'
 import { IconButton } from '@/components/ui/icon-button'
@@ -314,6 +315,10 @@ export default function SettingsPage() {
 
               <div className="pt-4 border-t border-myth-border">
                 <ThemeSetting />
+              </div>
+
+              <div className="pt-4 border-t border-myth-border">
+                <DiceTraySetting />
               </div>
 
               <div className="pt-4 border-t border-myth-border">

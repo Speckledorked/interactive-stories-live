@@ -29,6 +29,7 @@ import { tellOfOffers } from '@/lib/notifications/offer-notices'
 import { sendWorldDigest } from '@/lib/notifications/world-digest'
 import { buildChronicleNarrationInput, deriveChronicleGlance } from './chronicleContext'
 import { generateChronicleNarration } from '@/lib/ai/chronicleNarration'
+import { announceWorldTurned } from './announceRolls'
 
 // Re-exported for existing importers (see __tests__/worldTurn.test.ts) —
 // the pure decider now lives beside advanceClocks in tick/clockTick.ts,
@@ -413,6 +414,7 @@ export async function runWorldTurn(campaignId: string) {
       })
 
     console.log('✅ World turn complete')
+    await announceWorldTurned(campaignId)
 
     return {
       success: true,

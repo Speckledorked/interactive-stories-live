@@ -19,6 +19,7 @@ const USER_SELECT = {
   // Null means "has never seen the orientation overlay" — the client
   // shows it on that basis. See the column comment in schema.prisma.
   orientationSeenAt: true,
+  showDiceTray: true,
   createdAt: true
 } as const
 
@@ -49,7 +50,7 @@ export async function PATCH(request: NextRequest) {
     const tokenUser = await requireAuth(request)
     const body = await request.json()
 
-    const { name, themePreference, orientationSeenAt } = body
+    const { name, themePreference, orientationSeenAt, showDiceTray } = body
 
     if (name !== undefined && typeof name !== 'string') {
       return NextResponse.json<ErrorResponse>(
@@ -94,6 +95,13 @@ export async function PATCH(request: NextRequest) {
       )
     }
 
+    if (showDiceTray !== undefined && typeof showDiceTray !== 'boolean') {
+      return NextResponse.json<ErrorResponse>(
+        { error: 'showDiceTray must be a boolean' },
+        { status: 400 }
+      )
+    }
+
     // Build the update from only the keys actually present. This used to
     // be an unconditional `name: name || null`, which meant a PATCH
     // updating any OTHER field would silently clear the user's name — a
@@ -103,12 +111,14 @@ export async function PATCH(request: NextRequest) {
       name?: string | null
       themePreference?: string | null
       orientationSeenAt?: Date | null
+      showDiceTray?: boolean
     } = {}
     if (name !== undefined) data.name = name || null
     if (themePreference !== undefined) data.themePreference = themePreference
     if (orientationSeenAt !== undefined) {
       data.orientationSeenAt = orientationSeenAt ? new Date() : null
     }
+    if (showDiceTray !== undefined) data.showDiceTray = showDiceTray
 
     const user = await prisma.user.update({
       where: { id: tokenUser.userId },

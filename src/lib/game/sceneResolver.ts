@@ -2,6 +2,7 @@
 // Main scene resolution orchestrator
 // This is the heart of the AI GM system
 
+import { comeRound } from './sceneCast'
 import { played } from './present'
 import { randomUUID } from 'crypto'
 import { prisma } from '@/lib/prisma'
@@ -406,6 +407,8 @@ async function tellAndSave(
   let story: TurnStory | undefined
 
   const commit = async (tx: Prisma.TransactionClient, applied: AppliedWorldUpdates) => {
+    await comeRound(tx, (aiRequest.coming_round ?? []).map((c) => c.id))
+
     // Phase 16: Complete the current exchange and start a new one
     await exchangeManager.completeExchange(answered, tx)
     const next = await exchangeManager.initializeExchange(tx)

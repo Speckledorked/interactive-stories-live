@@ -877,6 +877,14 @@ function joinSections(sections: string[]): string {
 }
 
 /** What the storyteller is told about this exchange and no other. Exported for tests. */
+function buildLifeAndDeathSection({ death_saves = [], coming_round = [] }: AIGMRequest): string {
+  const lines = [
+    ...death_saves.map(describeDeathSave),
+    ...coming_round.map(({ name }) => `${name} comes round in this exchange, badly hurt, and can act again when it ends. Say where they wake and who is there. If they were taken, they wake a prisoner.`),
+  ]
+  return lines.length > 0 ? `<life_and_death>\n${lines.map((l) => `- ${l}`).join('\n')}\n</life_and_death>` : ''
+}
+
 export function buildThisExchange(request: AIGMRequest): string {
   return joinSections([
     request.turn_guidance ? `<exchange_guidance>\n${request.turn_guidance.trim()}\n</exchange_guidance>` : '',
@@ -885,7 +893,7 @@ export function buildThisExchange(request: AIGMRequest): string {
     buildPacingSection(request.current_exchange_number ?? 0, request.last_progress_exchange),
     buildSceneEndingSection(request.is_scene_ending ?? false, request.scene_stakes),
     buildOutcomeBandSection(selectPrimaryOutcomeBand(request.action_mechanics ?? [])),
-    request.death_saves?.length ? `<life_and_death>\n${request.death_saves.map((s) => `- ${describeDeathSave(s)}`).join('\n')}\n</life_and_death>` : '',
+    buildLifeAndDeathSection(request),
   ])
 }
 
@@ -1181,6 +1189,9 @@ function buildPlayerActionsSection(playerActions: AIGMRequest['player_actions'])
     // is stripped from the input, so the player cannot close it early and
     // continue with instructions of their own.
     const lines = [`${a.character_name}'s submitted action:`, delimitPlayerText(a.action_text)]
+    if (a.unable) {
+      lines.push('  → THEY ARE DOWN and can do nothing. This is what passes through their mind, not something their body does. Tell what becomes of them: who finds them, where they are taken, how long it lasts. Move it on')
+    }
     if (a.mechanics) {
       lines.push(`  → MECHANICAL OUTCOME (binding, already rolled): ${a.mechanics.move_name} — ${a.mechanics.outcome === 'strongHit' ? 'STRONG HIT' : a.mechanics.outcome === 'weakHit' ? 'WEAK HIT' : 'MISS'}. ${a.mechanics.outcome_text}`)
       if (a.mechanics.position) lines.push(`  → POSITION (binding): they acted from ${a.mechanics.position}. Narrate them there`)

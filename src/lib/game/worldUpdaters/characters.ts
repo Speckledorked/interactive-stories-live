@@ -11,7 +11,7 @@
 // thing is still directly unit-tested as one function. See #4/#41
 // (stateUpdater decomposition).
 
-import { deathSaveNote, isCriticallyDying, type DeathSave } from '../deathSaves'
+import { deathSaveNote, type DeathSave } from '../deathSaves'
 import { Prisma, Character } from '@prisma/client'
 import type { WorldUpdates } from '@/lib/ai/schema'
 import { resolveEntityByNameOrId } from '../entityResolution'
@@ -30,6 +30,9 @@ import {
   applyRest,
   performHeroicSacrifice,
   CRITICALLY_DYING_CONDITION_NAME,
+  backOnTheirFeet,
+  isCriticallyDying,
+  isDeathsDoor,
   parseHarmState,
   appendConditionHistory,
   Condition,
@@ -243,14 +246,6 @@ function buildCharacterWorldChanges(
 
   return changes
 }
-
-const DEATHS_DOOR = [CRITICALLY_DYING_CONDITION_NAME, 'Stabilized', 'Deceased'].map((n) => n.toLowerCase())
-/** Names only the engine puts on somebody or takes off them. */
-const isDeathsDoor = (name: string): boolean => DEATHS_DOOR.includes(name.trim().toLowerCase())
-
-/** Healed past the point of being down, so nothing from being down holds them. */
-const backOnTheirFeet = (harm: number, conditions: Condition[]): Condition[] =>
-  harm < 6 ? conditions.filter((c) => c.name !== 'Taken Out' && !isDeathsDoor(c.name)) : conditions
 
 /**
  * Caller passes a memoized getter so the corruption-theme lookup — shared

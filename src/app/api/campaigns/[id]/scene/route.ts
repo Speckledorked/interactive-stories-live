@@ -13,7 +13,8 @@ import { requireAuth } from '@/lib/auth'
 import { SubmitActionRequest, ErrorResponse } from '@/types/api'
 import { AI_ACTION_LIMIT, checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit'
 import { moderatePlayerText } from '@/lib/ai/moderation'
-import { canAct, parseHarmState, HarmLevel } from '@/lib/game/harm'
+import { isAble } from '@/lib/game/party'
+import { sceneCast } from '@/lib/game/sceneCast'
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
 import { handleRouteError } from '@/lib/api/errors'
 import { submitPlayerAction, type SceneParticipants } from '@/lib/game/actionSubmission'
@@ -236,17 +237,6 @@ export async function POST(
       )
     }
 
-    // A character at harm 6 (Taken Out) or under an incapacitating
-    // condition ("Cannot act"/"Cannot take actions") can't submit actions
-    // until stabilized/healed/cleared.
-    const characterConditions = parseHarmState(character.conditions).conditions
-    if (!canAct(character.harm as HarmLevel, characterConditions)) {
-      return NextResponse.json<ErrorResponse>(
-        { error: 'This character cannot act right now (Taken Out or incapacitated) and cannot submit actions until stabilized.' },
-        { status: 409 }
-      )
-    }
-
     // Verify scene is accepting actions
     const scene = await prisma.scene.findUnique({
       where: { id: sceneId },
@@ -319,6 +309,15 @@ export async function POST(
           details: 'This scene was started for specific characters only.'
         },
         { status: 403 }
+      )
+    }
+
+    // Somebody who is down sits out while anybody else can go on. When nobody
+    // can, the story still has to hear from them (sceneCast.ts).
+    if (!isAble(character) && (await sceneCast(campaignId, scene)).some(isAble)) {
+      return NextResponse.json<ErrorResponse>(
+        { error: `${character.name} cannot act right now. The others go on, and the story tells what becomes of them.` },
+        { status: 409 }
       )
     }
 

@@ -10,9 +10,7 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import type { ActionMechanics } from './resolution'
-import { CRITICALLY_DYING_CONDITION_NAME, makeDeathSave, parseHarmState } from './harm'
-import { played } from './present'
-import { busyElsewhere } from './sceneOpening'
+import { isCriticallyDying, makeDeathSave, parseHarmState } from './harm'
 import { rollD6, type Rng } from './rng'
 
 const ROLL_TYPE = 'death_save'
@@ -50,9 +48,6 @@ export interface DeathSave {
 const HELP = { strongHit: 3, weakHit: 2, miss: 0 } as const
 const MOST_HELP = 4
 
-export const isCriticallyDying = (c: { harm: number | null; conditions: unknown }): boolean =>
-  (c.harm ?? 0) >= 6 && parseHarmState(c.conditions).conditions.some((x) => x.name === CRITICALLY_DYING_CONDITION_NAME)
-
 /** Pure. */
 export function rollDeathSave(who: DyingCharacter, tending: Tending[], exchange: number, rng: Rng): DeathSave {
   const helping = tending.filter((t) => t.patientId === who.id)
@@ -73,20 +68,9 @@ export function rollDeathSave(who: DyingCharacter, tending: Tending[], exchange:
   }
 }
 
-/** Who is dying in this scene. Without a cast, that is everybody not in another one. */
-export async function dyingHere(campaignId: string, sceneId: string, cast: string[] | null): Promise<DyingCharacter[]> {
-  const down = await prisma.character.findMany({
-    where: { campaignId, isAlive: true, harm: { gte: 6 }, ...(cast ? { id: { in: cast } } : played(campaignId)) },
-    select: { id: true, name: true, userId: true, harm: true, conditions: true },
-    orderBy: { id: 'asc' },
-  })
-  const dying = down.filter(isCriticallyDying)
-  if (dying.length === 0) return []
-  const busy = cast ? new Set<string>() : await busyElsewhere(campaignId, sceneId)
-  return dying
-    .filter((c) => !busy.has(c.id))
-    .map((c) => ({ id: c.id, name: c.name, userId: c.userId, deathSaves: parseHarmState(c.conditions).deathSaves }))
-}
+/** Who in a scene is dying. */
+export const theDying = (cast: { id: string; name: string; userId: string; harm: number; conditions: unknown }[]): DyingCharacter[] =>
+  cast.filter(isCriticallyDying).map((c) => ({ id: c.id, name: c.name, userId: c.userId, deathSaves: parseHarmState(c.conditions).deathSaves }))
 
 /** Rolls for each of them, or finds what this turn already rolled. */
 export async function rollDeathSaves(

@@ -50,7 +50,7 @@ import { Timeline, TimelineItem } from '@/components/ui/timeline'
 import { UI_ICONS } from '@/lib/ui/icons'
 import { HEADER_OFFSET_SUBROW } from '@/components/tavern/headerOffset'
 import { TOUCH_HEIGHT } from '@/components/ui/styles'
-import { freeCharacters, groupsByPlace, inWords, stillToAct, whereEverybodyIs, type PartyMember } from '@/lib/game/party'
+import { freeCharacters, groupsByPlace, inWords, isAble, stillToAct, whereEverybodyIs, type PartyMember } from '@/lib/game/party'
 import { campaignChannel } from '@/lib/realtime/channels'
 
 // Whether `characterId` may act in `scene` — participants is null for a
@@ -1217,6 +1217,10 @@ export default function StoryPage() {
           {availableScenes.length > 0 ? (
             (availableScenes.length > 1 && currentScene ? [currentScene] : availableScenes).map(scene => {
               const userHasSubmitted = hasUserSubmitted(scene)
+              // Down. With anybody else able, the scene goes on without them;
+              // with nobody able, they say what they think and it goes on.
+              const isDown = !!selectedCharacter && !isAble(selectedCharacter)
+              const sitsOut = isDown && !stillToAct({ ...scene, playerActions: [] }, party, activeScenes).some((c) => c.id === selectedCharacterId)
               const currentStageText = getCurrentStageText(scene)
 
               return (
@@ -1486,13 +1490,18 @@ export default function StoryPage() {
                       "take your turn"). */}
                   {/* #406: one predicate rather than each caller re-deriving the
                       combination of status and isPaused — see lib/game/sceneLifecycle.ts */}
-                  {acceptsPlayerActions(scene) && !userHasSubmitted && selectedCharacterId && (
+                  {acceptsPlayerActions(scene) && !userHasSubmitted && sitsOut && (
+                    <p className="rounded-lg border border-myth-border bg-myth-surface p-5 text-sm text-myth-ink-muted">
+                      {selectedCharacter?.name} cannot act right now. The others go on, and the story tells what becomes of them.
+                    </p>
+                  )}
+                  {acceptsPlayerActions(scene) && !userHasSubmitted && !sitsOut && selectedCharacterId && (
                     <div className="rounded-lg border border-myth-border bg-myth-surface p-5">
                       <form onSubmit={(e) => handleSubmitAction(e, scene.id)} className="space-y-4">
                         <div>
                           <div className="mb-2 flex items-baseline justify-between gap-3">
                             <label htmlFor={`action-${scene.id}`} className="font-display text-lg font-semibold text-myth-ink">
-                              What do you do?
+                              {isDown ? 'What passes through your mind?' : 'What do you do?'}
                             </label>
                             {(actionText[scene.id] || '').length > ACTION_MAX_LENGTH / 2 && <span
                               className={`font-mono text-xs tabular-nums ${
@@ -1518,7 +1527,9 @@ export default function StoryPage() {
                               const el = e.currentTarget
                               setTimeout(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }), 250)
                             }}
-                            placeholder={`Say what ${selectedCharacter?.name || 'your character'} does, in your own words.`}
+                            placeholder={isDown
+                              ? `${selectedCharacter?.name} is down and cannot move. A thought, a dream or a name is enough, and the story goes on from there.`
+                              : `Say what ${selectedCharacter?.name || 'your character'} does, in your own words.`}
                             required
                           />
                         </div>
@@ -1530,7 +1541,7 @@ export default function StoryPage() {
                             scrolls: a horizontally scrolling row hides
                             options behind an interaction most people never
                             perform. */}
-                        <div>
+                        {!isDown && <div>
                           <div className="flex flex-wrap gap-2">
                             {buildActionSuggestions({
                               resolutionText: scene.sceneResolutionText,
@@ -1550,7 +1561,7 @@ export default function StoryPage() {
                               )
                             })}
                           </div>
-                        </div>
+                        </div>}
 
                         <Button
                           variant="primary"
@@ -1559,7 +1570,7 @@ export default function StoryPage() {
                           loading={submitting[scene.id]}
                           iconRight={ChevronRight}
                         >
-                          {submitting[scene.id] ? 'Sending…' : 'Do it'}
+                          {submitting[scene.id] ? 'Sending…' : isDown ? 'Go on' : 'Do it'}
                         </Button>
                       </form>
                     </div>

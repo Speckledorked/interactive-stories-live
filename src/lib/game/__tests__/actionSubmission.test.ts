@@ -14,7 +14,6 @@ vi.mock('@/lib/prisma', () => ({
     scene: { findMany: vi.fn(async () => []), findUnique: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
     playerAction: { create: vi.fn(), findMany: vi.fn() },
     character: { findMany: vi.fn() },
-    campaignMembership: { findMany: vi.fn() },
   },
 }))
 vi.mock('@/lib/realtime/pusher-server', () => ({ PusherServer: vi.fn(() => null) }))
@@ -55,7 +54,6 @@ beforeEach(() => {
 describe('submitPlayerAction — active-membership filtering (open scene)', () => {
   it('does not resolve while an active member has not yet submitted', async () => {
     ;(prisma.character.findMany as any).mockResolvedValue([{ userId: 'userA' }, { userId: 'userB' }])
-    ;(prisma.campaignMembership.findMany as any).mockResolvedValue([{ userId: 'userA' }, { userId: 'userB' }])
     ;(prisma.playerAction.findMany as any).mockResolvedValue([{ userId: 'userA' }])
 
     const participants: SceneParticipants = { characterIds: ['charA', 'charB'], userIds: ['userA', 'userB'], scoped: false }
@@ -67,7 +65,6 @@ describe('submitPlayerAction — active-membership filtering (open scene)', () =
 
   it('resolves once every ACTIVE member has submitted, even with other members still pending', async () => {
     ;(prisma.character.findMany as any).mockResolvedValue([{ userId: 'userA' }, { userId: 'userB' }])
-    ;(prisma.campaignMembership.findMany as any).mockResolvedValue([{ userId: 'userA' }, { userId: 'userB' }])
     ;(prisma.playerAction.findMany as any).mockResolvedValue([{ userId: 'userA' }, { userId: 'userB' }])
 
     const participants: SceneParticipants = { characterIds: ['charA', 'charB'], userIds: ['userA', 'userB'], scoped: false }
@@ -76,16 +73,16 @@ describe('submitPlayerAction — active-membership filtering (open scene)', () =
     expect(enqueueSceneResolution).toHaveBeenCalledWith('camp1', 'scene1')
   })
 
-  it("a departed member's still-alive character no longer blocks resolution", async () => {
-    // userB's Character row is still isAlive:true (removal doesn't touch
-    // it), but they no longer have a CampaignMembership row.
-    ;(prisma.character.findMany as any).mockResolvedValue([{ userId: 'userA' }, { userId: 'userB' }])
-    ;(prisma.campaignMembership.findMany as any).mockResolvedValue([{ userId: 'userA' }]) // userB filtered out
+  it("asks only for characters whose player is still in the campaign", async () => {
+    ;(prisma.character.findMany as any).mockResolvedValue([{ userId: 'userA' }])
     ;(prisma.playerAction.findMany as any).mockResolvedValue([{ userId: 'userA' }])
 
     const participants: SceneParticipants = { characterIds: ['charA', 'charB'], userIds: ['userA', 'userB'], scoped: false }
     await submitPlayerAction('camp1', 'userA', 'charA', 'I look around.', makeScene(), participants)
 
+    expect(prisma.character.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ isAlive: true, user: { campaignMemberships: { some: { campaignId: 'camp1' } } } }),
+    }))
     expect(enqueueSceneResolution).toHaveBeenCalledWith('camp1', 'scene1')
   })
 })
@@ -96,7 +93,6 @@ describe('submitPlayerAction — Taken-Out characters do not block an open scene
       { userId: 'userA', harm: 1, conditions: null },
       { userId: 'userB', harm: 6, conditions: null }, // Taken Out — isAlive stays true, but cannot act
     ])
-    ;(prisma.campaignMembership.findMany as any).mockResolvedValue([{ userId: 'userA' }, { userId: 'userB' }])
     ;(prisma.playerAction.findMany as any).mockResolvedValue([{ userId: 'userA' }])
 
     const participants: SceneParticipants = { characterIds: ['charA', 'charB'], userIds: ['userA', 'userB'], scoped: false }
@@ -114,7 +110,6 @@ describe('submitPlayerAction — Taken-Out characters do not block an open scene
       { userId: 'userA', harm: 1, conditions: null },
       { userId: 'userB', harm: 2, conditions: { conditions: [{ id: 'c1', name: 'Bound', mechanicalEffect: 'Cannot take actions' }] } },
     ])
-    ;(prisma.campaignMembership.findMany as any).mockResolvedValue([{ userId: 'userA' }, { userId: 'userB' }])
     ;(prisma.playerAction.findMany as any).mockResolvedValue([{ userId: 'userA' }])
 
     const participants: SceneParticipants = { characterIds: ['charA', 'charB'], userIds: ['userA', 'userB'], scoped: false }
@@ -128,7 +123,6 @@ describe('submitPlayerAction — Taken-Out characters do not block an open scene
       { userId: 'userA', harm: 1, conditions: null },
       { userId: 'userB', harm: 0, conditions: null },
     ])
-    ;(prisma.campaignMembership.findMany as any).mockResolvedValue([{ userId: 'userA' }, { userId: 'userB' }])
     ;(prisma.playerAction.findMany as any).mockResolvedValue([{ userId: 'userA' }])
 
     const participants: SceneParticipants = { characterIds: ['charA', 'charB'], userIds: ['userA', 'userB'], scoped: false }
@@ -139,24 +133,24 @@ describe('submitPlayerAction — Taken-Out characters do not block an open scene
   })
 })
 
-describe('submitPlayerAction — active-membership filtering (scoped/split-party scene)', () => {
-  it("filters a departed member out of a scoped scene's fixed roster too", async () => {
-    ;(prisma.campaignMembership.findMany as any).mockResolvedValue([{ userId: 'userA' }]) // userB departed
+describe('submitPlayerAction — a scene set for particular characters', () => {
+  const scoped: SceneParticipants = { characterIds: ['charA', 'charB'], userIds: ['userA', 'userB'], scoped: true }
+  const submit = () => submitPlayerAction('camp1', 'userA', 'charA', 'I look around.', makeScene({ participants: scoped }), scoped)
+
+  it('waits only for those characters, and only if their player is still here', async () => {
+    ;(prisma.character.findMany as any).mockResolvedValue([{ userId: 'userA' }])
     ;(prisma.playerAction.findMany as any).mockResolvedValue([{ userId: 'userA' }])
+    await submit()
+    expect(prisma.character.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: { in: ['charA', 'charB'] }, user: { campaignMemberships: { some: { campaignId: 'camp1' } } } }),
+    }))
+    expect(enqueueSceneResolution).toHaveBeenCalledWith('camp1', 'scene1')
+  })
 
-    const participants: SceneParticipants = { characterIds: ['charA', 'charB'], userIds: ['userA', 'userB'], scoped: true }
-    await submitPlayerAction(
-      'camp1',
-      'userA',
-      'charA',
-      'I look around.',
-      makeScene({ participants }),
-      participants
-    )
-
-    // character.findMany must never be consulted for a scoped scene — its
-    // roster is the fixed participants list, not "every living character".
-    expect(prisma.character.findMany).not.toHaveBeenCalled()
+  it('does not wait for one who is down', async () => {
+    ;(prisma.character.findMany as any).mockResolvedValue([{ userId: 'userA', harm: 0 }, { userId: 'userB', harm: 6 }])
+    ;(prisma.playerAction.findMany as any).mockResolvedValue([{ userId: 'userA' }])
+    await submit()
     expect(enqueueSceneResolution).toHaveBeenCalledWith('camp1', 'scene1')
   })
 })

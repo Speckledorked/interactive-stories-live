@@ -87,6 +87,7 @@ describe('canResolveExchange', () => {
     db.scene.findUnique.mockResolvedValue({
       currentExchange: 0,
       participants: { characterIds: ['char1', 'char2'] },
+      campaign: { characters: [{ id: 'char1' }, { id: 'char2' }] },
       exchangeState: { playersActed: ['char2'], exchangeNumber: 0, isComplete: false, complexity: 'simple', actionsThisExchange: 1, timestamp: new Date() },
     })
 
@@ -103,12 +104,29 @@ describe('canResolveExchange', () => {
     db.scene.findUnique.mockResolvedValue({
       currentExchange: 0,
       participants: { characterIds: ['char1', 'char2'] },
+      campaign: { characters: [{ id: 'char1' }, { id: 'char2' }] },
       exchangeState: { playersActed: ['char1', 'char2'], exchangeNumber: 0, isComplete: false, complexity: 'simple', actionsThisExchange: 2, timestamp: new Date() },
     })
 
     const canResolve = await new ExchangeManager('camp1', 'scene1').canResolveExchange()
 
     expect(canResolve).toBe(true)
+  })
+
+  it('does not wait for somebody who is down, dead or gone', async () => {
+    const acted = (characters: object[]) => {
+      db.scene.findUnique.mockResolvedValue({
+        currentExchange: 1,
+        participants: { characterIds: ['char1', 'char2'] },
+        campaign: { characters },
+        exchangeState: { playersActed: ['char1'], exchangeNumber: 1, isComplete: false, complexity: 'simple', actionsThisExchange: 1, timestamp: new Date() },
+      })
+      return new ExchangeManager('camp1', 'scene1').canResolveExchange()
+    }
+    expect(await acted([{ id: 'char1', harm: 0 }, { id: 'char2', harm: 6 }])).toBe(true)
+    expect(await acted([{ id: 'char1', harm: 0 }])).toBe(true)
+    // With nobody able, it waits for everybody again.
+    expect(await acted([{ id: 'char1', harm: 6 }, { id: 'char2', harm: 6 }])).toBe(false)
   })
 })
 

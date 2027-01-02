@@ -10,12 +10,12 @@
 // effects, and deciding whether the whole party has now acted — and if
 // so, enqueueing resolution instead of just updating who's still waited on.
 
-import { busyElsewhere } from './sceneOpening'
+import { sceneCast } from './sceneCast'
+import { waitsFor } from './party'
 import { prisma } from '@/lib/prisma'
 import type { Scene } from '@prisma/client'
 import { PusherServer } from '@/lib/realtime/pusher-server'
 import { recordEvent } from '@/lib/analytics/events'
-import { canAct, parseHarmState, HarmLevel } from './harm'
 import { campaignChannel } from '@/lib/realtime/channels'
 
 export interface SceneParticipants {
@@ -141,61 +141,10 @@ export async function submitPlayerAction(
 /** Answer the scene if nobody still has to act, or note down who does. */
 export async function advanceWhenAllHaveActed(campaignId: string, scene: Scene): Promise<void> {
   const sceneId = scene.id
-  const sceneParticipants = (scene.participants ?? {}) as Partial<SceneParticipants>
 
-  // Who needs to act before this exchange can resolve. A defined-
-  // participant scene (Character-Focused/split-party, scoped: true) has
-  // its own explicit roster; an open scene doesn't, so it's every living
-  // character in the campaign instead — an open scene is meant to
-  // include the whole party, so resolution shouldn't fire the instant
-  // the first person acts, only once everyone actually has. Gating on
-  // `characterIds.length > 0` alone used to flip this the moment an open
-  // scene's first player joined it: participantUserIds would then
-  // silently narrow to just whoever had joined so far instead of the
-  // full living roster, so a scene could resolve without ever waiting
-  // for a character who simply hadn't acted yet this scene.
-  const hasDefinedParticipants = sceneParticipants.scoped === true
-
-  let participantUserIds: string[]
-  if (hasDefinedParticipants) {
-    participantUserIds = sceneParticipants.userIds || []
-  } else {
-    // #278: Character.isAlive stays true at harm 6 (Taken Out) — unlike
-    // NPC.isAlive, which flips false the instant harm hits 6 — so
-    // `isAlive: true` alone still counts a Taken-Out character as
-    // required to act. canAct() is the actual gate on whether they may
-    // submit an action at all (the route itself blocks them with a 409
-    // before reaching here); without this filter, an open scene with a
-    // Critically Dying PC could stall forever waiting on an action nobody
-    // is permitted to submit.
-    const livingCharacters = await prisma.character.findMany({
-      where: { campaignId, isAlive: true },
-      select: { id: true, userId: true, harm: true, conditions: true }
-    })
-    // Somebody in a scene of their own cannot act here until it is over.
-    const busy = await busyElsewhere(campaignId, sceneId)
-    const ableCharacters = livingCharacters.filter(c => !busy.has(c.id) &&
-      canAct(c.harm as HarmLevel, parseHarmState(c.conditions).conditions)
-    )
-    participantUserIds = [...new Set(ableCharacters.map(c => c.userId))]
-  }
-
-  // A removed or banned member's Character row isn't touched (removing
-  // someone from a campaign shouldn't narratively kill their character),
-  // so without this filter a departed player would count as required
-  // forever — nobody left who could ever submit that action, and this
-  // scene would silently wait for them until a GM manually noticed and
-  // force-resolved. Applies to both branches above: an open scene's
-  // freshly-computed roster and a scoped/split-party scene's fixed one,
-  // since either can list someone who's since left.
-  if (participantUserIds.length > 0) {
-    const activeMembers = await prisma.campaignMembership.findMany({
-      where: { campaignId, userId: { in: participantUserIds } },
-      select: { userId: true }
-    })
-    const activeMemberIds = new Set(activeMembers.map(m => m.userId))
-    participantUserIds = participantUserIds.filter(uid => activeMemberIds.has(uid))
-  }
+  // Whoever is in the scene and able to act. Somebody down, dead, gone from
+  // the campaign or busy in another scene is not waited for (sceneCast.ts).
+  const participantUserIds = [...new Set(waitsFor(await sceneCast(campaignId, scene)).map((c) => c.userId))]
 
   // Get all actions for this scene's current exchange (not all exchanges)
   const allActions = await prisma.playerAction.findMany({

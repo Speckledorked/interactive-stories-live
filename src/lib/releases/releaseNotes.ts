@@ -49,6 +49,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'down-not-out',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'Going down is no longer the end of the road',
+    gist: 'If everybody is down, you can still send a thought, and the story picks you up from there.',
+    body: [
+      'Before, somebody playing alone who was knocked out could do nothing at all, and the scene waited for good.',
+      'Now MythOS tells what becomes of you. Unless you are dying, you come round: hurt, maybe a prisoner, but able to act.',
+      'With friends still standing, the scene goes on without waiting for whoever is down. Given time in the world, they come round by themselves too.',
+    ],
+  },
+  {
     id: 'between-life-and-death',
     version: '1.4',
     date: '2027-01-02',

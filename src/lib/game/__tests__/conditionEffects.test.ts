@@ -295,13 +295,11 @@ describe('accrueNaturalRecovery', () => {
     expect(r.healed).toBe(1)
   })
 
-  it('does nothing for a character who is Taken Out', () => {
-    // At harm 6 the way back is stabilization and a narrated recovery roll,
-    // not the calendar quietly undoing it — the mirror of the rule
-    // recurring harm follows in the other direction.
-    const r = accrueNaturalRecovery({ harm: 6, restHours: 0, hoursElapsed: HOURS_PER_HARM_RECOVERED * 5 })
-    expect(r.healed).toBe(0)
-    expect(r.newHarm).toBe(6)
+  it('does nothing for somebody dying, and brings round anybody else who is down', () => {
+    const conditions = [{ id: 'd', name: 'Critically Dying', category: 'Physical' as const, description: 'x' }]
+    const down = { harm: 6, restHours: 0, hoursElapsed: HOURS_PER_HARM_RECOVERED }
+    expect(accrueNaturalRecovery({ ...down, conditions })).toMatchObject({ healed: 0, newHarm: 6 })
+    expect(accrueNaturalRecovery(down)).toMatchObject({ healed: 1, newHarm: 5 })
   })
 
   it('does nothing for an uninjured character', () => {

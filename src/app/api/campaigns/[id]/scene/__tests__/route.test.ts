@@ -237,6 +237,7 @@ describe('POST /api/campaigns/[id]/scene', () => {
       ...makeBaseScene(),
       participants: { characterIds: ['char1', 'char2'], userIds: ['user1', 'user2'], scoped: true },
     })
+    db.character.findMany.mockResolvedValue([{ id: 'char1', userId: 'user1' }, { id: 'char2', userId: 'user2' }])
     // Only user1's action has landed so far this exchange.
     db.playerAction.findMany.mockResolvedValue([{ userId: 'user1' }])
 
@@ -247,6 +248,18 @@ describe('POST /api/campaigns/[id]/scene', () => {
     expect(db.scene.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: { waitingOnUsers: ['user2'] } })
     )
+  })
+
+  it('has somebody who is down sit out while anybody else can act, and not when nobody can', async () => {
+    db.character.findUnique.mockResolvedValue({ id: 'char1', name: 'Bo', userId: 'user1', harm: 6, conditions: null })
+    db.character.findMany.mockResolvedValue([{ id: 'char1', userId: 'user1', harm: 6 }, { id: 'char2', userId: 'user2', harm: 0 }])
+    const refused = await call()
+    expect(refused.status).toBe(409)
+    expect((await refused.json()).error).toMatch(/^Bo cannot act right now/)
+    expect(db.playerAction.create).not.toHaveBeenCalled()
+
+    db.character.findMany.mockResolvedValue([{ id: 'char1', userId: 'user1', harm: 6 }])
+    expect((await call()).status).toBe(201)
   })
 
   it("rejects a character that isn't in the scene's explicit participant list (split-party / Character-Focused scene)", async () => {

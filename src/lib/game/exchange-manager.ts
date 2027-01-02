@@ -2,6 +2,8 @@
 // Phase 16: Exchange-Based Action System for PbtA-style freeform combat
 // Manages action exchanges without strict turn order
 
+import { waitsFor } from './party'
+import { played } from './present'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 
@@ -197,7 +199,8 @@ export class ExchangeManager {
           include: {
             characters: {
               where: {
-                isAlive: true
+                isAlive: true,
+                ...played(this.campaignId)
               }
             }
           }
@@ -223,7 +226,9 @@ export class ExchangeManager {
 
     // Get active characters in this scene
     const participants = scene.participants as any
-    const activeCharacterIds = participants?.characterIds || []
+    const joined: string[] = participants?.characterIds || []
+    // The dead, the departed and anybody who is down are not waited for.
+    const activeCharacterIds = waitsFor(scene.campaign.characters.filter((c) => joined.includes(c.id))).map((c) => c.id)
 
     // Check if all active characters have acted
     const allActed = activeCharacterIds.every((charId: string) =>

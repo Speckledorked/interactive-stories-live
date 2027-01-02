@@ -11,7 +11,7 @@ import { LAW_SETTLES, RuleError, followers, sway, type Ruled, type Ruling } from
 import { canonicalPair } from './tieGraph'
 import type { CauseRef } from './tick/causes'
 import { band, type WorldChange } from './tick/types'
-import { warExhaustionRemaining } from './tick/warTick'
+import { warExhaustionRemaining } from './tick/warExhaustion'
 
 type Db = Prisma.TransactionClient
 

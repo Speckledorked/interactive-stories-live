@@ -555,10 +555,8 @@ export async function applyOrganicCharacterGrowth(
     // conceptual perk/move dedupes across scenes even if the AI phrases it
     // slightly differently each time.
     const mergedGrowth = {
-      statIncreases: [
-        ...(systemGrowth.statIncreases || []),
-        ...(aiGrowth?.stat_increases || [])
-      ],
+      // Stats grow from what a character does, never on the narrator's word.
+      statIncreases: systemGrowth.statIncreases || [],
       newPerks: (aiGrowth?.new_perks || []).map(buildPerkFromAI),
       newMoves: [
         ...(systemGrowth.newMoves || []),

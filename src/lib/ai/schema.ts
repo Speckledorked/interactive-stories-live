@@ -44,7 +44,6 @@ const LONG_TEXT = 2000   // multi-sentence notes and plans
 export const MAX_RELATIONSHIP_DELTA_PER_ENTRY = 25
 export const MAX_CLOCK_DELTA_PER_ENTRY = 4
 export const MAX_ITEM_QUANTITY_DELTA_PER_ENTRY = 100
-export const MAX_STAT_INCREASE_DELTA_PER_ENTRY = 1
 // #445 (F-14): deliberately far above applyStandingChanges' own ±1 clamp —
 // see StandingChangeSchema for why a schema bound must not restate an
 // applier clamp it would turn into a dropped entry.
@@ -536,14 +535,6 @@ export const FactionChangesSchema = z.object({
 })
 
 // Organic advancement schemas
-export const StatIncreaseSchema = z.object({
-  stat_key: z.string(),
-  // #384/#393: PbtA advancement moves one stat by one. Anything else is a
-  // hallucination, and advancement.ts's own budget assumes +1 steps.
-  delta: boundedDelta(MAX_STAT_INCREASE_DELTA_PER_ENTRY),
-  reason: z.string()
-})
-
 // id is never accepted from the AI — the engine derives it from name (see
 // buildPerkFromAI in lib/game/advancement.ts), the same pattern MoveSchema
 // already uses for the same dedup-across-rephrasings reason.
@@ -561,7 +552,6 @@ export const MoveSchema = z.object({
 
 export const OrganicAdvancementSchema = z.object({
   character_id: z.string(),
-  stat_increases: z.array(StatIncreaseSchema).optional(),
   new_perks: z.array(PerkSchema).optional(),
   new_moves: z.array(MoveSchema).optional()
 })

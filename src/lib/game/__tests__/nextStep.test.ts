@@ -28,6 +28,10 @@ describe('nextStep', () => {
   it('offers the next scene when the last has closed', () => {
     expect(step([scene({ status: 'RESOLVED', sceneResolutionText: 'They went home.' })])).toMatchObject({ line: 'The last scene has closed.', detail: 'They went home.' })
   })
+  it('quotes the story without the marks between turns', () => {
+    const told = 'The door shut.\n\n---\n\nThey went home.\n\n---\n\nRain --- at last.'
+    expect(step([scene({ status: 'RESOLVED', sceneResolutionText: told })]).detail).toBe('The door shut. They went home. Rain --- at last.')
+  })
 })
 
 describe('lastWords', () => {

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { authenticatedFetch, getUser, isAuthenticated, setLastCampaignId } from '@/lib/clientAuth'
+import { RankPower } from '@/components/character/RankPower'
 import CharacterSheetDisplay from '@/components/character/CharacterSheetDisplay'
 import type { CharacterSheet, SheetCampaign } from '@/lib/game/characterSheet'
 import type { WordField } from '@/lib/game/wordLimits'
@@ -208,6 +209,10 @@ export default function CharacterPage() {
             </Link>
           )}
         </div>
+
+        {character.rankChoices && (
+          <RankPower key={`power-${characterId}`} campaignId={campaignId} characterId={characterId} name={character.name} options={character.rankChoices} onChosen={loadData} />
+        )}
 
         {/* Character Sheet (Downtime is one of its tabs) */}
         <CharacterSheetDisplay

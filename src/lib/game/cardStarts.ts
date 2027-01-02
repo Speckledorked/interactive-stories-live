@@ -6,6 +6,7 @@
 
 import { prisma } from '@/lib/prisma'
 import { askForJson, canAsk } from '@/lib/ai/askForJson'
+import { rankChoices, suits, type PowerNode as Node } from './rankPowers'
 import { NO_RANK, parseAdvancementTrack, rankLacks, rankless, resolveTierKey, startingTierKey, tierProgress, type AdvancementTrack } from './advancementTrack'
 
 const MOST_POWERS = 4
@@ -13,7 +14,6 @@ const MOST_POWERS = 4
 export const START_RULES = `- starting_rank: the exact label of a rank from the ladder, or "none" for someone who has not earned one. Go by who they are, not by what would be useful: a stranger from another world, a farmhand or a hopeful usually has none, a trained member of an order has a low one, and someone with years of it behind them has more. Never higher than the middle of the ladder. They should not all start level
 - starting_capability_keys: 0-${MOST_POWERS} keys of what they can ALREADY do, chosen ONLY from the capability list, never secret ones. Someone with a rank has the powers that rank takes, and the simpler ones those build on. Someone with no rank and no training has none`
 
-interface Node { id: string; key: string; name: string; domain: string; prerequisites: Array<{ prerequisiteCapabilityId: string }> }
 
 /** Pure: a rank and powers as a model gave them, tidied. The rank is matched to the ladder when read. */
 export function parseStart(raw: any): { startingTier: string | null; startingCapabilityKeys: string[] } {
@@ -43,32 +43,48 @@ export function cardPowers(keys: string[], nodes: Node[], track: AdvancementTrac
   return kept
 }
 
-interface Card { originFamiliarity: string; startingTier: string | null; startingCapabilityKeys: string[] }
+interface Card { originFamiliarity: string; startingTier: string | null; startingCapabilityKeys: string[]; name?: string; description?: string; glimpseCapabilityKeys?: string[] }
 
-/** Pure: a card's start as the creation forms use it. `startsAs` is for the player to read. */
+/**
+ * Pure: a card's start as the creation forms use it. `startsAs` is for the
+ * player to read. Where the card's rank takes a power and it came with none,
+ * one that suits it is chosen, and `powers` are the others it could be.
+ */
 export function cardStart(card: Card, nodes: Node[], track: AdvancementTrack | null) {
   const powers = cardPowers(card.startingCapabilityKeys ?? [], nodes, track)
   const placed = card.startingTier === NO_RANK ? null
     : resolveTierKey(track, card.startingTier) ??
       startingTierKey(track, { outsider: card.originFamiliarity === 'OUTSIDER', hasPowers: powers.length > 0 })
-  // A rank that takes a power is not theirs without one.
-  const tier = rankLacks(track, placed, powers.map((p) => p.domain)) ? rankless(track) : placed
+  const lacks = rankLacks(track, placed, powers.map((p) => p.domain))
+  const choices = lacks ? rankChoices(track, nodes, powers.map((p) => p.id)) : []
+  // A rank that takes a power is not theirs in a world with none to give.
+  const tier = lacks && choices.length === 0 ? rankless(track) : placed
   const ranks = !!track && track.tiers.length > 0
-  const said = [
-    ranks && (tier ? `Begins at ${tierProgress(track, tier)!.label}` : 'Begins without a rank'),
-    powers.length > 0 && `${ranks ? 'already has' : 'Already has'} ${powers.map((p) => p.name).join(', ')}`,
-  ].filter(Boolean)
-  return {
-    startingTier: ranks ? tier ?? NO_RANK : null,
-    startingCapabilityIds: powers.map((p) => p.id),
-    startsAs: said.length > 0 ? `${said.join(said.length > 1 && !tier ? ', but ' : ' and ')}.` : null,
+  const startWith = (held: Node[]) => {
+    const said = [
+      ranks && (tier ? `Begins at ${tierProgress(track, tier)!.label}` : 'Begins without a rank'),
+      held.length > 0 && `${ranks ? 'already has' : 'Already has'} ${held.map((p) => p.name).join(', ')}`,
+    ].filter(Boolean)
+    return {
+      startingCapabilityIds: held.map((p) => p.id),
+      startsAs: said.length > 0 ? `${said.join(said.length > 1 && !tier ? ', but ' : ' and ')}.` : null,
+    }
   }
+  const startingTier = ranks ? tier ?? NO_RANK : null
+  if (choices.length === 0) return { startingTier, ...startWith(powers) }
+  const options = choices.map((choice) => ({
+    id: choice.id, name: choice.name, description: choice.description,
+    ...startWith([...powers, ...nodes.filter((n) => choice.adds.includes(n.id))]),
+  }))
+  const powerId = suits(choices, card).id
+  const { startingCapabilityIds, startsAs } = options.find((o) => o.id === powerId)!
+  return { startingTier, startingCapabilityIds, startsAs, powerId, powers: options }
 }
 
 /** What players may see and begin with. */
 export const openPowers = (campaignId: string): Promise<Node[]> => prisma.campaignCapability.findMany({
   where: { campaignId, isSecret: false, isShadow: false },
-  select: { id: true, key: true, name: true, domain: true, prerequisites: { select: { prerequisiteCapabilityId: true } } },
+  select: { id: true, key: true, name: true, description: true, tier: true, domain: true, prerequisites: { select: { prerequisiteCapabilityId: true } } },
   orderBy: [{ domain: 'asc' }, { tier: 'asc' }, { name: 'asc' }],
 })
 

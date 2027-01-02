@@ -46,6 +46,15 @@ export interface ArchetypeCard {
   startingCapabilityIds?: string[]
   /** The two above, in words. */
   startsAs?: string | null
+  /** Where the rank takes a power and one was chosen for them: which, and the others it could be. */
+  powerId?: string
+  powers?: Array<{ id: string; name: string; description: string | null; startingCapabilityIds: string[]; startsAs: string | null }>
+}
+
+/** The card with another of its powers chosen. */
+export function withPower(card: ArchetypeCard, powerId: string): ArchetypeCard {
+  const power = card.powers?.find((p) => p.id === powerId)
+  return power ? { ...card, powerId, startingCapabilityIds: power.startingCapabilityIds, startsAs: power.startsAs } : card
 }
 
 /** An item as the card describes it — no id yet. See the module doc. */

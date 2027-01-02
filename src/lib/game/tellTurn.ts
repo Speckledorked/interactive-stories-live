@@ -27,6 +27,7 @@ import { checkMoveVariety } from './moveVariety'
 import { leaveTheAbsentAlone, whoIsHere } from './reach'
 import { claimTurn, keepStory, type SavedTurn, type TurnStory } from './resolvedTurn'
 import { comeRound } from './sceneCast'
+import { reportSpent } from './spentItems'
 import { ensureCaughtCosts } from './standing'
 import { applyWorldUpdates, summarizeWorldUpdates, type AppliedWorldUpdates } from './stateUpdater'
 import { asJson } from './characterData'
@@ -153,7 +154,7 @@ async function tell({ campaignId, sceneId }: TurnToTell, aiRequest: AIGMRequest)
 
 /** What the engine settles whatever the telling says. Changes `aiResponse`, and
  *  returns what it turned away or brought back, for the players. */
-async function holdToTheRules({ campaignId, scene }: TurnToTell, aiRequest: AIGMRequest, aiResponse: AIGMResponse): Promise<string[]> {
+async function holdToTheRules({ campaignId, sceneId, scene }: TurnToTell, aiRequest: AIGMRequest, aiResponse: AIGMResponse): Promise<string[]> {
   // Corruption surge backstop: any roll powered by an accepted
   // bargain MUST cost its mark this scene, whether or not the narrator
   // remembered to report corruption_change — inject it if missing.
@@ -173,12 +174,10 @@ async function holdToTheRules({ campaignId, scene }: TurnToTell, aiRequest: AIGM
   )
 
   const updates = (aiResponse.world_updates ??= {} as typeof aiResponse.world_updates)
+  const carriers = await prisma.character.findMany({ where: { campaignId }, select: { id: true, name: true, inventory: true, equipment: true } })
+  await reportSpent(campaignId, sceneId, aiResponse, aiRequest.player_actions ?? [], carriers)
   if (updates.pc_changes?.some((c) => c.changes?.inventory_changes?.items_used?.length)) {
-    const [carriers, npcs] = await Promise.all([
-      prisma.character.findMany({ where: { campaignId }, select: { id: true, name: true, inventory: true } }),
-      prisma.nPC.findMany({ where: { campaignId }, select: { id: true, name: true } }),
-    ])
-    settleItemsUsed(updates, carriers, npcs)
+    settleItemsUsed(updates, carriers, await prisma.nPC.findMany({ where: { campaignId }, select: { id: true, name: true } }))
   }
   const turnedAway = updates.pc_changes?.length ? leaveTheAbsentAlone(updates, await whoIsHere(campaignId, scene)) : []
   const harmNotes = keepHarmWithinLimits(

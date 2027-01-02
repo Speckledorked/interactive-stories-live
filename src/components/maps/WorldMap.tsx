@@ -13,7 +13,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ArrowRight, Flag, Minus, Mountain, Plus, Route, Scan, Search, Swords } from 'lucide-react'
 import { authenticatedFetch } from '@/lib/clientAuth'
-import { pusherClient } from '@/lib/pusher'
+import { openChannel } from '@/lib/realtime/pusher-client'
 import { campaignChannel } from '@/lib/realtime/channels'
 import { PLACE_KINDS, placeKind, type PlaceKind } from '@/lib/game/worldMap/kinds'
 import { groundBetween, landAround, REACH } from '@/lib/game/worldMap/land'
@@ -87,14 +87,13 @@ export function WorldMap({ campaignId }: { campaignId: string }) {
     const onReturn = () => { if (document.visibilityState === 'visible') load() }
     document.addEventListener('visibilitychange', onReturn)
     const timer = setInterval(onReturn, 60_000)
-    const channel = pusherClient?.subscribe(campaignChannel(campaignId))
+    const channel = openChannel(campaignChannel(campaignId))
     channel?.bind('scene:resolved', load)
     channel?.bind('world:turned', load)
     return () => {
       document.removeEventListener('visibilitychange', onReturn)
       clearInterval(timer)
-      channel?.unbind('scene:resolved', load)
-      channel?.unbind('world:turned', load)
+      channel?.close()
     }
   }, [campaignId, load])
 

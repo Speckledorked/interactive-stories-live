@@ -1,7 +1,6 @@
 // src/lib/realtime/pusher-client.ts
 
 import Pusher from 'pusher-js';
-import { campaignChannel, userChannel } from './channels';
 
 let pusherInstance: Pusher | null = null;
 
@@ -10,6 +9,7 @@ export function isPusherConfigured(): boolean {
 }
 
 export function getPusherClient(): Pusher | null {
+  if (typeof window === 'undefined') return null;
   if (!pusherInstance) {
     const pusherKey = process.env.NEXT_PUBLIC_PUSHER_KEY;
     const pusherCluster = process.env.NEXT_PUBLIC_PUSHER_CLUSTER;
@@ -34,22 +34,41 @@ export function getPusherClient(): Pusher | null {
   return pusherInstance;
 }
 
-export function subscribeToCampaignMessages(campaignId: string) {
-  const pusher = getPusherClient();
-  if (!pusher) return null;
-  return pusher.subscribe(campaignChannel(campaignId));
+/** One listener's hold on a channel. */
+export interface OpenChannel {
+  bind(event: string, handler: (data: any) => void): void;
+  /** Let go: this listener's handlers stop, and nobody else's do. */
+  close(): void;
 }
 
-export function subscribeToUserWhispers(userId: string) {
+// The page shares one connection, and several parts of it listen to the same
+// channel. Unsubscribing ends the channel for all of them, so only the last
+// listener to close does it, and nothing outside this file may.
+const listeners = new Map<string, number>();
+
+/** Listen to a channel, or null where live updates are not set up. */
+export function openChannel(name: string): OpenChannel | null {
   const pusher = getPusherClient();
   if (!pusher) return null;
-  return pusher.subscribe(userChannel(userId));
-}
-
-export function unsubscribeFromChannel(channelName: string) {
-  const pusher = getPusherClient();
-  if (!pusher) return;
-  pusher.unsubscribe(channelName);
+  const channel = pusher.subscribe(name);
+  listeners.set(name, (listeners.get(name) ?? 0) + 1);
+  const bound: Array<[string, (data: any) => void]> = [];
+  let open = true;
+  return {
+    bind(event, handler) {
+      bound.push([event, handler]);
+      channel.bind(event, handler);
+    },
+    close() {
+      if (!open) return;
+      open = false;
+      for (const [event, handler] of bound) channel.unbind(event, handler);
+      const left = (listeners.get(name) ?? 1) - 1;
+      if (left > 0) { listeners.set(name, left); return; }
+      listeners.delete(name);
+      pusher.unsubscribe(name);
+    },
+  };
 }
 
 // Message event types for type safety

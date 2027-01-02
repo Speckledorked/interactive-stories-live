@@ -8,7 +8,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { getPusherClient } from '@/lib/realtime/pusher-client'
+import { openChannel } from '@/lib/realtime/pusher-client'
 import { authenticatedFetch, isAuthenticated, getUser } from '@/lib/clientAuth'
 import { userChannel } from '@/lib/realtime/channels'
 import { useRealtimeReconnect } from './useRealtimeReconnect'
@@ -37,11 +37,8 @@ export function useUnreadCount(): [number, (count: number) => void] {
     if (!user?.id) return
     refetch()
 
-    const pusher = getPusherClient()
-    if (!pusher) return
-    // Not unsubscribed on unmount: the panel listens on the same channel,
-    // and Pusher counts binds, not subscribes.
-    const channel = pusher.subscribe(userChannel(user.id))
+    const channel = openChannel(userChannel(user.id))
+    if (!channel) return
 
     const onCount = (counts: { unread?: number }) => {
       if (typeof counts?.unread === 'number') setCount(counts.unread)
@@ -51,10 +48,7 @@ export function useUnreadCount(): [number, (count: number) => void] {
     }
     channel.bind('notification-count-update', onCount)
     channel.bind('notification-received', onReceived)
-    return () => {
-      channel.unbind('notification-count-update', onCount)
-      channel.unbind('notification-received', onReceived)
-    }
+    return () => channel.close()
   }, [refetch])
 
   return [count, setCount]

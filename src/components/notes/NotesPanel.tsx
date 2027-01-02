@@ -6,7 +6,8 @@ import { playerName } from '@/lib/playerName'
 import { useState, useEffect } from 'react';
 import { PlayerNote } from '@prisma/client';
 import { authenticatedFetch } from '@/lib/clientAuth';
-import { subscribeToCampaignMessages, subscribeToUserWhispers, RealtimeNoteUpdate } from '@/lib/realtime/pusher-client';
+import { openChannel, RealtimeNoteUpdate } from '@/lib/realtime/pusher-client';
+import { campaignChannel, userChannel } from '@/lib/realtime/channels';
 import { truncateWithEllipsis } from '@/lib/format';
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -73,11 +74,11 @@ export default function NotesPanel({
   // broadcast body would put a second, weaker copy of those rules in the
   // client. The event is only ever a signal that something changed.
   useEffect(() => {
-    const channel = subscribeToCampaignMessages(campaignId);
+    const channel = openChannel(campaignChannel(campaignId));
     // GM notes are host-only and arrive on the host's own user channel,
     // never on the campaign channel every member shares.
-    const userChannel = currentUserId ? subscribeToUserWhispers(currentUserId) : null;
-    if (!channel && !userChannel) return; // Pusher not configured — the panel still works, just not live.
+    const own = currentUserId ? openChannel(userChannel(currentUserId)) : null;
+    if (!channel && !own) return; // Pusher not configured — the panel still works, just not live.
 
     const onNoteUpdate = (update: RealtimeNoteUpdate) => {
       // Our own writes already refetched in handleSubmit/deleteNote.
@@ -86,13 +87,10 @@ export default function NotesPanel({
     };
 
     channel?.bind('note-update', onNoteUpdate);
-    userChannel?.bind('note-update', onNoteUpdate);
+    own?.bind('note-update', onNoteUpdate);
     return () => {
-      // Unbind only. The channels themselves are left subscribed because
-      // ChatPanel and notifications share them — unsubscribing here would
-      // silently kill live chat or the unread count.
-      channel?.unbind('note-update', onNoteUpdate);
-      userChannel?.unbind('note-update', onNoteUpdate);
+      channel?.close();
+      own?.close();
     };
   }, [campaignId, currentUserId]);
 

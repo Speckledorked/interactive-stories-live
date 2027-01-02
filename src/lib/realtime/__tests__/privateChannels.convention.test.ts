@@ -67,6 +67,17 @@ describe('the auth endpoint', () => {
   })
 })
 
+describe('the browser connection', () => {
+  it('is made in one place, which asks for the signed grant, and only that place subscribes or unsubscribes', () => {
+    // A second connection without the endpoint left four pages deaf (#729),
+    // and a panel that unsubscribed a shared channel silenced the rest (#732).
+    const only = join('realtime', 'pusher-client.ts')
+    const offenders = walk(SRC).filter((file) => !file.endsWith(only) && /from 'pusher-js'|pusher\w*\??\.(un)?subscribe\(|getPusherClient\(\)\??\.(un)?subscribe\(|unbind_all\(/i.test(readFileSync(file, 'utf8')))
+    expect(offenders.map((file) => file.slice(REPO_ROOT.length + 1))).toEqual([])
+    expect(readFileSync(join(SRC, 'lib', only), 'utf8')).toContain("authEndpoint: '/api/pusher/auth'")
+  })
+})
+
 describe('no file builds a channel name for itself', () => {
   it('has no raw `campaign-${...}` or `user-${...}` Pusher channel left', () => {
     const offenders: string[] = []

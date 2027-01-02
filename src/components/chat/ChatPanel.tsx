@@ -5,7 +5,7 @@
 import { playerName } from '@/lib/playerName'
 import { useState, useEffect, useRef } from 'react';
 import { Message } from '@prisma/client';
-import { getPusherClient, subscribeToCampaignMessages, subscribeToUserWhispers, unsubscribeFromChannel, RealtimeMessage, isPusherConfigured } from '@/lib/realtime/pusher-client';
+import { openChannel, RealtimeMessage } from '@/lib/realtime/pusher-client';
 import { authenticatedFetch } from '@/lib/clientAuth';
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
@@ -72,59 +72,38 @@ export default function ChatPanel({
 
   // Set up real-time subscriptions
   useEffect(() => {
-    // Check if Pusher is configured before attempting to use it
-    if (!isPusherConfigured()) {
-      console.warn('Pusher is not configured. Real-time chat features will be disabled. Configure NEXT_PUBLIC_PUSHER_KEY and NEXT_PUBLIC_PUSHER_CLUSTER to enable real-time updates.');
-      return;
-    }
+    const campaignSub = openChannel(campaignChannel(campaignId));
+    const whisperChannel = openChannel(userChannel(currentUserId));
+    // Not set up: chat still works, just not live.
+    if (!campaignSub || !whisperChannel) return;
 
-    try {
-      const campaignSub = subscribeToCampaignMessages(campaignId);
-      const whisperChannel = subscribeToUserWhispers(currentUserId);
+    // Listen for new messages
+    campaignSub.bind('new-message', (message: RealtimeMessage) => {
+      setMessages(prev => [...prev, message]);
+    });
 
-      if (!campaignSub || !whisperChannel) {
-        console.warn('Could not subscribe to Pusher channels. Real-time chat features will be disabled.');
-        return;
+    // Listen for whispers
+    whisperChannel.bind('new-whisper', (message: RealtimeMessage) => {
+      setMessages(prev => [...prev, message]);
+    });
+
+    // Listen for typing indicators
+    campaignSub.bind('user-typing', ({ userId, userName, isTyping }: any) => {
+      if (userId !== currentUserId) {
+        setTypingUsers(prev => {
+          if (isTyping) {
+            return prev.includes(userName) ? prev : [...prev, userName];
+          } else {
+            return prev.filter(name => name !== userName);
+          }
+        });
       }
+    });
 
-      // Listen for new messages
-      campaignSub.bind('new-message', (message: RealtimeMessage) => {
-        setMessages(prev => [...prev, message]);
-      });
-
-      // Listen for whispers
-      whisperChannel.bind('new-whisper', (message: RealtimeMessage) => {
-        setMessages(prev => [...prev, message]);
-      });
-
-      // Listen for typing indicators
-      campaignSub.bind('user-typing', ({ userId, userName, isTyping }: any) => {
-        if (userId !== currentUserId) {
-          setTypingUsers(prev => {
-            if (isTyping) {
-              return prev.includes(userName) ? prev : [...prev, userName];
-            } else {
-              return prev.filter(name => name !== userName);
-            }
-          });
-        }
-      });
-
-      return () => {
-        campaignSub.unbind_all();
-        whisperChannel.unbind_all();
-        // #413: goes through the helper rather than re-doing the
-        // getPusherClient dance inline. unsubscribeFromChannel had zero
-        // callers while this hand-rolled equivalent sat right here — an
-        // uncalled cleanup function usually means a leak, and the honest
-        // answer here was "no leak, just two ways to do one thing".
-        unsubscribeFromChannel(campaignChannel(campaignId));
-        unsubscribeFromChannel(userChannel(currentUserId));
-      };
-    } catch (error) {
-      console.error('Failed to initialize Pusher:', error);
-      // Chat will still work, just without real-time updates
-    }
+    return () => {
+      campaignSub.close();
+      whisperChannel.close();
+    };
   }, [campaignId, currentUserId]);
 
   const fetchMessages = async () => {

@@ -26,7 +26,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter, useParams, useSearchParams } from 'next/navigation'
 import { authenticatedFetch, isAuthenticated, setLastCampaignId } from '@/lib/clientAuth'
-import { pusherClient } from '@/lib/pusher'
+import { openChannel } from '@/lib/realtime/pusher-client'
 import { BookOpen, Megaphone, Search } from 'lucide-react'
 import { TavernPage } from '@/components/tavern/TavernPage'
 import { TavernHeader } from '@/components/tavern/TavernHeader'
@@ -130,19 +130,14 @@ export function EntityBrowser({ tabs, title, intro, basePath, redirectTypes }: E
 
   // Live-update wiki when a scene resolves (new NPCs, locations, etc. get registered)
   useEffect(() => {
-    if (!pusherClient) return
-
-    const channel = pusherClient.subscribe(campaignChannel(campaignId))
+    const channel = openChannel(campaignChannel(campaignId))
+    if (!channel) return
 
     channel.bind('scene:resolved', () => {
       loadEntries()
     })
 
-    return () => {
-      if (pusherClient) {
-        pusherClient.unsubscribe(campaignChannel(campaignId))
-      }
-    }
+    return () => channel.close()
   }, [campaignId, selectedType])
 
   const loadEntries = async () => {

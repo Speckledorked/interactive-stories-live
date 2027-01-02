@@ -49,6 +49,16 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'both-of-them-count',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'Two things happening to you at once both count',
+    gist: 'When a turn told of you twice, only the last part was kept. Now all of it is.',
+    body: [
+      'If you were hurt by one thing and then learned or suffered another in the same turn, the first could be lost. Both are saved now.',
+    ],
+  },
+  {
     id: 'not-while-you-are-away',
     version: '1.4',
     date: '2027-01-02',

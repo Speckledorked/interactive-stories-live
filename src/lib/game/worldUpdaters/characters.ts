@@ -311,6 +311,15 @@ export async function applyCharacterChanges(
     ...deathSaves.filter((s) => !mentioned.has(s.characterId)).map((s) => ({ character_name_or_id: s.characterId, changes: {} })),
   ]
 
+  // Somebody reported twice: each entry goes on from the last (#655). What is
+  // settled once a turn is settled over all of them, on the last.
+  const entriesLeft = new Map<string, number>()
+  for (const c of everyChange) {
+    const id = idOf(c.character_name_or_id)
+    if (id) entriesLeft.set(id, (entriesLeft.get(id) ?? 0) + 1)
+  }
+  const toldOf = new Map<string, { harm: number; consequences: string[]; marked: boolean }>()
+
   for (const pcChange of everyChange) {
     const pcResolution = resolveEntityByNameOrId(charactersForResolution, pcChange.character_name_or_id)
     const character = pcResolution.kind === 'found' ? pcResolution.entity : null
@@ -706,7 +715,9 @@ export async function applyCharacterChanges(
     // corruption theme (a universe without one ignores the field
     // entirely). Clamped to one mark per scene, never decreases;
     // reaching the cap adds the Consumed condition (see corruption.ts).
-    if (character.isAlive && pcChange.changes.corruption_change) {
+    const told = toldOf.get(character.id) ?? { harm: 0, consequences: [], marked: false }
+    toldOf.set(character.id, told)
+    if (character.isAlive && pcChange.changes.corruption_change && !told.marked) {
       const corruptionTheme = await getCorruptionTheme()
       if (corruptionTheme) {
         const marks = Number(pcChange.changes.corruption_change.marks) || 0
@@ -1252,29 +1263,33 @@ export async function applyCharacterChanges(
     // never logged to worldChanges (buildCharacterWorldChanges has no
     // 'stress' case): background drift, same as belief/disposition
     // vectors, not a narrated history event.
-    const stressSignal: StressSignal = {
-      outcome: outcomeByCharacterId.get(character.id),
-      // #322/#327: gated on isAlive the same way the harm APPLICATION
-      // above (line ~381) is — harm_damage the engine refuses to apply to
-      // a dead character's harm track (see that guard) shouldn't still
-      // drift their stress upward via this second, independent read of
-      // the same raw AI-reported field.
-      harmDamage: character.isAlive ? pcChange.changes.harm_damage : undefined,
-      consequenceTypesAdded: pcChange.changes.consequences_add?.map((c) => c.type),
-      gainedCorruptionMark: 'corruption' in updateData && (character.corruption ?? 0) !== updateData.corruption,
-    }
-    const nextStress = decideStressDrift(character.stress ?? 0, classifyStressEvents(stressSignal))
-    if (nextStress !== (character.stress ?? 0)) {
-      updateData.stress = nextStress
+    // #322/#327: harm the engine refuses a dead character does not count.
+    told.harm += character.isAlive ? pcChange.changes.harm_damage ?? 0 : 0
+    told.consequences.push(...(pcChange.changes.consequences_add ?? []).map((c) => c.type))
+    told.marked ||= 'corruption' in updateData && (character.corruption ?? 0) !== updateData.corruption
+    const left = (entriesLeft.get(character.id) ?? 1) - 1
+    entriesLeft.set(character.id, left)
+    if (left === 0) {
+      const stressSignal: StressSignal = {
+        outcome: outcomeByCharacterId.get(character.id),
+        harmDamage: told.harm || undefined,
+        consequenceTypesAdded: told.consequences as StressSignal['consequenceTypesAdded'],
+        gainedCorruptionMark: told.marked,
+      }
+      const nextStress = decideStressDrift(character.stress ?? 0, classifyStressEvents(stressSignal))
+      if (nextStress !== (character.stress ?? 0)) {
+        updateData.stress = nextStress
+      }
     }
 
     if (Object.keys(updateData).length > 0) {
       worldChanges.push(...buildCharacterWorldChanges(campaignId, character, updateData, harmMessages.join('; ') || 'Scene resolution'))
 
-      await tx.character.update({
+      const saved = await tx.character.update({
         where: { id: character.id },
         data: updateData
       })
+      if (left > 0) Object.assign(character, saved)
 
       // #476: a dead PC must stop being a faction's leader of record.
       //

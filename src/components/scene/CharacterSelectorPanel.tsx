@@ -7,6 +7,7 @@
 'use client'
 
 import Link from 'next/link'
+import { parseHarmState } from '@/lib/game/harm'
 import { Select } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { MapPin, UserPlus } from 'lucide-react'
@@ -57,6 +58,8 @@ export function CharacterSelectorPanel({
     )
   }
 
+  const { conditions } = parseHarmState(selectedCharacter?.conditions)
+
   return (
     <div className="rounded-lg border border-myth-border bg-myth-surface p-5">
       <h3 className="text-sm font-medium uppercase tracking-wide text-myth-ink-faint mb-3">{userCharacters.length > 1 ? 'Playing as' : 'Your character'}</h3>
@@ -77,7 +80,6 @@ export function CharacterSelectorPanel({
           <div className="flex items-start justify-between gap-2">
             <div className="flex-1">
               <h4 className="font-display text-myth-ink text-lg">{selectedCharacter.name}</h4>
-              <p className="text-sm text-myth-ink-muted">{selectedCharacter.concept}</p>
             </div>
             <Button
               size="sm"
@@ -92,17 +94,16 @@ export function CharacterSelectorPanel({
               <MapPin className="mr-1 inline h-3.5 w-3.5 align-[-0.15em]" />{selectedCharacter.currentLocation}
             </p>
           )}
-          {Array.isArray(selectedCharacter.conditions) &&
-            selectedCharacter.conditions.length > 0 && (
+          {conditions.length > 0 && (
               <div className="mt-3">
                 <p className="text-xs text-myth-ink-faint mb-1">Conditions:</p>
                 <div className="flex flex-wrap gap-1">
-                  {selectedCharacter.conditions.map((cond: string, i: number) => (
+                  {conditions.map((condition) => (
                     <span
-                      key={i}
+                      key={condition.id}
                       className="px-2 py-1 bg-myth-danger/10 text-myth-danger rounded text-xs"
                     >
-                      {cond}
+                      {condition.name}
                     </span>
                   ))}
                 </div>

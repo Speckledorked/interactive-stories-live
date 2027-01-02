@@ -22,7 +22,7 @@ vi.mock('next/link', () => ({
 const props = {
   selectedCharacterId: '',
   onSelectCharacter: vi.fn(),
-  selectedCharacter: null,
+  selectedCharacter: null as any,
   onShowSnapshot: vi.fn(),
   campaignId: 'camp1',
 }
@@ -57,5 +57,11 @@ describe('CharacterSelectorPanel with characters', () => {
     )
     expect(screen.getByText('Your character')).toBeTruthy()
     expect(screen.queryByText(/create a character/i)).toBeNull()
+  })
+
+  it('names the conditions they are under, in the shape they are saved in (#664)', () => {
+    const vale = { id: 'c1', name: 'Vale', conditions: { conditions: [{ id: 'bleeding', name: 'Bleeding', category: 'Physical', description: '' }] } }
+    render(<CharacterSelectorPanel {...props} userCharacters={[vale]} selectedCharacterId="c1" selectedCharacter={vale} />)
+    expect(screen.getByText('Bleeding')).toBeTruthy()
   })
 })

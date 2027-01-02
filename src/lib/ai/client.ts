@@ -303,6 +303,8 @@ export interface AIGMRequest {
   // Character.advancementTier. The sheet showed a rank derived from no data.
   advancement_track?: {
     tiers: Array<{ key: string; label: string; description?: string }>
+    /** What a rank here cannot be held without one of (rankNeeds.ts). */
+    takes?: string[]
   } | null
   player_actions: Array<{
     /** Which action this is, so that only what was narrated is marked as

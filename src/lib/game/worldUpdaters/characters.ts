@@ -42,7 +42,7 @@ import {
 import { addInjury, injuryFrom, LOSSES, MAIMING_HARM } from '../injuries'
 import { resolveArmorValue, type CharacterInventory } from '../inventory'
 import { parseKnowledgeState, addKnownConcept, removeKnownConcept } from '../knowledge'
-import { applyCapabilityChanges } from '../capabilities'
+import { applyCapabilityChanges, domainsHeld } from '../capabilities'
 import { sceneWorldChange } from './sceneWorldEvents'
 import { feel, importanceForRegard, regard, regardMap, type RegardMap } from '../regard'
 import type { WorldChange } from '../tick/types'
@@ -68,7 +68,7 @@ import { classifyStressEvents, decideStressDrift, StressSignal } from '../stress
 import type { ActionMechanics } from '../resolution'
 import { recordStateMutation } from '../stateMutation'
 import { asJson, dataOf, type Consequences, type Inventory, type Resources } from '../characterData'
-import { resolveTierKey, tierProgress, type AdvancementTrack } from '../advancementTrack'
+import { rankLacks, rankTakesLabels, resolveTierKey, tierProgress, type AdvancementTrack } from '../advancementTrack'
 
 type Db = Prisma.TransactionClient
 export type PcChange = NonNullable<WorldUpdates['pc_changes']>[number]
@@ -702,7 +702,16 @@ export async function applyCharacterChanges(
     if (character.isAlive && pcChange.changes.advancement_tier) {
       const track = await getAdvancementTrack()
       const resolved = resolveTierKey(track, pcChange.changes.advancement_tier)
-      if (resolved && resolved !== character.advancementTier) {
+      const rung = (key: string | null) => track?.tiers.findIndex((t) => t.key === key) ?? -1
+      const rises = resolved !== null && rung(resolved) > rung(character.advancementTier)
+      // A rank that takes a power is not given to somebody who has none.
+      const lacks = rises && rankLacks(track, resolved, []) && rankLacks(track, resolved, await domainsHeld(
+            tx, campaignId, character.id,
+            pcChanges.filter((c) => idOf(c.character_name_or_id) === character.id).flatMap((c) => c.changes.capability_changes ?? [])
+          ))
+      if (lacks) {
+        gateRefusals.push(`${character.name}: that rank takes a power of its own (${rankTakesLabels(track).join(', ')}), and they have none, so no rank change was recorded.`)
+      } else if (resolved && resolved !== character.advancementTier) {
         updateData.advancementTier = resolved
         const before = tierProgress(track, character.advancementTier)
         const after = tierProgress(track, resolved)

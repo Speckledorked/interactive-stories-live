@@ -10,7 +10,7 @@ import { addCards, loadArchetypes, waitForCards } from '@/lib/clientArchetypes'
 import { foldStats, gatherStats, statLabelFor, StatKey } from '@/lib/game/statLabels'
 import { IconButton } from '@/components/ui/icon-button'
 import { archetypeLoadout, type ArchetypeCard } from '@/lib/game/archetypeLoadout'
-import { isBeforeRanks, NO_RANK, parseAdvancementTrack, startingTierKey, UNPLACED_TIER_LABEL } from '@/lib/game/advancementTrack'
+import { isBeforeRanks, NO_RANK, parseAdvancementTrack, rankLacks, rankless, rankNeedsText, startingTierKey, UNPLACED_TIER_LABEL } from '@/lib/game/advancementTrack'
 import { CONSEQUENCE_LABELS } from '@/lib/game/consequenceLabels'
 import { Textarea } from '@/components/ui/textarea'
 import { Select } from '@/components/ui/select'
@@ -534,11 +534,13 @@ export default function EnhancedCreateCharacterForm({
   }
 
   // Matches what the server does when no rank is chosen.
-  const usualTier =
-    startingTierKey(track, {
-      outsider: formData.originFamiliarity === 'OUTSIDER',
-      hasPowers: startingCapabilityIds.length > 0,
-    }) ?? NO_RANK
+  const chosenDomains = pickableCapabilities.filter((c) => startingCapabilityIds.includes(c.id)).map((c) => c.domain)
+  const beginnerTier = startingTierKey(track, {
+    outsider: formData.originFamiliarity === 'OUTSIDER',
+    hasPowers: startingCapabilityIds.length > 0,
+  })
+  const usualTier = (rankLacks(track, beginnerTier, chosenDomains) ? rankless(track) : beginnerTier) ?? NO_RANK
+  const tierLacks = rankLacks(track, startingTierKeyChoice || usualTier, chosenDomains)
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
@@ -763,6 +765,7 @@ export default function EnhancedCreateCharacterForm({
                     <p className="text-xs text-myth-ink-muted mt-1">
                       An established character can begin higher up this world&apos;s ladder — the story will treat that standing as real, and so will everyone in it.
                     </p>
+                    {tierLacks && <p role="status" className="mt-1 text-xs text-myth-warn">{rankNeedsText(track)}</p>}
                   </>
                 )}
 

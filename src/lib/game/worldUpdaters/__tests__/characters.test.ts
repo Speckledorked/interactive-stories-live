@@ -591,6 +591,23 @@ describe('applyCharacterChanges — WorldChange emission (#175)', () => {
     ], roster, npcRoster, noTheme, noTrack, true)
     expect(result.worldChanges).toEqual([])
   })
+
+  // #667: these were changed in place, so before and after were one object.
+  const owned = () => character({
+    inventory: { items: [{ id: 'rope', name: 'Rope', quantity: 1 }] }, resources: { gold: 10, contacts: [] },
+    consequences: { enemies: [{ text: 'The Iron Company', status: 'active' }] },
+  })
+  it.each([
+    ['money', { resource_changes: { gold_delta: 5 } }, 'resources', '10 gold, 0 contacts', '15 gold, 0 contacts', false],
+    ['belongings', { inventory_changes: { items_add: [{ id: 'rope', name: 'Rope', quantity: 2 }] } }, 'inventory', '1 items', '3 items', false],
+    ['an enemy made', { consequences_add: [{ type: 'enemy', description: 'The Duke' }] }, 'consequences', '1 enemies, 0 threats', '2 enemies, 0 threats', true],
+    ['an enemy dropped', { consequences_remove: ['The Iron Company'] }, 'consequences', '1 enemies, 0 threats', '0 enemies, 0 threats', true],
+  ])('records %s, and leaves coins and belongings out of the chronicle', async (_what, changes, field, previousValue, newValue, significant) => {
+    const { worldChanges } = await applyCharacterChanges(tx as any, 'camp1', 1, [
+      { character_name_or_id: 'char1', changes } as PcChange,
+    ], [owned()], npcRoster, noTheme, noTrack, true)
+    expect(worldChanges).toMatchObject([{ field, previousValue, newValue, significant }])
+  })
 })
 
 describe('applyCharacterChanges — corruption', () => {

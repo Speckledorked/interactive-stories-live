@@ -56,7 +56,7 @@ import { applyConditionTemplate, stabilizeCharacter } from '../harm'
 import { applyGrantBudget, rarityPoints } from '../itemValue'
 import { itemIndex, settleLosses, SLOTS, type Equipment, type Slot } from '../possessions'
 import { clampGoldDelta, applyGoldDelta, spendGold } from '../economy'
-import { normalizeConsequenceList, addRecord, retireAt } from '../consequenceRecords'
+import { activeTexts, normalizeConsequenceList, addRecord, retireAt } from '../consequenceRecords'
 import { appendBoundedProse, MAX_CHARACTER_DESCRIPTION_CHARS } from '../textAppend'
 import {
   applyCorruptionMarks,
@@ -67,7 +67,7 @@ import {
 import { classifyStressEvents, decideStressDrift, StressSignal } from '../stress'
 import type { ActionMechanics } from '../resolution'
 import { recordStateMutation } from '../stateMutation'
-import { asJson, dataOf, type Consequences, type Resources } from '../characterData'
+import { asJson, dataOf, type Consequences, type Inventory, type Resources } from '../characterData'
 import { resolveTierKey, tierProgress, type AdvancementTrack } from '../advancementTrack'
 
 type Db = Prisma.TransactionClient
@@ -185,9 +185,11 @@ function buildCharacterWorldChanges(
     field: string,
     previousValue: string | number,
     newValue: string | number,
-    importance: 'NORMAL' | 'MAJOR' = 'NORMAL'
+    importance: 'NORMAL' | 'MAJOR' = 'NORMAL',
+    // Coins and belongings come and go every scene: kept, but not chronicled.
+    significant = true
   ) => {
-    changes.push(sceneWorldChange(campaignId, 'CHARACTER', character.id, character.name, field, previousValue, newValue, reason, importance))
+    changes.push({ ...sceneWorldChange(campaignId, 'CHARACTER', character.id, character.name, field, previousValue, newValue, reason, importance), significant })
   }
 
   if ('currentLocation' in updateData) {
@@ -217,7 +219,7 @@ function buildCharacterWorldChanges(
   }
   if ('consequences' in updateData) {
     const summarize = (c: Consequences | null) =>
-      `${(c?.enemies || []).length} enemies, ${(c?.longTermThreats || []).length} threats`
+      `${activeTexts(c?.enemies).length} enemies, ${activeTexts(c?.longTermThreats).length} threats`
     const prior = summarize(dataOf(character, 'consequences'))
     const next = summarize(dataOf(updateData, 'consequences'))
     if (prior !== next) push('consequences', prior, next)
@@ -235,15 +237,16 @@ function buildCharacterWorldChanges(
     if (prior !== next) push('equipment', prior, next)
   }
   if ('inventory' in updateData) {
-    const priorCount = dataOf(character, 'inventory')?.items?.length ?? 0
-    const nextCount = dataOf(updateData, 'inventory')?.items?.length ?? 0
-    if (priorCount !== nextCount) push('inventory', `${priorCount} items`, `${nextCount} items`)
+    const count = (inventory: Inventory | null) => (inventory?.items ?? []).reduce((sum, item) => sum + (item.quantity ?? 1), 0)
+    const prior = count(dataOf(character, 'inventory'))
+    const next = count(dataOf(updateData, 'inventory'))
+    if (prior !== next) push('inventory', `${prior} items`, `${next} items`, 'NORMAL', false)
   }
   if ('resources' in updateData) {
     const summarize = (r: Resources | null) => `${r?.gold ?? 0} gold, ${(r?.contacts || []).length} contacts`
     const prior = summarize(dataOf(character, 'resources'))
     const next = summarize(dataOf(updateData, 'resources'))
-    if (prior !== next) push('resources', prior, next)
+    if (prior !== next) push('resources', prior, next, 'NORMAL', false)
   }
 
   return changes
@@ -760,7 +763,7 @@ export async function applyCharacterChanges(
 
     // Phase 14: Process relationship changes
     if (pcChange.changes.relationship_changes && pcChange.changes.relationship_changes.length > 0) {
-      const currentRelationships = regardMap(character.relationships)
+      const currentRelationships: RegardMap = { ...regardMap(character.relationships) }
       let anyRelationshipApplied = false
 
       for (const relChange of pcChange.changes.relationship_changes) {
@@ -863,7 +866,7 @@ export async function applyCharacterChanges(
 
     // Phase 14: Process consequence changes
     if (pcChange.changes.consequences_add || pcChange.changes.consequences_remove) {
-      const currentConsequences: Consequences = dataOf(character, 'consequences') || {
+      const currentConsequences: Consequences = structuredClone(dataOf(character, 'consequences')) || {
         debts: [],
         enemies: [],
         longTermThreats: []
@@ -994,7 +997,7 @@ export async function applyCharacterChanges(
 
     // Process inventory changes
     if (pcChange.changes.inventory_changes) {
-      const inventory = dataOf(character, 'inventory')
+      const inventory = structuredClone(dataOf(character, 'inventory'))
       const currentInventory = { ...inventory, items: inventory?.items ?? [] }
       const invChange = pcChange.changes.inventory_changes
 
@@ -1081,7 +1084,7 @@ export async function applyCharacterChanges(
 
     // Process resource changes
     if (pcChange.changes.resource_changes) {
-      const currentResources: Resources = dataOf(character, 'resources') || { gold: 0, contacts: [] }
+      const currentResources: Resources = structuredClone(dataOf(character, 'resources')) || { gold: 0, contacts: [] }
       const resChange = pcChange.changes.resource_changes
 
       // Gold changes — clamped to a sane magnitude (see economy.ts) before

@@ -49,6 +49,17 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'one-refusal-once',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'Settling a favor is felt once',
+    gist: 'When a scene already showed how somebody took it, paying back or refusing a favor no longer moves them a second time.',
+    body: [
+      'Turn somebody down in a scene and they hold it against you once, not twice. The same goes for the good will you earn by paying them back.',
+      'The world also keeps track of the enemies you make and lose along the way.',
+    ],
+  },
+  {
     id: 'what-you-wrote-is-what-goes',
     version: '1.4',
     date: '2027-01-02',

@@ -14,12 +14,13 @@
 // sources (a compressed digest vs. a raw recent-events fetch) — neither of
 // those is duplicated logic, so neither lives here.
 
-import type { FactionLawKind } from '@prisma/client'
+import type { Clock, Faction, Location, NPC, Prisma, Quest } from '@prisma/client'
 import { LAWS } from '@/lib/game/laws'
-import { courtForPrompt } from './factionRuleForPrompt'
+import { dataOf } from '@/lib/game/characterData'
+import { courtForPrompt, RULE_FOR_PROMPT } from './factionRuleForPrompt'
 import { describeFeelings } from '@/lib/game/regard'
 import { capForPrompt } from './contextManager'
-import { describeArmies } from './armiesForPrompt'
+import { describeArmies, WAR_ARMIES_FOR_PROMPT } from './armiesForPrompt'
 import type { PlacesForPrompt } from './placesForPrompt'
 import { describeStat, describeThreatLevel, describeWarMomentum } from './qualitativeStats'
 import { summarizeCapabilities } from '@/lib/game/capabilities'
@@ -27,8 +28,8 @@ import { parseKnowledgeState } from '@/lib/game/knowledge'
 import { simTurn, turnsElapsed, type SimTurn } from '@/lib/game/turnClock'
 import { inventoryValue, describeWealth } from '@/lib/game/itemValue'
 import { summarizeDebts } from '@/lib/game/debts'
-import { promisedForPrompt } from '@/lib/game/npcPledges'
-import { describePledges } from '@/lib/game/pledges'
+import { NPC_PLEDGE_SELECT, promisedForPrompt } from '@/lib/game/npcPledges'
+import { describePledges, PLEDGE_SELECT } from '@/lib/game/pledges'
 import type { PledgeNews } from '@/lib/game/pledgeNews'
 import { summarizeStandings } from '@/lib/game/standing'
 import { npcTies, type TieEntry } from '@/lib/game/tieGraph'
@@ -45,6 +46,29 @@ export const MAX_FACTIONS_IN_PROMPT = 10
 export const MAX_LOCATIONS_IN_PROMPT = 12
 export const MAX_CLOCKS_IN_PROMPT = 10
 export const MAX_QUESTS_IN_PROMPT = 8
+
+/** What the summary reads of a character, besides their own row. */
+export const CHARACTER_FOR_PROMPT = {
+  user: { select: { email: true } },
+  // Knowledge-relative sheet: what each character knows exists / can do. The
+  // prompt gates narration on this per character.
+  capabilities: { include: { capability: true } },
+  // Open favors are leverage the narrator can play with. Bounded, latest
+  // first: a debt-heavy campaign once grew the prompt without limit (#221).
+  debts: { where: { status: 'OUTSTANDING' }, orderBy: { createdAt: 'desc' }, take: 20 },
+  pledges: { where: { status: { in: ['OPEN', 'BROKEN', 'FAILED'] } }, orderBy: { createdAt: 'desc' }, take: 40, select: PLEDGE_SELECT },
+  promisedTo: { where: { status: { in: ['OPEN', 'BROKEN'] } }, orderBy: { createdAt: 'desc' }, take: 20, select: NPC_PLEDGE_SELECT },
+  factionStandings: { include: { faction: { select: { name: true, isActive: true, isDiscovered: true } } } },
+} satisfies Prisma.CharacterInclude
+type CharacterForPrompt = Prisma.CharacterGetPayload<{ include: typeof CHARACTER_FOR_PROMPT }>
+
+export const WAR_FOR_PROMPT = {
+  participants: { include: { faction: { select: { id: true, isDiscovered: true } } } },
+  armies: WAR_ARMIES_FOR_PROMPT,
+} satisfies Prisma.WarInclude
+type WarForPrompt = Prisma.WarGetPayload<{ include: typeof WAR_FOR_PROMPT }>
+
+type FactionForPrompt = Prisma.FactionGetPayload<{ include: typeof RULE_FOR_PROMPT }>
 
 /**
  * Phase 9 NPC society: resolve an NPC's tie edges into AI-facing lines, naming
@@ -89,7 +113,7 @@ function lastProgressBeat(progressLog: string | null): string | null {
 }
 
 export function mapCharactersForPrompt(
-  characters: any[],
+  characters: CharacterForPrompt[],
   witnessByCharacterId?: Map<string, GroupedWitness>,
   // Living people the party has met. Anyone else's feelings stay unsaid.
   npcNameById: ReadonlyMap<string, string> = new Map(),
@@ -112,7 +136,7 @@ export function mapCharactersForPrompt(
     appearance: c.appearance,
     personality: c.personality,
     // By this world's own names, so the story never uses the engine's.
-    stats: nameStats(c.stats, statLabels),
+    stats: nameStats(dataOf(c, 'stats'), statLabels),
     backstory: c.backstory,
     goals: c.goals,
     location: c.currentLocation,
@@ -124,10 +148,10 @@ export function mapCharactersForPrompt(
     inventory: c.inventory,
     equipment: c.equipment,
     resources: c.resources,
-    relationships: c.relationships,
+    relationships: dataOf(c, 'relationships'),
     // Keyed by database id above, which nobody reading prose can use.
     feelings: describeFeelings(c.relationships, npcNameById),
-    consequences: c.consequences,
+    consequences: dataOf(c, 'consequences'),
     // Knowledge-relative sheet: qualitative bands + known-domains only —
     // raw proficiency numbers never reach a prompt (fog of war inward).
     origin_familiarity: c.originFamiliarity,
@@ -146,7 +170,7 @@ export function mapCharactersForPrompt(
     // same discipline capabilities and corruption already follow — it
     // tells the narrator whether these are people who can buy their way
     // out of trouble without handing them a price list.
-    carried_wealth: describeWealth(inventoryValue(((c.inventory as any)?.items) || [])),
+    carried_wealth: describeWealth(inventoryValue(dataOf(c, 'inventory')?.items || [])),
     // Social position with discovered active factions, qualitatively.
     standings: summarizeStandings(c.factionStandings),
     // Information Latency (#101): this character's OWN knowledge of
@@ -167,7 +191,7 @@ export function mapCharactersForPrompt(
  * is already capForPrompt'd by the caller (which also logs its length
  * against the uncapped roster), so this is the field shape only.
  */
-export function mapNpcsForPrompt(discoveredNpcs: any[], discoveredNpcNameById: Map<string, string>, npcWitnessByNpcId?: Map<string, GroupedWitness>, withFeelings?: ReadonlySet<string>) {
+export function mapNpcsForPrompt(discoveredNpcs: NPC[], discoveredNpcNameById: Map<string, string>, npcWitnessByNpcId?: Map<string, GroupedWitness>, withFeelings?: ReadonlySet<string>) {
   return discoveredNpcs.map(n => ({
     id: n.id,
     name: n.name,
@@ -211,7 +235,7 @@ export function mapNpcsForPrompt(discoveredNpcs: any[], discoveredNpcNameById: M
  * as something no player could know in-fiction. `discoveredFactions` is
  * already capForPrompt'd by the caller, same reasoning as mapNpcsForPrompt.
  */
-export function mapFactionsForPrompt(discoveredFactions: any[], turn: number) {
+export function mapFactionsForPrompt(discoveredFactions: FactionForPrompt[], turn: number) {
   return discoveredFactions.map(f => ({
     id: f.id,
     name: f.name,
@@ -223,7 +247,7 @@ export function mapFactionsForPrompt(discoveredFactions: any[], turn: number) {
     // World Sim Phase 6: set only when a player character leads this
     // faction — see the PLAYER-LED FACTIONS prompt instruction.
     leader_character_id: f.leaderCharacterId,
-    laws: (f.laws ?? []).map((l: { kind: FactionLawKind }) => LAWS[l.kind].label),
+    laws: (f.laws ?? []).map((l) => LAWS[l.kind].label),
     ...(f.leaderCharacterId ? courtForPrompt(f, turn) : {}),
   }))
 }
@@ -232,9 +256,9 @@ export function mapFactionsForPrompt(discoveredFactions: any[], turn: number) {
  * capForPrompt: contested locations are the ones actually worth narrating
  * in a crowded world — kept preferentially if there's an excess.
  */
-export function mapLocationsForPrompt(locations: any[], discoveredFactionIds: Set<string>, places: PlacesForPrompt) {
+export function mapLocationsForPrompt(locations: Location[], discoveredFactionIds: Set<string>, places: PlacesForPrompt) {
   // Where the party stands always makes the list, then places in trouble.
-  const matters = (l: any) => (places.here.has(l.id) ? 4 : 0) + (l.isContested ? 2 : 0) + (l.conditionScore < 50 ? 1 : 0) - (l.world ? 1 : 0)
+  const matters = (l: Location) => (places.here.has(l.id) ? 4 : 0) + (l.isContested ? 2 : 0) + (l.conditionScore < 50 ? 1 : 0) - (l.world ? 1 : 0)
   return capForPrompt(locations, MAX_LOCATIONS_IN_PROMPT, matters).map(l => ({
     name: l.name,
     description: l.description || '',
@@ -263,7 +287,7 @@ export function mapLocationsForPrompt(locations: any[], discoveredFactionIds: Se
  * capForPrompt: clocks closest to firing are the most narratively urgent —
  * kept preferentially if there's an excess.
  */
-export function mapClocksForPrompt(clocks: any[]) {
+export function mapClocksForPrompt(clocks: Clock[]) {
   return capForPrompt(clocks, MAX_CLOCKS_IN_PROMPT, cl => cl.maxTicks > 0 ? cl.currentTicks / cl.maxTicks : 0).map(cl => ({
     id: cl.id,
     name: cl.name,
@@ -281,7 +305,7 @@ export function mapClocksForPrompt(clocks: any[]) {
  * asymmetry predates this refactor and is preserved by leaving the capping
  * decision to each call site rather than baking one choice in here.
  */
-export function mapQuestsForPrompt(quests: any[]) {
+export function mapQuestsForPrompt(quests: Quest[]) {
   return quests.map(q => ({
     name: q.name,
     description: q.description,
@@ -300,8 +324,8 @@ export function mapQuestsForPrompt(quests: any[]) {
  * hidden faction joining a known war doesn't get outed by it.
  */
 export function mapWarsForPrompt(
-  activeWars: any[],
-  allFactions: any[],
+  activeWars: WarForPrompt[],
+  allFactions: Pick<Faction, 'id' | 'name'>[],
   discoveredFactionIds: Set<string>,
   // #437: the SIMULATION turn. War.startedTurn is stamped by warTick on the
   // sim clock (`startedTurn: ctx.turnNumber`), and this used to subtract it
@@ -316,9 +340,9 @@ export function mapWarsForPrompt(
   return activeWars
     .filter(w => discoveredFactionIds.has(w.attackerFactionId) && discoveredFactionIds.has(w.defenderFactionId))
     .map(w => {
-      const discoveredParticipants = w.participants.filter((p: any) => p.faction.isDiscovered)
-      const attackerAllies = discoveredParticipants.filter((p: any) => p.side === 'ATTACKER' && p.factionId !== w.attackerFactionId).length
-      const defenderAllies = discoveredParticipants.filter((p: any) => p.side === 'DEFENDER' && p.factionId !== w.defenderFactionId).length
+      const discoveredParticipants = w.participants.filter((p) => p.faction.isDiscovered)
+      const attackerAllies = discoveredParticipants.filter((p) => p.side === 'ATTACKER' && p.factionId !== w.attackerFactionId).length
+      const defenderAllies = discoveredParticipants.filter((p) => p.side === 'DEFENDER' && p.factionId !== w.defenderFactionId).length
       return {
         name: w.name,
         attacker: allFactions.find(f => f.id === w.attackerFactionId)?.name || 'Unknown',

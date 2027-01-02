@@ -2,6 +2,7 @@
 // Start a new scene (creates scene intro using AI)
 // POST /api/campaigns/:id/start-scene
 
+import { roster } from '@/lib/game/party'
 import { played } from '@/lib/game/present'
 import { refuseWhileResting } from '@/lib/api/resting'
 import { NextRequest, NextResponse } from 'next/server'
@@ -84,7 +85,7 @@ export async function POST(
       })
 
       for (const scene of activeScenes) {
-        const sceneParticipants = (scene.participants as any)?.characterIds || []
+        const sceneParticipants = roster(scene).characterIds || []
         const overlap = characterIds.filter((id: string) => sceneParticipants.includes(id))
         if (overlap.length > 0) {
           return NextResponse.json<ErrorResponse>(
@@ -129,7 +130,7 @@ export async function POST(
     // clicked "start scene" — "reached their first scene" is what this
     // stage means for each of them. Falls back to the requester when the
     // scene opened with no fixed participants yet.
-    const participantUserIds: string[] = (newScene.participants as any)?.userIds || []
+    const participantUserIds: string[] = roster(newScene).userIds || []
     const scenesStartedFor = participantUserIds.length > 0 ? participantUserIds : [user.userId]
     await Promise.all(
       scenesStartedFor.map(uid =>

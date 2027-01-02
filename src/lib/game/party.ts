@@ -22,9 +22,9 @@ interface PartyScene {
   playerActions?: { userId: string; exchangeNumber: number | null }[]
 }
 
-interface Roster { characterIds?: string[]; scoped?: boolean }
+interface Roster { characterIds?: string[]; userIds?: string[]; scoped?: boolean }
 
-export const roster = (scene: PartyScene) => (scene.participants ?? {}) as Roster
+export const roster = (scene: { participants?: unknown }) => (scene.participants ?? {}) as Roster
 
 // Whether `characterId` may act in `scene` — participants is null for a
 // genuinely open scene (anyone can act; membership grows dynamically as

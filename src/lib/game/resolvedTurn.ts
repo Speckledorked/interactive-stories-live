@@ -16,6 +16,8 @@ import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import type { AppliedWorldUpdates } from './stateUpdater'
 import type { ActionMechanics } from './resolution'
+import type { AdherenceResult } from './outcomeAdherence'
+import type { AIGMResponse } from '@/lib/contract/narration'
 import type { MoveVarietyResult } from './moveVariety'
 import type { WorldStateSnapshot } from './world-state-tracker'
 
@@ -29,8 +31,8 @@ export class TurnAlreadySaved extends Error {
 
 /** What a turn told and did. Kept as JSON until its follow-ups are done. */
 export interface TurnStory {
-  /** The narrator's answer, as it was applied. */
-  response: any
+  /** The narrator's answer, as it was applied, and how well it kept to the dice. */
+  response: AIGMResponse & { _outcomeAdherence?: AdherenceResult }
   applied: AppliedWorldUpdates
   /** The world before, to show what changed. */
   before: WorldStateSnapshot

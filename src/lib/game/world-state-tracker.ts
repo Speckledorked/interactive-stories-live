@@ -1,6 +1,7 @@
 // src/lib/game/world-state-tracker.ts
 // Tracks world state changes made by the AI for transparency
 
+import { asJson, dataOf } from './characterData'
 import { prisma } from '@/lib/prisma'
 import type { WorldStateChange } from '@/components/scene/AITransparencyPanel'
 import { NotificationService } from '@/lib/notifications/notification-service'
@@ -9,11 +10,13 @@ import type { AdherenceResult } from './outcomeAdherence'
 import type { MoveVarietyResult } from './moveVariety'
 import { statLabelFor, type StatKey, type StoredStatLabels } from './statLabels'
 
+type CampaignEntities = Awaited<ReturnType<typeof fetchCampaignEntities>>
+
 export interface WorldStateSnapshot {
-  npcs: Record<string, any>
-  factions: Record<string, any>
-  clocks: Record<string, any>
-  characters: Record<string, any>
+  npcs: Record<string, CampaignEntities['npcs'][number]>
+  factions: Record<string, CampaignEntities['factions'][number]>
+  clocks: Record<string, CampaignEntities['clocks'][number]>
+  characters: Record<string, CampaignEntities['characters'][number]>
   /** Categories whose read hit ENTITY_READ_CAP — see fetchCampaignEntities. */
   truncated?: Partial<Record<'npcs' | 'factions' | 'clocks' | 'characters', boolean>>
 }
@@ -251,8 +254,8 @@ export async function detectWorldStateChanges(
       const characterChanges: string[] = []
 
       // Check stats
-      const beforeStats = before.stats as Record<string, number> || {}
-      const afterStats = character.stats as Record<string, number> || {}
+      const beforeStats = dataOf(before, 'stats') ?? {}
+      const afterStats = dataOf(character, 'stats') ?? {}
 
       for (const [stat, value] of Object.entries(afterStats)) {
         if (beforeStats[stat] !== value) {
@@ -264,8 +267,8 @@ export async function detectWorldStateChanges(
       }
 
       // Check perks
-      const beforePerks = (before.perks as any[]) || []
-      const afterPerks = (character.perks as any[]) || []
+      const beforePerks = dataOf(before, 'perks') ?? []
+      const afterPerks = dataOf(character, 'perks') ?? []
 
       if (afterPerks.length > beforePerks.length) {
         const newPerks = afterPerks.slice(beforePerks.length)
@@ -282,8 +285,8 @@ export async function detectWorldStateChanges(
       }
 
       // Check consequences
-      const beforeCons = (before.consequences as any) || {}
-      const afterCons = (character.consequences as any) || {}
+      const beforeCons = dataOf(before, 'consequences') ?? {}
+      const afterCons = dataOf(character, 'consequences') ?? {}
 
       // activeTexts on both sides: entries are ConsequenceRecords, so
       // joining them raw printed "new enemy: [object Object]" in the panel.
@@ -300,7 +303,7 @@ export async function detectWorldStateChanges(
         }
       }
 
-      const promisesBefore = new Map((before.pledges ?? []).map((p: { id: string; status: string }) => [p.id, p.status]))
+      const promisesBefore = new Map((before.pledges ?? []).map((p) => [p.id, p.status]))
       for (const pledge of character.pledges ?? []) {
         if (promisesBefore.get(pledge.id) === pledge.status) continue
         const what = { OPEN: 'new promise', KEPT: 'promise kept', BROKEN: 'promise broken', RELEASED: 'promise let go', FAILED: 'promise could not be kept' }[pledge.status]
@@ -341,11 +344,11 @@ export async function storeWorldStateChanges(
   await prisma.scene.update({
     where: { id: sceneId },
     data: {
-      consequences: {
+      consequences: asJson({
         worldStateChanges: changes,
         ...(outcomeAdherence ? { outcomeAdherence } : {}),
         ...(moveVariety ? { moveVariety } : {})
-      } as any
+      })
     }
   })
 }

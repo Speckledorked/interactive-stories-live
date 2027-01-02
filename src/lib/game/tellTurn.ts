@@ -29,6 +29,8 @@ import { claimTurn, keepStory, type SavedTurn, type TurnStory } from './resolved
 import { comeRound } from './sceneCast'
 import { ensureCaughtCosts } from './standing'
 import { applyWorldUpdates, summarizeWorldUpdates, type AppliedWorldUpdates } from './stateUpdater'
+import { asJson } from './characterData'
+import { sceneTurn } from './turnClock'
 import { elapsedInGameHours, resolveWorldTurnHours } from './tick/pacing'
 import { hoursTravelled, whereTheyStand } from './travelTime'
 import { isFirstSceneExchange } from './turnFollowUps'
@@ -91,7 +93,7 @@ async function prepare({ campaignId, sceneId, scene, isSceneEnding }: TurnToTell
     throw new Error('WorldMeta not found')
   }
 
-  const currentTurn = (worldMeta as any).currentTurnNumber
+  const currentTurn = sceneTurn(worldMeta.currentTurnNumber)
 
   // Every campaign created before the in-fiction calendar existed has a
   // null calendarConfig — lazily backfilled here (the sole WorldMeta/turn
@@ -159,12 +161,12 @@ async function holdToTheRules({ campaignId, scene }: TurnToTell, aiRequest: AIGM
     .filter(m => m.corruptionSurgeBonus > 0)
     .map(m => ({ characterId: m.characterId, characterName: m.characterName }))
   if (surgedCharacters.length > 0) {
-    ensureSurgeCorruptionChanges(aiResponse.world_updates as any, surgedCharacters)
+    ensureSurgeCorruptionChanges(aiResponse.world_updates, surgedCharacters)
     console.log(`😈 Corruption surge invoked by: ${surgedCharacters.map(c => c.characterName).join(', ')}`)
   }
 
   ensureCaughtCosts(
-    aiResponse.world_updates as any,
+    aiResponse.world_updates,
     (aiRequest.action_mechanics || []).flatMap((m) =>
       m.lawBroken && m.outcome === 'miss' ? [{ characterId: m.characterId, characterName: m.characterName, lawOf: m.lawBroken }] : []
     )
@@ -274,7 +276,7 @@ async function save(
       data: {
         sceneResolutionText: [...existingResolutions, aiResponse.scene_text].join('\n\n---\n\n'),
         status: (over ? 'RESOLVED' : 'AWAITING_ACTIONS') as SceneStatus,
-        progressState: progress ? (progress.progressState as any) : undefined,
+        progressState: progress ? asJson(progress.progressState) : undefined,
       }
     })
 

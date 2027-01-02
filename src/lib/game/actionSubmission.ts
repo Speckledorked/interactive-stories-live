@@ -10,6 +10,7 @@
 // effects, and deciding whether the whole party has now acted — and if
 // so, enqueueing resolution instead of just updating who's still waited on.
 
+import { asJson } from './characterData'
 import { sceneCast } from './sceneCast'
 import { waitsFor } from './party'
 import { prisma } from '@/lib/prisma'
@@ -52,7 +53,7 @@ export async function submitPlayerAction(
       const liveScene = attempt === 0 ? scene : await prisma.scene.findUnique({ where: { id: sceneId } })
       if (!liveScene) break
 
-      const liveParticipants = (liveScene.participants as any) || { characterIds: [], userIds: [], scoped: false }
+      const liveParticipants: SceneParticipants = (liveScene.participants as SceneParticipants | null) || { characterIds: [], userIds: [], scoped: false }
       if (!liveParticipants.characterIds.includes(characterId)) {
         liveParticipants.characterIds.push(characterId)
       }
@@ -62,7 +63,7 @@ export async function submitPlayerAction(
 
       const result = await prisma.scene.updateMany({
         where: { id: sceneId, updatedAt: liveScene.updatedAt },
-        data: { participants: liveParticipants }
+        data: { participants: asJson(liveParticipants) }
       })
 
       if (result.count > 0) {

@@ -2,6 +2,7 @@
 // Organic, story-driven character advancement system
 // NO manual level-ups or player-facing menus
 
+import { dataOf } from './characterData'
 import { Character } from '@prisma/client'
 import { ARC_LENGTH_TURNS, slugifyCapabilityKey } from './capabilities'
 import { boundAdvancementEntries } from './textAppend'
@@ -183,7 +184,7 @@ export type GrantSkipReason = 'duplicate' | 'arc_budget'
  * have poisoned the arc budget above, since the budget counts log entries.
  */
 export interface AppliedGrowth {
-  updatedStats: any
+  updatedStats: Record<string, number>
   updatedPerks: Perk[]
   updatedMoves: Move[]
   grantedPerks: Perk[]
@@ -238,7 +239,7 @@ export interface AdvancementLog {
  * Updates the statUsage JSON field
  */
 export function recordStatUsage(
-  current: any,
+  current: StatUsage | null | undefined,
   statKey: string,
   outcome: 'success' | 'mixed' | 'failure'
 ): StatUsage {
@@ -286,7 +287,7 @@ export function computeOrganicGrowth(
     newMoves: []
   }
 
-  const statUsage = (character.statUsage as any as StatUsage) || {}
+  const statUsage = dataOf(character, 'statUsage') || {}
 
   // Check for stat improvements based on usage
   for (const [statKey, usage] of Object.entries(statUsage)) {
@@ -408,9 +409,9 @@ export function applyOrganicGrowth(
   currentTurn: number
 ): AppliedGrowth {
   // Start with current values
-  let stats = character.stats ? { ...(character.stats as any as Record<string, number>) } : {}
-  let perks = character.perks ? [...(character.perks as any as Perk[])] : []
-  let moves = character.moves ? [...(character.moves as any as Move[])] : []
+  let stats = { ...dataOf(character, 'stats') }
+  let perks = [...(dataOf(character, 'perks') ?? [])]
+  let moves = [...(dataOf(character, 'moves') ?? [])]
 
   const grantedPerks: Perk[] = []
   const grantedMoves: Move[] = []
@@ -422,7 +423,7 @@ export function applyOrganicGrowth(
   // #393: the budget grows with what the character has already earned.
   // Validating a post-growth array against the pre-growth invariant is
   // what made every increase unreachable.
-  const priorLog = (character.advancementLog as any as AdvancementLog) || null
+  const priorLog = dataOf(character, 'advancementLog')
   let grantedIncreases = priorLog?.totalStatIncreases ?? 0
 
   for (const statIncrease of instructions.statIncreases) {
@@ -443,7 +444,7 @@ export function applyOrganicGrowth(
 
   // Remaining per-arc budget, read from what actually landed historically
   // (see countGrantsInArc / MAX_PERKS_PER_ARC).
-  const log = (character.advancementLog as any as AdvancementLog) || null
+  const log = dataOf(character, 'advancementLog')
   let perkBudget = Math.max(0, MAX_PERKS_PER_ARC - countGrantsInArc(log, 'perk_gained', currentTurn))
   let moveBudget = Math.max(0, MAX_MOVES_PER_ARC - countGrantsInArc(log, 'move_learned', currentTurn))
 

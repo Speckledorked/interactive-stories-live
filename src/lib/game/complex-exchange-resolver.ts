@@ -3,7 +3,7 @@
 // Handles complex exchanges with multiple simultaneous actions
 
 import { prisma } from '@/lib/prisma'
-import { ExchangeManager, ActionPriority } from './exchange-manager'
+import { ExchangeManager, ActionPriority, type ExchangeAction } from './exchange-manager'
 import type { ActionMechanics } from './resolution'
 import { normalizeEntityName } from './entityResolution'
 
@@ -44,7 +44,7 @@ function containsWholeWord(text: string, word: string): boolean {
 export interface MicroExchange {
   id: string
   priority: ActionPriority
-  actions: any[]
+  actions: ExchangeAction[]
   description: string
   sequenceOrder: number
 }
@@ -54,7 +54,7 @@ export interface MicroExchange {
  */
 export interface ActionConflict {
   type: 'contradictory' | 'simultaneous' | 'sequential'
-  actions: any[]
+  actions: ExchangeAction[]
   resolution: string
   needsGMIntervention: boolean
   // Deterministic precedence — see rankActionsByOutcome below. Character
@@ -214,7 +214,7 @@ export class ComplexExchangeResolver {
     }
 
     // Check for actions targeting the same roster entity (Character or NPC)
-    const targetMap = new Map<string, { entity: ExchangeRosterEntity; actions: any[] }>()
+    const targetMap = new Map<string, { entity: ExchangeRosterEntity; actions: ExchangeAction[] }>()
 
     actions.forEach(action => {
       const targets = this.extractTargets(action.actionText, roster)

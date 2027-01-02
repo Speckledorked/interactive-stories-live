@@ -8,8 +8,10 @@
  * - Managing scale for 100+ scene campaigns
  */
 
+import { dataOf } from '@/lib/game/characterData'
+import { regardMap } from '@/lib/game/regard'
 import { played } from '@/lib/game/present'
-import { PrismaClient, Scene, MemoryImportance } from '@prisma/client';
+import { PrismaClient, Scene, MemoryImportance, type TimelineEvent } from '@prisma/client';
 import { truncateWithEllipsis } from '@/lib/format';
 import { activeTexts } from '@/lib/game/consequenceRecords'
 
@@ -25,7 +27,6 @@ export interface CompressedEvent {
   title: string;
   summary: string;
   importance: 'critical' | 'important' | 'normal';
-  relationshipChanges?: string[];
 }
 
 export interface RelationshipDigest {
@@ -121,7 +122,7 @@ export async function generateCampaignSummary(
   // Extract active threats from consequences
   const activeThreats: string[] = [];
   characters.forEach(char => {
-    const consequences = char.consequences as any;
+    const consequences = dataOf(char, 'consequences');
     // The variable is called activeThreats; it now actually means it.
     // Resolved entries used to keep flowing into context forever.
     activeThreats.push(...activeTexts(consequences?.enemies));
@@ -182,7 +183,7 @@ export function classifySceneImportance(
  */
 async function extractImportantMoments(
   scenes: Scene[],
-  timeline: any[],
+  timeline: Pick<TimelineEvent, 'turnNumber' | 'visibility'>[],
   memoryImportanceBySceneId: Map<string, MemoryImportance> = new Map()
 ): Promise<CompressedEvent[]> {
   const importantMoments: CompressedEvent[] = [];
@@ -205,8 +206,7 @@ async function extractImportantMoments(
         // fallback below was the only branch that ever ran.
         title: `Scene ${scene.sceneNumber}`,
         summary: summarizeSceneText(scene.sceneResolutionText || ''),
-        importance,
-        relationshipChanges: extractRelationshipChangesFromScene(scene)
+        importance
       });
     }
   }
@@ -238,22 +238,6 @@ function summarizeSceneText(text: string): string {
   }
 
   return truncateWithEllipsis(summary, 200, 197);
-}
-
-/**
- * Extract relationship changes mentioned in scene text
- */
-function extractRelationshipChangesFromScene(scene: Scene): string[] {
-  const changes: string[] = [];
-  const consequences = scene.consequences as any;
-
-  if (consequences?.relationshipChanges) {
-    return consequences.relationshipChanges.map((rc: any) =>
-      typeof rc === 'string' ? rc : rc.description || 'Relationship changed'
-    );
-  }
-
-  return changes;
 }
 
 /**
@@ -340,24 +324,11 @@ export async function buildOptimizedContext(
 
   const relationshipSummary: RelationshipDigest = {};
   for (const char of characters) {
-    const relationships = char.relationships as any;
-    const keyRelationships: string[] = [];
-
-    if (relationships && typeof relationships === 'object') {
-      // Only include significant relationships (abs value > 30)
-      for (const [entityId, values] of Object.entries(relationships)) {
-        const relValues = values as any;
-        const hasSignificantValue =
-          Math.abs(relValues.trust || 0) > 30 ||
-          Math.abs(relValues.tension || 0) > 30 ||
-          Math.abs(relValues.respect || 0) > 30 ||
-          Math.abs(relValues.fear || 0) > 30;
-
-        if (hasSignificantValue) {
-          keyRelationships.push(entityId); // Store entity ID for lookup
-        }
-      }
-    }
+    const relationships = regardMap(char.relationships);
+    // Only the strong ones (over 30 either way), by entity id for lookup
+    const keyRelationships = Object.entries(relationships)
+      .filter(([, r]) => [r.trust, r.tension, r.respect, r.fear].some((value) => Math.abs(value || 0) > 30))
+      .map(([entityId]) => entityId);
 
     if (keyRelationships.length > 0) {
       relationshipSummary[char.id] = {

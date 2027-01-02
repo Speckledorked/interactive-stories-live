@@ -31,16 +31,17 @@ export async function GET(
     if (!url) {
       return NextResponse.json({ error: 'A wiki url query parameter is required' }, { status: 400 })
     }
+    let wikiUrl = url
     try {
-      await assertPublicHttpsUrl(url)
+      wikiUrl = (await assertPublicHttpsUrl(url)).toString()
     } catch (error) {
       const message = error instanceof UnsafeOutboundUrlError
         ? error.message
-        : 'That is not a valid https URL'
+        : 'That is not a valid URL'
       return NextResponse.json({ error: message }, { status: 400 })
     }
 
-    const apiBase = await detectApiBase(url)
+    const apiBase = await detectApiBase(wikiUrl)
     if (!apiBase) {
       return NextResponse.json(
         { error: 'That URL does not look like a MediaWiki-based wiki (no api.php found)' },

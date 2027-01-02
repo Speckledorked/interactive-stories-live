@@ -21,6 +21,7 @@ vi.mock('@/lib/safeOutboundUrl', async () => {
     ...actual,
     assertPublicHttpsUrl: vi.fn(async (raw: string) => {
       const url = new URL(raw)
+      if (url.protocol === 'http:') url.protocol = 'https:'
       if (url.protocol !== 'https:') throw new actual.UnsafeOutboundUrlError('URL must use https')
       if (url.hostname === '127.0.0.1' || url.hostname === '169.254.169.254') {
         throw new actual.UnsafeOutboundUrlError('URL host is not a public address')
@@ -111,10 +112,12 @@ describe('POST', () => {
     expect(response.status).toBe(400)
   })
 
-  it('rejects an http loreImport URL', async () => {
+  it('upgrades an http loreImport URL to https', async () => {
     const response = await POST(postRequest({ title: 'T', loreImport: { sourceType: 'URL', sourceUrl: 'http://example.com/lore' } }))
-    expect(response.status).toBe(400)
-    expect(enqueueCampaignCreation).not.toHaveBeenCalled()
+    expect(response.status).toBe(202)
+    expect(enqueueCampaignCreation).toHaveBeenCalledWith('u1', expect.objectContaining({
+      validatedLore: expect.objectContaining({ sourceUrl: 'https://example.com/lore' }),
+    }))
   })
 
   it('rejects a loreImport URL aimed at a private host', async () => {

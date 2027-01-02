@@ -99,14 +99,13 @@ export async function POST(request: NextRequest) {
       } else {
         const urlCandidate = typeof loreImport.sourceUrl === 'string' ? loreImport.sourceUrl.trim() : ''
         try {
-          await assertPublicHttpsUrl(urlCandidate)
+          sourceUrl = (await assertPublicHttpsUrl(urlCandidate)).toString()
         } catch (error) {
           const message = error instanceof UnsafeOutboundUrlError
             ? error.message
-            : 'A valid https loreImport.sourceUrl is required'
+            : 'A valid loreImport.sourceUrl is required'
           return NextResponse.json<ErrorResponse>({ error: message }, { status: 400 })
         }
-        sourceUrl = urlCandidate
       }
       const sourceTitle = typeof loreImport.sourceTitle === 'string' && loreImport.sourceTitle.trim()
         ? loreImport.sourceTitle.trim().slice(0, 200)

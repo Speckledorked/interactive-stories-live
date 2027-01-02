@@ -49,6 +49,7 @@ export class CampaignExporter {
   static async exportCampaign(
     campaignId: string,
     viewerUserId: string,
+    viewerIsAdmin: boolean,
     options: ExportOptions = {}
   ): Promise<CampaignExportData> {
     // Default to exporting everything
@@ -108,7 +109,7 @@ export class CampaignExporter {
     }
 
     if (opts.includeNotes) {
-      exportData.notes = await this.exportNotes(campaignId, viewerUserId);
+      exportData.notes = await this.exportNotes(campaignId, viewerUserId, viewerIsAdmin);
     }
 
     if (opts.includeNPCs) {
@@ -221,9 +222,9 @@ export class CampaignExporter {
     });
   }
 
-  private static async exportNotes(campaignId: string, viewerUserId: string) {
+  private static async exportNotes(campaignId: string, viewerUserId: string, viewerIsAdmin: boolean) {
     return await prisma.playerNote.findMany({
-      where: { campaignId, ...notesVisibleTo(viewerUserId) },
+      where: { campaignId, ...notesVisibleTo(viewerUserId, viewerIsAdmin) },
       include: {
         author: {
           select: { name: true },

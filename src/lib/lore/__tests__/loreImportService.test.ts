@@ -156,11 +156,32 @@ describe('runLoreImport', () => {
       await expect(runLoreImport(job as any)).rejects.toThrow('Failed to fetch')
     })
 
-    it('refuses to fetch a private or non-https lore URL', async () => {
+    it('upgrades a stored http lore URL to https before fetching', async () => {
+      const fetchSpy = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        text: async () => '<html><body><p>Lore</p></body></html>',
+      })
+      vi.stubGlobal('fetch', fetchSpy)
+      vi.mocked(detectApiBase).mockResolvedValue(null)
+      await runLoreImport(makeJob({ sourceType: 'URL', sourceUrl: 'http://example.com/lore' }) as any)
+      expect(fetchSpy).toHaveBeenCalledWith('https://example.com/lore', expect.any(Object))
+      expect(prisma.loreImportJob.update).toHaveBeenCalledWith({
+        where: { id: 'job-1' },
+        data: { sourceUrl: 'https://example.com/lore' },
+      })
+    })
+
+    it('fails clearly when the https upgrade of a stored http URL does not work', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 502 }))
+      vi.mocked(detectApiBase).mockResolvedValue(null)
+      await expect(runLoreImport(makeJob({ sourceType: 'URL', sourceUrl: 'http://example.com/lore' }) as any))
+        .rejects.toThrow('Failed to fetch https://example.com/lore: 502')
+    })
+
+    it('refuses to fetch a private lore URL', async () => {
       const fetchSpy = vi.fn()
       vi.stubGlobal('fetch', fetchSpy)
-      await expect(runLoreImport(makeJob({ sourceType: 'URL', sourceUrl: 'http://example.com/lore' }) as any))
-        .rejects.toThrow(/https/)
       await expect(runLoreImport(makeJob({ sourceType: 'URL', sourceUrl: 'https://127.0.0.1/lore' }) as any))
         .rejects.toThrow(/public address/)
       expect(fetchSpy).not.toHaveBeenCalled()

@@ -19,6 +19,7 @@ vi.mock('@/lib/safeOutboundUrl', async () => {
     ...actual,
     assertPublicHttpsUrl: vi.fn(async (raw: string) => {
       const url = new URL(raw)
+      if (url.protocol === 'http:') url.protocol = 'https:'
       if (url.protocol !== 'https:') throw new actual.UnsafeOutboundUrlError('URL must use https')
       if (url.hostname === '127.0.0.1') throw new actual.UnsafeOutboundUrlError('URL host is not a public address')
       return url

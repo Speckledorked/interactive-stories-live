@@ -77,6 +77,24 @@ describe('GET', () => {
     const response = await GET(getRequest(), { params: { id: 'camp1', noteId: 'note1' } })
     expect(response.status).toBe(200)
   })
+
+  it('does not let a non-host read a GM note', async () => {
+    db.playerNote.findFirst.mockResolvedValue(null)
+    await GET(getRequest(), { params: { id: 'camp1', noteId: 'note1' } })
+    const where = db.playerNote.findFirst.mock.calls[0][0].where
+    expect(where.OR).toEqual([
+      { authorId: 'player1', visibility: 'PRIVATE' },
+      { visibility: 'SHARED' },
+    ])
+  })
+
+  it('lets a host read a GM note', async () => {
+    ;(getCampaignMembership as any).mockResolvedValue({ role: 'ADMIN' })
+    db.playerNote.findFirst.mockResolvedValue({ id: 'note1', title: 'Host note', visibility: 'GM' })
+    await GET(getRequest(), { params: { id: 'camp1', noteId: 'note1' } })
+    const where = db.playerNote.findFirst.mock.calls[0][0].where
+    expect(where.OR).toContainEqual({ visibility: 'GM' })
+  })
 })
 
 describe('PUT', () => {

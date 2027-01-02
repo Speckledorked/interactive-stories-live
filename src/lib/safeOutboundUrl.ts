@@ -25,11 +25,24 @@ export class UnsafeOutboundUrlError extends Error {
   }
 }
 
-export async function assertPublicHttpsUrl(raw: string): Promise<URL> {
+/** Turn an http lore URL into https. Other schemes are left unchanged. */
+export function upgradeHttpToHttps(raw: string): string {
   let url: URL
   try {
     url = new URL(raw)
   } catch {
+    throw new UnsafeOutboundUrlError('URL is not valid')
+  }
+  if (url.protocol === 'http:') url.protocol = 'https:'
+  return url.toString()
+}
+
+export async function assertPublicHttpsUrl(raw: string): Promise<URL> {
+  let url: URL
+  try {
+    url = new URL(upgradeHttpToHttps(raw))
+  } catch (error) {
+    if (error instanceof UnsafeOutboundUrlError) throw error
     throw new UnsafeOutboundUrlError('URL is not valid')
   }
 
@@ -72,7 +85,12 @@ export async function assertPublicHttpsUrl(raw: string): Promise<URL> {
  * given `fetch`.
  */
 export async function fetchPublicHttps(raw: string, init: RequestInit = {}): Promise<Response> {
-  let current = raw
+  // http is upgraded first so a stored or pasted lore URL still goes
+  // through the same host, DNS, and redirect checks as an https one.
+  // A failed https response is returned to the caller: wiki probing
+  // treats a 404 as "try the next API path", and a single-page import
+  // already turns a non-OK status into a fetch error.
+  let current = upgradeHttpToHttps(raw)
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     await assertPublicHttpsUrl(current)
     const response = await fetch(current, { ...init, redirect: 'manual' })
@@ -86,7 +104,7 @@ export async function fetchPublicHttps(raw: string, init: RequestInit = {}): Pro
     if (!location) {
       throw new UnsafeOutboundUrlError('Redirect missing Location')
     }
-    current = new URL(location, current).toString()
+    current = upgradeHttpToHttps(new URL(location, current).toString())
   }
   throw new UnsafeOutboundUrlError('Too many redirects')
 }

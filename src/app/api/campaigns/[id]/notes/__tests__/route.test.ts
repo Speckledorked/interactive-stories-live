@@ -1,6 +1,6 @@
 // src/app/api/campaigns/[id]/notes/__tests__/route.test.ts
 // #135 (cont.) — player notes had no test coverage: the membership gate,
-// the visibility-filter branching (own PRIVATE + SHARED + GM by default,
+// the visibility-filter branching (own PRIVATE + SHARED by default, GM for a host,
 // and an explicit ?visibility=PRIVATE that must stay scoped to the caller),
 // entity-reference validation scoped to THIS campaign, the visibility
 // enum check, and that sharing a note notifies + broadcasts only when
@@ -66,7 +66,7 @@ describe('GET', () => {
     expect(response.status).toBe(403)
   })
 
-  it('defaults to own-private + shared + GM notes', async () => {
+  it('defaults to own-private + shared notes for a non-host', async () => {
     await GET(getRequest(), { params: { id: 'camp1' } })
     expect(db.playerNote.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({
@@ -74,10 +74,16 @@ describe('GET', () => {
         OR: [
           { authorId: 'u1', visibility: 'PRIVATE' },
           { visibility: 'SHARED' },
-          { visibility: 'GM' },
         ],
       }),
     }))
+  })
+
+  it('includes GM notes for a host', async () => {
+    ;(getCampaignMembership as any).mockResolvedValue({ role: 'ADMIN' })
+    await GET(getRequest(), { params: { id: 'camp1' } })
+    const call = db.playerNote.findMany.mock.calls[0][0]
+    expect(call.where.OR).toContainEqual({ visibility: 'GM' })
   })
 
   it('keeps SHARED notes visible to every member when filtered', async () => {
@@ -88,11 +94,18 @@ describe('GET', () => {
     expect(call.where.OR).toBeUndefined()
   })
 
-  it('keeps GM notes visible to every member when filtered', async () => {
+  it('does not return GM notes to a non-host who filters for them', async () => {
+    await GET(getRequest('?visibility=GM'), { params: { id: 'camp1' } })
+    const call = db.playerNote.findMany.mock.calls[0][0]
+    expect(call.where.visibility).toBeUndefined()
+    expect(call.where.id).toBe('')
+  })
+
+  it('lets a host filter to GM notes', async () => {
+    ;(getCampaignMembership as any).mockResolvedValue({ role: 'ADMIN' })
     await GET(getRequest('?visibility=GM'), { params: { id: 'camp1' } })
     const call = db.playerNote.findMany.mock.calls[0][0]
     expect(call.where.visibility).toBe('GM')
-    expect(call.where.authorId).toBeUndefined()
   })
 
   it('scopes ?visibility=PRIVATE to the caller so another member\'s private note is not returned', async () => {

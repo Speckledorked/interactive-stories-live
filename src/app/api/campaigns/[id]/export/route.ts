@@ -40,7 +40,7 @@ export async function GET(
     const includeMoves = searchParams.get('moves') !== 'false';
     const includeWorldMeta = searchParams.get('worldMeta') !== 'false';
 
-    const exportData = await CampaignExporter.exportCampaign(campaignId, user.userId, {
+    const exportData = await CampaignExporter.exportCampaign(campaignId, user.userId, membership.role === 'ADMIN', {
       includeCharacters,
       includeScenes,
       includeTimeline,

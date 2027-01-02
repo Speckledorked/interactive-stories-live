@@ -7,6 +7,7 @@ import { verifyAuth } from '@/lib/auth';
 import { notifyNoteShared } from '@/lib/notifications/noteShared';
 import { broadcastNoteUpdate } from '@/lib/realtime/pusher-server';
 import { getCampaignMembership } from '@/lib/db/campaignAccess'
+import { isCampaignAdmin } from '@/lib/api/visibility'
 import { isNoteVisibility, notesVisibleTo, notesVisibleToWithFilter } from '@/lib/notes/visibility'
 
 // GET /api/campaigns/[id]/notes - Get notes for campaign
@@ -33,18 +34,18 @@ export async function GET(
     }
 
     // PRIVATE stays scoped to the caller even when the client asks for
-    // that visibility alone. Dropping the OR used to return every private
-    // note in the campaign. GM stays table-visible, matching the
-    // single-note route and the live note broadcast.
+    // that visibility alone. GM notes are host-only, matching the
+    // single-note route, export, and the live note broadcast.
     if (visibility && !isNoteVisibility(visibility)) {
       return NextResponse.json({ error: 'Invalid visibility' }, { status: 400 });
     }
 
+    const isAdmin = isCampaignAdmin(membership.role);
     const where: any = {
       campaignId: params.id,
       ...(visibility && isNoteVisibility(visibility)
-        ? notesVisibleToWithFilter(user.userId, visibility)
-        : notesVisibleTo(user.userId)),
+        ? notesVisibleToWithFilter(user.userId, visibility, isAdmin)
+        : notesVisibleTo(user.userId, isAdmin)),
     };
 
     // Filter by entity type and ID

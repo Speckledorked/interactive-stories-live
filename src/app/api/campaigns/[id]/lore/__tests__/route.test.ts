@@ -28,6 +28,7 @@ vi.mock('@/lib/safeOutboundUrl', async () => {
     ...actual,
     assertPublicHttpsUrl: vi.fn(async (raw: string) => {
       const url = new URL(raw)
+      if (url.protocol === 'http:') url.protocol = 'https:'
       if (url.protocol !== 'https:') throw new actual.UnsafeOutboundUrlError('URL must use https')
       if (url.hostname === '127.0.0.1' || url.hostname === '169.254.169.254') {
         throw new actual.UnsafeOutboundUrlError('URL host is not a public address')
@@ -120,10 +121,12 @@ describe('POST', () => {
     expect(response.status).toBe(400)
   })
 
-  it('rejects an http lore URL', async () => {
+  it('upgrades an http lore URL to https before storing the job', async () => {
     const response = await POST(postRequest({ sourceType: 'URL', sourceUrl: 'http://example.com/lore' }), { params: { id: 'camp1' } })
-    expect(response.status).toBe(400)
-    expect(db.loreImportJob.create).not.toHaveBeenCalled()
+    expect(response.status).toBe(201)
+    expect(db.loreImportJob.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ sourceUrl: 'https://example.com/lore' }),
+    }))
   })
 
   it('rejects a lore URL aimed at a private or metadata host', async () => {

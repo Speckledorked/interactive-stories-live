@@ -6,7 +6,7 @@ import { playerName } from '@/lib/playerName'
 import { useState, useEffect } from 'react';
 import { PlayerNote } from '@prisma/client';
 import { authenticatedFetch } from '@/lib/clientAuth';
-import { subscribeToCampaignMessages, RealtimeNoteUpdate } from '@/lib/realtime/pusher-client';
+import { subscribeToCampaignMessages, subscribeToUserWhispers, RealtimeNoteUpdate } from '@/lib/realtime/pusher-client';
 import { truncateWithEllipsis } from '@/lib/format';
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -74,7 +74,10 @@ export default function NotesPanel({
   // client. The event is only ever a signal that something changed.
   useEffect(() => {
     const channel = subscribeToCampaignMessages(campaignId);
-    if (!channel) return; // Pusher not configured — the panel still works, just not live.
+    // GM notes are host-only and arrive on the host's own user channel,
+    // never on the campaign channel every member shares.
+    const userChannel = currentUserId ? subscribeToUserWhispers(currentUserId) : null;
+    if (!channel && !userChannel) return; // Pusher not configured — the panel still works, just not live.
 
     const onNoteUpdate = (update: RealtimeNoteUpdate) => {
       // Our own writes already refetched in handleSubmit/deleteNote.
@@ -82,12 +85,14 @@ export default function NotesPanel({
       setRefreshKey(k => k + 1);
     };
 
-    channel.bind('note-update', onNoteUpdate);
+    channel?.bind('note-update', onNoteUpdate);
+    userChannel?.bind('note-update', onNoteUpdate);
     return () => {
-      // Unbind only. The channel itself is left subscribed because
-      // ChatPanel shares the same campaign channel — unsubscribing here would
-      // silently kill live chat for the whole campaign.
-      channel.unbind('note-update', onNoteUpdate);
+      // Unbind only. The channels themselves are left subscribed because
+      // ChatPanel and notifications share them — unsubscribing here would
+      // silently kill live chat or the unread count.
+      channel?.unbind('note-update', onNoteUpdate);
+      userChannel?.unbind('note-update', onNoteUpdate);
     };
   }, [campaignId, currentUserId]);
 

@@ -136,6 +136,25 @@ describe('PUT /notes/[id] — broadcast on edit', () => {
     expect(broadcast.mock.calls[0][0].title).toBe('')
   })
 
+  it('retracts a shared note that becomes host-only, then tells the hosts', async () => {
+    db.playerNote.findFirst.mockResolvedValue(noteRow({ visibility: 'SHARED' }))
+    db.playerNote.update.mockResolvedValue(noteRow({ visibility: 'GM' }))
+
+    await PUT(req('PUT', { visibility: 'GM' }), params)
+
+    expect(broadcast.mock.calls[0][0]).toMatchObject({
+      id: 'note1',
+      action: 'deleted',
+      visibility: 'SHARED',
+      content: '',
+    })
+    expect(broadcast.mock.calls[1][0]).toMatchObject({
+      id: 'note1',
+      action: 'updated',
+      visibility: 'GM',
+    })
+  })
+
   it('reports a note that was already private as private, not as a retraction', async () => {
     db.playerNote.findFirst.mockResolvedValue(noteRow({ visibility: 'PRIVATE' }))
     db.playerNote.update.mockResolvedValue(noteRow({ visibility: 'PRIVATE', content: 'edited' }))

@@ -111,14 +111,13 @@ export async function POST(
     } else {
       const urlCandidate = typeof body?.sourceUrl === 'string' ? body.sourceUrl.trim() : ''
       try {
-        await assertPublicHttpsUrl(urlCandidate)
+        sourceUrl = (await assertPublicHttpsUrl(urlCandidate)).toString()
       } catch (error) {
         const message = error instanceof UnsafeOutboundUrlError
           ? error.message
-          : 'A valid https sourceUrl is required'
+          : 'A valid sourceUrl is required'
         return NextResponse.json({ error: message }, { status: 400 })
       }
-      sourceUrl = urlCandidate
     }
 
     const sourceTitle = typeof body?.sourceTitle === 'string' && body.sourceTitle.trim()

@@ -25,9 +25,14 @@ describe('assertPublicHttpsUrl', () => {
     expect(lookupMock).toHaveBeenCalledWith('example.com', { all: true })
   })
 
-  it('rejects http', async () => {
-    await expect(assertPublicHttpsUrl('http://example.com/lore')).rejects.toBeInstanceOf(UnsafeOutboundUrlError)
-    expect(lookupMock).not.toHaveBeenCalled()
+  it('upgrades http to https before checking the host', async () => {
+    const url = await assertPublicHttpsUrl('http://example.com/lore')
+    expect(url.protocol).toBe('https:')
+    expect(url.hostname).toBe('example.com')
+  })
+
+  it('still rejects an upgraded http URL whose host is private', async () => {
+    await expect(assertPublicHttpsUrl('http://127.0.0.1/lore')).rejects.toThrow(/public address/)
   })
 
   it('rejects loopback, private, and metadata hosts before DNS', async () => {
@@ -61,6 +66,21 @@ describe('fetchPublicHttps', () => {
     await expect(fetchPublicHttps('https://example.com/lore')).rejects.toThrow(/public address/)
     expect(fetchSpy).toHaveBeenCalledTimes(1)
     expect(fetchSpy).toHaveBeenCalledWith('https://example.com/lore', expect.objectContaining({ redirect: 'manual' }))
+  })
+
+  it('fetches the https upgrade of an http URL', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({ status: 200, ok: true, headers: { get: () => null } })
+    vi.stubGlobal('fetch', fetchSpy)
+    await fetchPublicHttps('http://example.com/lore')
+    expect(fetchSpy).toHaveBeenCalledWith('https://example.com/lore', expect.objectContaining({ redirect: 'manual' }))
+  })
+
+  it('returns a failed https response after upgrading an http URL', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({ status: 404, ok: false, headers: { get: () => null } })
+    vi.stubGlobal('fetch', fetchSpy)
+    const response = await fetchPublicHttps('http://example.com/missing')
+    expect(fetchSpy).toHaveBeenCalledWith('https://example.com/missing', expect.objectContaining({ redirect: 'manual' }))
+    expect(response.status).toBe(404)
   })
 
   it('follows a redirect onto another public https URL', async () => {

@@ -98,8 +98,8 @@ describe('CampaignExporter.exportCampaign — notes and whispers', () => {
     includeWorldMeta: false,
   };
 
-  it('exports only the caller\'s private notes, plus shared and GM notes', async () => {
-    await CampaignExporter.exportCampaign('camp1', 'player1', onlyChat);
+  it('exports only the caller\'s private notes and shared notes for a non-host', async () => {
+    await CampaignExporter.exportCampaign('camp1', 'player1', false, onlyChat);
 
     expect(prisma.playerNote.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: {
@@ -107,14 +107,25 @@ describe('CampaignExporter.exportCampaign — notes and whispers', () => {
         OR: [
           { authorId: 'player1', visibility: 'PRIVATE' },
           { visibility: 'SHARED' },
-          { visibility: 'GM' },
         ],
       },
     }));
   });
 
+  it('excludes GM notes from a non-host export', async () => {
+    await CampaignExporter.exportCampaign('camp1', 'player1', false, onlyChat);
+    const where = vi.mocked(prisma.playerNote.findMany).mock.calls[0]?.[0]?.where as { OR: Array<{ visibility: string }> };
+    expect(where.OR.some((clause) => clause.visibility === 'GM')).toBe(false);
+  });
+
+  it('includes GM notes when the host exports', async () => {
+    await CampaignExporter.exportCampaign('camp1', 'host1', true, onlyChat);
+    const where = vi.mocked(prisma.playerNote.findMany).mock.calls[0]?.[0]?.where as { OR: Array<{ visibility: string }> };
+    expect(where.OR).toContainEqual({ visibility: 'GM' });
+  });
+
   it('exports only whispers the caller sent or received', async () => {
-    await CampaignExporter.exportCampaign('camp1', 'player1', onlyChat);
+    await CampaignExporter.exportCampaign('camp1', 'player1', false, onlyChat);
 
     expect(prisma.message.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: {

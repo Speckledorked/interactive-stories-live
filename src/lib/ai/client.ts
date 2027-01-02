@@ -338,11 +338,6 @@ export interface AIGMResponse {
     }>
     organic_advancement?: Array<{
       character_id: string
-      stat_increases?: Array<{
-        stat_key: string
-        delta: number
-        reason: string
-      }>
       // Small, specific bonuses earned from a repeated pattern in what
       // this character has actually done — see ORGANIC CHARACTER GROWTH
       // below. id is derived server-side from name; don't invent one.

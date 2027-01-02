@@ -15,13 +15,13 @@
 // remembering *that* something happened and remembering *what* happened.
 
 import { describe, it, expect } from 'vitest'
+import { decideWarDeclaration } from '../warTick'
 import {
-  decideWarDeclaration,
   warExhaustionRemaining,
   WAR_EXHAUSTION_TURNS,
   WAR_DEFEAT_EXHAUSTION_TURNS,
   type ResolvedWar,
-} from '../warTick'
+} from '../warExhaustion'
 
 const war = (over: Partial<ResolvedWar> = {}): ResolvedWar => ({
   attackerFactionId: 'a',

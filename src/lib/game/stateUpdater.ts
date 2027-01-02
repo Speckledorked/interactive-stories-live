@@ -260,11 +260,11 @@ export async function applyWorldUpdates(
         worldChanges.push(...result.worldChanges)
       }
 
-      // organic_advancement (stat_increases/new_perks/new_moves) is deliberately
+      // organic_advancement (new_perks/new_moves) is deliberately
       // NOT processed here — applyOrganicCharacterGrowth in sceneResolver.ts is
       // the single writer for it (merges this with system-computed growth,
       // validates PbtA stat constraints, dedupes perks/moves by id). Processing
-      // it here too would double-apply every stat increase, perk, and move the
+      // it here too would double-apply every perk and move the
       // AI reports, since both run in the same resolution.
 
       // 6. Update factions

@@ -28,7 +28,6 @@ import { Badge } from '../badge'
 import { Progress } from '../progress'
 import { Alert } from '../alert'
 import { Card } from '../card'
-import { StatTile } from '../stat-tile'
 import { Timeline, TimelineItem } from '../timeline'
 import { FOCUS_RING, TOUCH_TARGET, cn } from '../styles'
 
@@ -291,18 +290,6 @@ describe('Card', () => {
     expect(container.firstElementChild!.className).toContain('border-myth-border')
     rerender(<Card variant="narrative">x</Card>)
     expect(container.firstElementChild!.className).not.toContain('border-myth-border')
-  })
-})
-
-describe('StatTile', () => {
-  it('renders as a link with a focus ring when href is set', () => {
-    render(<StatTile icon={Icon} label="Weather" value="Light rain" href="/x" />)
-    expectFocusRing(screen.getByRole('link'))
-  })
-
-  it('renders as a plain element when there is nowhere to go', () => {
-    render(<StatTile icon={Icon} label="Weather" value="Light rain" />)
-    expect(screen.queryByRole('link')).toBeNull()
   })
 })
 

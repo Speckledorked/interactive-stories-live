@@ -49,6 +49,16 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'what-you-wrote-is-what-goes',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'Submitting from the keyboard sends what you wrote',
+    gist: 'Submitting without the button could send an older draft of your action. It no longer does.',
+    body: [
+      'If you submit your action from the command menu or with a shortcut, what goes is what is in the box at that moment, in the scene you are looking at.',
+    ],
+  },
+  {
     id: 'what-ails-you',
     version: '1.4',
     date: '2027-01-02',

@@ -3,7 +3,7 @@
 // Everything somebody can do from the story page, and what they are in the
 // middle of typing.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { authenticatedFetch } from '@/lib/clientAuth'
 import { useCommandPalette } from '@/contexts/CommandPaletteContext'
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
@@ -92,15 +92,16 @@ export function useStoryActions(story: Story) {
     setContext({ campaignId, sceneId: currentScene?.id })
   }, [campaignId, currentScene?.id, setContext])
 
+  // For submitting without the button. Kept fresh on every render: the palette
+  // holds on to what it was given, and would send the draft as it was then.
+  const submitWhatIsTyped = useRef(() => {})
+  submitWhatIsTyped.current = () => {
+    if (currentScene) handleSubmitAction({ preventDefault: () => {} } as React.FormEvent, currentScene.id)
+  }
+
   // Register command palette actions
   useEffect(() => {
-    registerAction('submit-action', () => {
-      const firstScene = activeScenes[0]
-      if (firstScene) {
-        const formEvent = { preventDefault: () => {} } as React.FormEvent
-        handleSubmitAction(formEvent, firstScene.id)
-      }
-    })
+    registerAction('submit-action', () => submitWhatIsTyped.current())
 
     registerAction('resolve-exchange', () => {
       if (currentScene) handleResolveScene(currentScene.id)
@@ -122,13 +123,7 @@ export function useStoryActions(story: Story) {
   // Keyboard shortcuts
   useKeyboardShortcuts({
     campaignId,
-    onSubmitAction: () => {
-      const firstScene = activeScenes[0]
-      if (firstScene && selectedCharacterId && actionText[firstScene.id]?.trim()) {
-        const formEvent = { preventDefault: () => {} } as React.FormEvent
-        handleSubmitAction(formEvent, firstScene.id)
-      }
-    },
+    onSubmitAction: () => submitWhatIsTyped.current(),
     onResolveExchange: () => {
       // Force-resolve is a host-only rescue tool; normal resolution
       // fires automatically once everyone has acted.

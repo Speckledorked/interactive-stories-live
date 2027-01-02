@@ -18,6 +18,7 @@ import { liesForScene } from '@/lib/game/lies'
 import { voicesHere } from '@/lib/game/voices'
 import { playStyleFor } from '@/lib/game/playStyles'
 import { resolveActionMechanics } from '@/lib/game/resolution'
+import { dyingHere, rollDeathSaves } from '@/lib/game/deathSaves'
 import { describeZone } from '@/lib/game/zones'
 import { parseCorruptionTheme, describeCorruptionForPrompt } from '@/lib/game/corruption'
 import { isEvolutionEligible } from '@/lib/game/advancement'
@@ -137,7 +138,8 @@ export async function buildSceneResolutionRequest(
   // The mechanical spine: classify + server-roll every pending action in
   // this exchange BEFORE the narrator sees them, so outcome bands arrive
   // as binding constraints. Fails open to [] — freeform resolution.
-  const { mechanics: actionMechanics, classificationUnavailable, unavailableReason, droppedFields } = await resolveActionMechanics(
+  const dying = await dyingHere(campaignId, sceneId, participantCharacterIds)
+  const { mechanics: actionMechanics, classificationUnavailable, unavailableReason, droppedFields, tending } = await resolveActionMechanics(
     campaignId,
     sceneId,
     scene.playerActions.map(a => ({
@@ -145,8 +147,11 @@ export async function buildSceneResolutionRequest(
       characterId: a.characterId,
       userId: a.userId,
       actionText: a.actionText
-    }))
+    })),
+    undefined,
+    dying
   )
+  const deathSaves = await rollDeathSaves(campaignId, sceneId, scene.currentExchange ?? 0, dying, tending ?? [])
   const mechanicsByActionId = new Map(actionMechanics.map(m => [m.actionId, m]))
 
   // Format player actions
@@ -543,6 +548,7 @@ export async function buildSceneResolutionRequest(
     safety_veils: safetySettings?.veils ?? [],
     player_actions: playerActions,
     action_mechanics: actionMechanics,
+    death_saves: deathSaves,
     current_exchange_number: scene.currentExchange ?? 0,
     scene_stakes: scene.stakes,
     voices: voicesHere(

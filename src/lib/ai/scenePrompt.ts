@@ -16,6 +16,7 @@
 // nothing about this exchange, this roll or this scene's history goes in it.
 // scenePrompt.test.ts holds it to that.
 
+import { describeDeathSave } from '@/lib/game/deathSaves'
 import { describePossessions } from '@/lib/game/possessions'
 import { DEPARTED_RULE } from '@/lib/game/present'
 import { LAWS, LAW_KINDS } from '@/lib/game/laws'
@@ -421,17 +422,15 @@ critically dying — check the world state you were given, don't invent
 this): a character who reaches 6 harm is automatically resolved by the
 game system the moment it happens (stabilizes, gets a lasting injury, is
 captured, or ends up critically dying) — you don't decide that outcome,
-you'll just see the result reflected in their state on the next turn. If
-a character's conditions show them critically dying, you have two more
-narrative levers:
-  - death_save_result: someone attempts to save them, or no one
-    intervenes in time — narrate whether they cling to life ('success')
-    or slip further ('failure') this turn.
+you'll just see the result reflected in their state on the next turn.
+Whether somebody who is critically dying lives through the exchange is
+settled by the engine too, and is in <life_and_death>. Tell exactly that:
+nobody is saved, woken or lost by your choice, and no healing you report
+brings them round before the engine says they are out of danger. What the
+others do to help them has already been counted.
   - heroic_sacrifice: the PLAYER chooses for their character to die
     meaningfully (never impose this — only use it if the player's own
     action clearly asked for it).
-  Don't use either of these two fields for a character who isn't already
-  critically dying.
 
 ORGANIC CHARACTER GROWTH:
 - Stats grow from -2 to +3 based on consistent use (keep total at +2, max one stat ≥ +2) — the engine detects this on its own from roll outcomes; you don't need to report it.
@@ -886,6 +885,7 @@ export function buildThisExchange(request: AIGMRequest): string {
     buildPacingSection(request.current_exchange_number ?? 0, request.last_progress_exchange),
     buildSceneEndingSection(request.is_scene_ending ?? false, request.scene_stakes),
     buildOutcomeBandSection(selectPrimaryOutcomeBand(request.action_mechanics ?? [])),
+    request.death_saves?.length ? `<life_and_death>\n${request.death_saves.map((s) => `- ${describeDeathSave(s)}`).join('\n')}\n</life_and_death>` : '',
   ])
 }
 

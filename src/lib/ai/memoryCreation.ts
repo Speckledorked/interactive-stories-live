@@ -5,6 +5,7 @@
  * Automatically generates embeddings and extracts metadata.
  */
 
+import type { DeathSave } from '@/lib/game/deathSaves'
 import { prisma } from '@/lib/prisma';
 import { embedWithCostTracking } from './embeddingService';
 import type { Scene } from '@prisma/client';
@@ -229,7 +230,8 @@ export async function createSceneMemory(
   // sim turn, not currentTurnNumber.
   worldMeta: { turnNumber: SimTurn },
   aiResponse: any,
-  involvedEntities?: { npcIds: string[]; factionIds: string[] }
+  involvedEntities?: { npcIds: string[]; factionIds: string[] },
+  deathSaves?: DeathSave[]
 ): Promise<void> {
   if (!scene.sceneResolutionText) {
     console.log('Scene has no resolution text, skipping memory creation');
@@ -255,7 +257,7 @@ export async function createSceneMemory(
       : extractSummary(scene.sceneResolutionText);
 
     // Determine importance based on scene type and stakes
-    const importance = determineImportance(scene, aiResponse);
+    const importance = determineImportance(scene, aiResponse, deathSaves);
 
     // Involved characters still come from scene.participants (set correctly
     // at scene creation). NPC/faction involvement is passed in explicitly now
@@ -341,14 +343,14 @@ function extractTitle(scene: Scene): string {
  * happened, with no error since the mismatch fails soft (`?.some` on
  * `undefined` is just `undefined`, which is falsy).
  */
-export function determineImportance(scene: Scene, aiResponse: any): MemoryImportance {
+export function determineImportance(scene: Scene, aiResponse: any, deathSaves: DeathSave[] = []): MemoryImportance {
   const updates = aiResponse?.world_updates || {};
   const pcChanges = updates.pc_changes || [];
 
   // CRITICAL: a character actually died, or took a severe hit
   if (
+    deathSaves.some((s) => s.result === 'dead' || s.result === 'slipping') ||
     pcChanges.some((u: any) =>
-      u.changes?.death_save_result === 'failure' ||
       u.changes?.heroic_sacrifice ||
       (u.changes?.harm_damage ?? 0) >= 5
     ) ||

@@ -11,6 +11,7 @@
 // that dies partway through them is picked up from where it stopped, with the
 // narration the changes came from.
 
+import type { DeathSave } from './deathSaves'
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import type { AppliedWorldUpdates } from './stateUpdater'
@@ -34,6 +35,7 @@ export interface TurnStory {
   /** The world before, to show what changed. */
   before: WorldStateSnapshot
   rolls: ActionMechanics[]
+  deathSaves?: DeathSave[]
   /** Why nothing was rolled, when it should have been. */
   diceTrouble: string | null
   moveVariety: MoveVarietyResult

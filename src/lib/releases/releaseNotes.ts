@@ -49,6 +49,18 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'between-life-and-death',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'Dying comes down to the dice, and to your friends',
+    gist: 'Whether a dying character pulls through is rolled like everything else, and anybody trying to save them helps.',
+    body: [
+      'MythOS tells you how it went, but no longer decides it. The roll is listed with the others from that turn.',
+      'Help in any form counts: a bandage, a prayer, dragging them out of the fire. The better it goes, the better their chances.',
+      'Somebody who was pulled back and has healed a little can act again. Before, they could be left unable to.',
+    ],
+  },
+  {
     id: 'a-proper-ending',
     version: '1.4',
     date: '2027-01-02',

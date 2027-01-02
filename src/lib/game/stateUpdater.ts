@@ -20,6 +20,7 @@ import { applyTimelineEventChanges } from './worldUpdaters/timelineEvents'
 import { applyClockChanges } from './worldUpdaters/clocks'
 import { applyNpcAllegiances, applyNpcChanges } from './worldUpdaters/npcs'
 import { applyCharacterChanges } from './worldUpdaters/characters'
+import type { DeathSave } from './deathSaves'
 import { applyFactionChanges } from './worldUpdaters/factions'
 import { applyLocationChanges } from './worldUpdaters/locations'
 import { applyQuestChanges } from './worldUpdaters/quests'
@@ -124,7 +125,9 @@ export async function applyWorldUpdates(
   sceneId?: string,
   /** For a turn. Who is told of the changes is then up to the caller, since
    *  a turn has to be safely saved before anything follows from it. */
-  turnSave?: TurnSave
+  turnSave?: TurnSave,
+  /** Whether anybody dying lives through this, as the engine rolled it. */
+  deathSaves: DeathSave[] = []
 ): Promise<AppliedWorldUpdates> {
   console.log('💾 Applying world updates to database...')
 
@@ -215,7 +218,7 @@ export async function applyWorldUpdates(
       const npcsForResolution = (world_updates.npc_changes?.length || world_updates.pc_changes?.length)
         ? await tx.nPC.findMany({ where: { campaignId } })
         : []
-      const charactersForResolution = (world_updates.npc_changes?.length || world_updates.pc_changes?.length)
+      const charactersForResolution = (world_updates.npc_changes?.length || world_updates.pc_changes?.length || deathSaves.length)
         ? await tx.character.findMany({ where: { campaignId } })
         : []
       const factionsForResolution = world_updates.faction_changes?.length
@@ -238,9 +241,9 @@ export async function applyWorldUpdates(
       }
 
       // 4. Update player characters
-      if (world_updates.pc_changes) {
+      if (world_updates.pc_changes || deathSaves.length > 0) {
         const result = await applyCharacterChanges(
-          tx, campaignId, currentTurnNumber, world_updates.pc_changes, charactersForResolution, npcsForResolution, getCorruptionTheme, getAdvancementTrack, sceneOrigin, actionMechanics, undefined, sceneId
+          tx, campaignId, currentTurnNumber, world_updates.pc_changes ?? [], charactersForResolution, npcsForResolution, getCorruptionTheme, getAdvancementTrack, sceneOrigin, actionMechanics, undefined, sceneId, deathSaves
         )
         // Corruption gates (#83) refusing a move is a real world event, not
         // a silent no-op — a character the narrator described walking into

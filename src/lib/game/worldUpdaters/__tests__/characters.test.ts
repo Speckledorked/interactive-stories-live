@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import type { DeathSave } from '../../deathSaves'
 import { applyCharacterChanges, PcChange, findConsequenceToRemove } from '../characters'
 import type { Character } from '@prisma/client'
 
@@ -87,6 +88,17 @@ const character = (over: Partial<Character> = {}): Character =>
     isAlive: true,
     ...over,
   } as Character)
+
+const dyingRoster = (over: object = {}) => [character({
+  harm: 6,
+  conditions: { conditions: [{ id: 'd1', name: 'Critically Dying', category: 'Physical', description: 'x', mechanicalEffect: 'Cannot act', appliedAt: 1 }], permanentInjuries: [], deathSaves: 2 },
+  ...over,
+})]
+const save = (result: DeathSave['result'], deathSaves: number): DeathSave =>
+  ({ characterId: 'char1', characterName: 'Jason', exchange: 1, dice: [3, 3], help: 0, helpers: [], total: 6, result, deathSaves })
+const applySave = (changes: PcChange[], saves: DeathSave[], roster = dyingRoster()) =>
+  applyCharacterChanges(tx as any, 'camp1', 2, changes, roster, npcRoster, noTheme, noTrack, true, [], undefined, undefined, saves)
+const names = () => tx.character.update.mock.calls[0][0].data.conditions.conditions.map((c: any) => c.name)
 
 describe('applyCharacterChanges — resolution', () => {
   it('resolves by exact id and updates only what changed', async () => {
@@ -324,16 +336,40 @@ describe('applyCharacterChanges — harm and conditions', () => {
     expect(data.harm).toBe(4)
   })
 
-  it('applies a death save result while already critically dying', async () => {
-    const roster = [character({
-      harm: 6,
-      conditions: { conditions: [{ id: 'd1', name: 'Critically Dying', category: 'Physical', description: 'x', mechanicalEffect: 'Cannot act', appliedAt: 1 }], permanentInjuries: [], deathSaves: 0 },
-    })]
-    await applyCharacterChanges(tx as any, 'camp1', 2, [
-      { character_name_or_id: 'char1', changes: { death_save_result: 'success' } } as PcChange,
-    ], roster, npcRoster, noTheme, noTrack, true)
+  it('saves, holds or loses the dying as the engine rolled it, whether or not the narrator mentions them', async () => {
+    await applySave([], [save('steadied', 0)])
+    expect(names()).toEqual(['Stabilized'])
+    tx.character.update.mockClear()
+    await applySave([], [save('holding', 1)])
+    expect(names()).toEqual(['Critically Dying'])
+    expect(tx.character.update.mock.calls[0][0].data.conditions.deathSaves).toBe(1)
+    tx.character.update.mockClear()
+    await applySave([{ character_name_or_id: 'char1', changes: {} } as PcChange], [save('dead', 3)])
+    expect(tx.character.update).toHaveBeenCalledTimes(1)
+    expect(names()).toEqual(['Deceased'])
+    expect(tx.character.update.mock.calls[0][0].data.isAlive).toBe(false)
+  })
+
+  it('does not let the narrator save or finish off the dying', async () => {
+    const result = await applySave([{
+      character_name_or_id: 'char1',
+      changes: {
+        harm_healing: 4, conditions_remove: ['Critically Dying', 'd1'], death_save_result: 'failure',
+        conditions_add: [{ name: 'Stabilized', category: 'Physical', description: 'x' }, { name: 'Deceased', category: 'Physical', description: 'x' }],
+      },
+    } as unknown as PcChange], [save('holding', 1)])
     const data = tx.character.update.mock.calls[0][0].data
-    expect(data.conditions.conditions.some((c: any) => c.name === 'Critically Dying')).toBe(false)
+    expect(data.harm).toBe(6)
+    expect(data.isAlive).toBeUndefined()
+    expect(names()).toEqual(['Critically Dying'])
+    expect(result.gateRefusals).toHaveLength(1)
+  })
+
+  it('gets somebody steadied back on their feet once they heal', async () => {
+    const roster = dyingRoster({ conditions: { conditions: [{ id: 's1', name: 'Stabilized', category: 'Physical', description: 'x', mechanicalEffect: 'Cannot act until harm reduced below 6', appliedAt: 1 }], permanentInjuries: [], deathSaves: 0 } })
+    await applySave([{ character_name_or_id: 'char1', changes: { harm_healing: 1 } } as PcChange], [], roster)
+    expect(tx.character.update.mock.calls[0][0].data.harm).toBe(5)
+    expect(names()).toEqual([])
   })
 
   it('marks isAlive false and logs a legacy line on a heroic sacrifice', async () => {
@@ -420,15 +456,8 @@ describe('applyCharacterChanges — dead characters cannot be physically mutated
     expect(tx.character.update).not.toHaveBeenCalled()
   })
 
-  it('ignores a death_save_result reported against an already-dead character', async () => {
-    const roster = [character({
-      isAlive: false,
-      harm: 6,
-      conditions: { conditions: [{ id: 'd1', name: 'Critically Dying', category: 'Physical', description: 'x', mechanicalEffect: 'Cannot act', appliedAt: 1 }], permanentInjuries: [], deathSaves: 0 },
-    })]
-    await applyCharacterChanges(tx as any, 'camp1', 2, [
-      { character_name_or_id: 'char1', changes: { death_save_result: 'success' } } as PcChange,
-    ], roster, npcRoster, noTheme, noTrack, true)
+  it('ignores a death save for somebody already dead', async () => {
+    await applySave([], [save('steadied', 0)], dyingRoster({ isAlive: false }))
     expect(tx.character.update).not.toHaveBeenCalled()
   })
 
@@ -538,10 +567,7 @@ describe('applyCharacterChanges — WorldChange emission (#175)', () => {
   })
 
   it('reports isAlive at MAJOR importance', async () => {
-    const roster = [character({ harm: 6, isAlive: true, conditions: { conditions: [{ id: 'd1', name: 'Critically Dying', category: 'Physical', description: 'x', mechanicalEffect: 'Cannot act', appliedAt: 1 }], permanentInjuries: [], deathSaves: 2 } })]
-    const result = await applyCharacterChanges(tx as any, 'camp1', 5, [
-      { character_name_or_id: 'char1', changes: { death_save_result: 'failure' } } as PcChange,
-    ], roster, npcRoster, noTheme, noTrack, true)
+    const result = await applySave([], [save('dead', 3)])
     expect(result.worldChanges).toEqual(expect.arrayContaining([
       expect.objectContaining({ field: 'isAlive', previousValue: 'alive', newValue: 'deceased', importance: 'MAJOR' }),
     ]))

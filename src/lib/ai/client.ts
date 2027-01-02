@@ -180,6 +180,7 @@ export interface AIGMResponse {
             effect?: { kind: 'heal' | 'custom'; amount?: number; description: string }
           }>
           items_remove?: string[] // Item IDs or names to remove
+          items_used?: Array<{ item: string; quantity?: number; on?: string }> // Used up, on whom; the one carrying it if left out
           items_modify?: Array<{
             id: string
             quantity_delta: number // +/- to adjust quantity

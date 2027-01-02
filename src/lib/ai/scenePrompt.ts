@@ -312,7 +312,7 @@ You MUST respond with a JSON object matching this structure:
           "consequences_add": [{"type": "enemy", "description": "Captain Rusk, who swore to see them hang"}, {"type": "debt", "description": "Vashti's people got them out of the district", "counterparty_name": "Vashti", "counterparty_type": "npc", "direction": "owed_by_character"}],
           "appearance_changes": {"description": "Deep scar on cheek", "append": true},
           "equipment_changes": {"weapon": {"action": "remove", "value": "Broken sword"}},
-          "inventory_changes": {"items_add": [{"id": "brass-key", "name": "Brass key", "quantity": 1, "tags": ["key"]}], "items_remove": ["ITEM_ID"], "items_modify": [{"id": "ITEM_ID", "quantity_delta": -1}]},
+          "inventory_changes": {"items_add": [{"id": "brass-key", "name": "Brass key", "quantity": 1, "tags": ["key"]}], "items_used": [{"item": "ITEM_ID", "on": "CHARACTER_NAME"}], "items_remove": ["ITEM_ID"], "items_modify": [{"id": "ITEM_ID", "quantity_delta": -1}]},
           "resource_changes": {"gold_delta": -50, "contacts_add": ["Old Marta"]},
           "capability_changes": [{"capability_key": "KEY_FROM_THE_LIST", "change": "glimpse", "hint": "An old woman closed a wound without touching it", "reason": "Saw it done in the square"}, {"capability_key": "swordplay", "change": "progress", "reason": "Survived a duel"}],
           "debt_changes": [{"counterparty_name": "Lord Kessler", "counterparty_type": "npc", "direction": "owed_by_character", "action": "incur", "description": "Smuggled the party out of the city", "reason": "A real favor with expectation of return"}],
@@ -473,12 +473,13 @@ POSSESSIONS: each character's Weapon, Wearing, Carrying and Money lines are ALL 
 EQUIPMENT: Track significant narrative items (lucky sword, ancestral armor)
 - "add": Found/received | "remove": Lost/destroyed | "replace": Upgraded
 
-INVENTORY: items_add, items_remove, items_modify (quantity_delta)
+INVENTORY: items_add, items_used, items_remove, items_modify (quantity_delta)
+- items_used is for anything used up: eaten, drunk, applied, burned, spent. Put it with whoever carried it, and set on to whoever it was used on when that is somebody else. Do not also remove it. items_remove and a negative items_modify are for what was given, sold, thrown, broken or lost, and heal nobody
 - Track quest items, consumables, companions
 - If an added item is armor, set armorValue to the exact protection it grants (0-3: 1 light/leather, 2 medium/chain, 3 heavy/plate) — this is what the engine actually uses when it's equipped, instead of guessing from the name. Omit for anything that isn't armor
 - If an added item is a weapon that's clearly exceptional (masterwork, enchanted, legendary, or notably heavy/two-handed), set damageBonus (0-3) the same way — an ordinary weapon just omits it
 - Set itemType (weapon/armor/consumable/quest/currency/misc) on every added item — purely a display label, costs nothing to include
-- If an added item is a consumable that should actually heal when used (a real healing potion, not just flavor), set effect: {"kind": "heal", "amount": N, "description": "..."} — the engine applies N harm healed automatically the moment the item is consumed (items_remove, or items_modify with a negative delta), you don't also need to set harm_healing for it. For any other kind of item effect (a charm, a specific-use key, anything that doesn't heal), use effect: {"kind": "custom", "description": "..."} — this is flavor text only, nothing mechanical happens, so still narrate its effect yourself in scene_text
+- If an added item is a consumable that should actually heal when used (a real healing potion, not just flavor), set effect: {"kind": "heal", "amount": N, "description": "..."} — the engine applies N harm healed automatically to whoever it was used on when you report it in items_used, so don't also set harm_healing for it. For any other kind of item effect (a charm, a specific-use key, anything that doesn't heal), use effect: {"kind": "custom", "description": "..."} — this is flavor text only, nothing mechanical happens, so still narrate its effect yourself in scene_text
 
 RESOURCES: gold_delta, contacts_add/remove
 - Example: {"gold_delta": -50, "contacts_add": ["Old Marta, the fence"]}
@@ -1262,7 +1263,8 @@ const TASK_INSTRUCTIONS = `<task>
      and check every PC's outcome against what you wrote.
    • If scene_text has a character throw, use up, eat, drink, hand over,
      drop, break or lose a thing from their Carrying line, it comes off in
-     pc_changes: items_modify with quantity_delta -1 for one of several,
+     pc_changes: items_used for what is used up, eaten or drunk; for the
+     rest, items_modify with quantity_delta -1 for one of several,
      items_remove for the last. The same for what they wield or wear, in
      equipment_changes. Thrown as a distraction is still gone.
 

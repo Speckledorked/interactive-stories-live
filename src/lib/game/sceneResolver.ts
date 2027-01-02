@@ -2,6 +2,7 @@
 // Main scene resolution orchestrator
 // This is the heart of the AI GM system
 
+import { settleItemsUsed } from './itemsUsed'
 import { leaveTheAbsentAlone, whoIsHere } from './reach'
 import { keepHarmWithinLimits } from './harmLimits'
 import { comeRound } from './sceneCast'
@@ -352,6 +353,13 @@ async function tellAndSave(
   )
 
   const updates = (aiResponse.world_updates ??= {} as typeof aiResponse.world_updates)
+  if (updates.pc_changes?.some((c) => c.changes?.inventory_changes?.items_used?.length)) {
+    const [carriers, npcs] = await Promise.all([
+      prisma.character.findMany({ where: { campaignId }, select: { id: true, name: true, inventory: true } }),
+      prisma.nPC.findMany({ where: { campaignId }, select: { id: true, name: true } }),
+    ])
+    settleItemsUsed(updates, carriers, npcs)
+  }
   const turnedAway = updates.pc_changes?.length ? leaveTheAbsentAlone(updates, await whoIsHere(campaignId, scene)) : []
   const harmNotes = keepHarmWithinLimits(
     updates,

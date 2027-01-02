@@ -338,6 +338,12 @@ export const PCChangesSchema = z.object({
     inventory_changes: z.object({
       items_add: z.array(InventoryItemSchema).optional(),
       items_remove: z.array(z.string()).optional(),
+      // Used up, and on whom. Settled by itemsUsed.ts before anything else.
+      items_used: z.array(z.object({
+        item: z.string(),
+        quantity: z.number().min(1).max(MAX_ITEM_QUANTITY_DELTA_PER_ENTRY).optional(),
+        on: z.string().optional(),
+      })).optional(),
       items_modify: z.array(z.object({
         id: z.string(),
         // #384: this one had NO clamp anywhere — characters.ts applied

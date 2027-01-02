@@ -40,7 +40,7 @@ import {
   PermanentInjury,
   ResolvedCondition
 } from '../harm'
-import { resolveArmorValue, resolveConsumableHeal } from '../inventory'
+import { resolveArmorValue } from '../inventory'
 import { parseKnowledgeState, addKnownConcept, removeKnownConcept } from '../knowledge'
 import { applyCapabilityChanges } from '../capabilities'
 import { sceneWorldChange } from './sceneWorldEvents'
@@ -1041,21 +1041,6 @@ export async function applyCharacterChanges(
             itemsGone.push(removedItem.name)
             currentInventory.items.splice(indexToRemove, 1)
             console.log(`  📦 ${character.name} lost ${removedItem.name}`)
-
-            // A consumed item's 'heal' effect is enforced here,
-            // deterministically — not left to the AI to separately
-            // remember via harm_healing. See resolveConsumableHeal's
-            // doc comment in lib/game/inventory.ts.
-            const healAmount = resolveConsumableHeal(removedItem)
-            if (healAmount > 0 && character.isAlive) {
-              const healResult = healHarm(currentHarm as HarmLevel, healAmount)
-              currentHarm = healResult.newHarm
-              if (currentHarm < 6) savesSoFar = 0
-              currentConditions = backOnTheirFeet(currentHarm, currentConditions)
-              harmMessages.push(`${character.name} uses ${removedItem.name}: ${healResult.message}`)
-              updateData.harm = currentHarm
-              updateData.conditions = { ...harmState, conditions: currentConditions, permanentInjuries, deathSaves: savesSoFar, conditionHistory } as unknown as Prisma.InputJsonObject
-            }
           }
         }
       }
@@ -1066,22 +1051,6 @@ export async function applyCharacterChanges(
           const at = itemIndex(currentInventory.items, modify.id)
           const item = currentInventory.items[at]
           if (item) {
-            // A negative delta is "used" — apply as many units' worth of
-            // 'heal' effect as were actually consumed (e.g. drinking 2
-            // potions from a stack at once), before quantity drops below.
-            if (modify.quantity_delta < 0) {
-              const healAmount = resolveConsumableHeal(item, Math.abs(modify.quantity_delta))
-              if (healAmount > 0 && character.isAlive) {
-                const healResult = healHarm(currentHarm as HarmLevel, healAmount)
-                currentHarm = healResult.newHarm
-                if (currentHarm < 6) savesSoFar = 0
-                currentConditions = backOnTheirFeet(currentHarm, currentConditions)
-                harmMessages.push(`${character.name} uses ${Math.abs(modify.quantity_delta)}x ${item.name}: ${healResult.message}`)
-                updateData.harm = currentHarm
-                updateData.conditions = { ...harmState, conditions: currentConditions, permanentInjuries, deathSaves: savesSoFar, conditionHistory } as unknown as Prisma.InputJsonObject
-              }
-            }
-
             item.quantity += modify.quantity_delta
             console.log(`  📦 ${character.name} ${modify.quantity_delta > 0 ? 'gained' : 'used'} ${Math.abs(modify.quantity_delta)}x ${item.name} (now ${item.quantity})`)
 

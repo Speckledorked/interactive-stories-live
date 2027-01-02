@@ -789,30 +789,15 @@ describe('applyCharacterChanges — inventory', () => {
     ])
   })
 
-  it("enforces a consumed item's heal effect deterministically, independent of narration", async () => {
-    const roster = [character({
-      harm: 4,
-      inventory: { items: [{ id: 'p1', name: 'Healing Potion', quantity: 1, effect: { kind: 'heal', amount: 2, description: 'Mends wounds.' } }] },
-    })]
-    await applyCharacterChanges(tx as any, 'camp1', 1, [
-      { character_name_or_id: 'char1', changes: { inventory_changes: { items_remove: ['p1'] } } } as PcChange,
-    ], roster, npcRoster, noTheme, noTrack, true)
-    const data = tx.character.update.mock.calls[0][0].data
-    expect(data.harm).toBe(2)
-    expect(data.inventory.items).toEqual([])
-  })
-
-  it('heals proportionally to the quantity consumed via items_modify', async () => {
-    const roster = [character({
-      harm: 5,
-      inventory: { items: [{ id: 'p1', name: 'Healing Potion', quantity: 3, effect: { kind: 'heal', amount: 1, description: 'x' } }] },
-    })]
-    await applyCharacterChanges(tx as any, 'camp1', 1, [
-      { character_name_or_id: 'char1', changes: { inventory_changes: { items_modify: [{ id: 'p1', quantity_delta: -2 }] } } } as PcChange,
-    ], roster, npcRoster, noTheme, noTrack, true)
-    const data = tx.character.update.mock.calls[0][0].data
-    expect(data.harm).toBe(3) // 5 - (1 heal x 2 units consumed)
-    expect(data.inventory.items[0].quantity).toBe(1)
+  it('heals nobody when a healing item is given, sold or lost', async () => {
+    const potion = { id: 'p1', name: 'Healing Potion', quantity: 3, effect: { kind: 'heal', amount: 2, description: 'x' } }
+    for (const inventory_changes of [{ items_remove: ['p1'] }, { items_modify: [{ id: 'p1', quantity_delta: -2 }] }]) {
+      tx.character.update.mockClear()
+      await applyCharacterChanges(tx as any, 'camp1', 1, [
+        { character_name_or_id: 'char1', changes: { inventory_changes } } as PcChange,
+      ], [character({ harm: 4, inventory: { items: [{ ...potion }] } })], npcRoster, noTheme, noTrack, true)
+      expect(tx.character.update.mock.calls[0][0].data.harm).toBeUndefined()
+    }
   })
 
   it('never enforces a heal effect for a custom-kind item', async () => {

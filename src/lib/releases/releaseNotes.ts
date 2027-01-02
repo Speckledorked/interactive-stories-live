@@ -49,6 +49,17 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 'heal-the-patient',
+    version: '1.4',
+    date: '2027-01-02',
+    title: 'Healing a friend heals the friend',
+    gist: 'Something that heals now mends whoever you use it on, not whoever was carrying it.',
+    body: [
+      'Use something healing on another character, or on anybody else in the scene, and they are the one who mends.',
+      'Giving it away, selling it or losing it no longer heals you.',
+    ],
+  },
+  {
     id: 'both-of-them-count',
     version: '1.4',
     date: '2027-01-02',
